@@ -1,5 +1,5 @@
 import parsePositiveInteger from '../lib/parsePositiveInteger';
-import { ActivityReportObjective } from '../models';
+import db from '../models';
 import ActivityReportPolicy from '../policies/activityReport';
 import CommunicationLogPolicy from '../policies/communicationLog';
 import EventPolicy from '../policies/event';
@@ -7,6 +7,8 @@ import { activityReportAndRecipientsById } from './activityReports';
 import { logById, regionIdFromRecipients } from './communicationLog';
 import { findEventBySmartsheetId } from './event';
 import { findSessionById } from './sessionReports';
+
+const { ActivityReportObjective } = db;
 
 // The associations a File is loaded with by getFileById (src/services/files.js).
 interface FileWithParents {
@@ -36,7 +38,7 @@ const canReadReportObjective = async (user: User, objectiveId: number): Promise<
 const canReadSession = async (user: User, sessionId: number): Promise<boolean> => {
   const session = await findSessionById(sessionId);
   if (!session) return false;
-  const event = await findEventBySmartsheetId(session.eventId);
+  const event = await findEventBySmartsheetId(String(session.eventId));
   return !!event && new EventPolicy(user, event).canRead();
 };
 

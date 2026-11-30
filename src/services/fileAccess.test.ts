@@ -1,4 +1,4 @@
-import { ActivityReportObjective } from '../models';
+import db from '../models';
 import ActivityReportPolicy from '../policies/activityReport';
 import CommunicationLogPolicy from '../policies/communicationLog';
 import EventPolicy from '../policies/event';
@@ -19,6 +19,8 @@ jest.mock('./communicationLog', () => ({
 }));
 jest.mock('./event', () => ({ findEventBySmartsheetId: jest.fn() }));
 jest.mock('./sessionReports', () => ({ findSessionById: jest.fn() }));
+
+const { ActivityReportObjective } = db;
 
 const user = { id: 1 };
 
