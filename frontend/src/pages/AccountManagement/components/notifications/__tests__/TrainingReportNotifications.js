@@ -2,6 +2,7 @@ import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
+import { DEFAULT_SETTINGS } from '../../../ManageNotifications';
 import TrainingReportNotifications from '../TrainingReportNotifications';
 
 function Wrapper() {
@@ -57,6 +58,19 @@ describe('TrainingReportNotifications', () => {
     expect(
       container.querySelector('[name="emailWhenEventImportedTrainingReport"]')
     ).toBeInTheDocument();
+  });
+
+  it('has a ManageNotifications default for every field it renders', () => {
+    const { container } = render(<Wrapper />);
+
+    const names = Array.from(container.querySelectorAll('[name]'))
+      .map((el) => el.getAttribute('name'))
+      .filter((name) => /^(email|inApp)When/.test(name));
+
+    expect(names.length).toBeGreaterThan(0);
+    names.forEach((name) => {
+      expect(DEFAULT_SETTINGS).toHaveProperty(name);
+    });
   });
 
   it('renders the session submitted collaborator row after the added as collaborator row', () => {
