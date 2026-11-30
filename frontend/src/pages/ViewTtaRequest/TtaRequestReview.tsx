@@ -1,5 +1,10 @@
 import { Alert, Button, Dropdown, Textarea } from '@trussworks/react-uswds';
-import { APPROVER_STATUSES, TTA_REQUEST_MAX_ASSIGNED_STAFF } from '@ttahub/common';
+import {
+  APPROVER_STATUSES,
+  TTA_REQUEST_MAX_ASSIGNED_STAFF,
+  TTA_REQUEST_NOTE_ACTIONS,
+  TTA_REQUEST_STEPS,
+} from '@ttahub/common';
 import moment from 'moment-timezone';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, FormProvider, useForm } from 'react-hook-form';
@@ -7,6 +12,7 @@ import { useHistory } from 'react-router-dom';
 import Select from 'react-select';
 import AppLoadingContext from '../../AppLoadingContext';
 import { DATE_DISPLAY_FORMAT } from '../../Constants';
+import FormErrorSummary from '../../components/FormErrorSummary';
 import FormItem from '../../components/FormItem';
 import IndicatesRequiredField from '../../components/IndicatesRequiredField';
 import MultiSelect from '../../components/MultiSelect';
@@ -127,6 +133,21 @@ export default function TtaRequestReview({
   // the request's details as the form holds them, with the grants it was submitted for
   const details = useMemo(() => toFormValues(ttaRequest), [ttaRequest]);
 
+  // the request is back from the COR when asking for changes is the last thing done to it; the
+  // approver's own status isn't enough, as it stays needs action through the creator resubmitting
+  const lastNote = ttaRequest.notes?.[ttaRequest.notes.length - 1];
+  const corSentBack =
+    lastNote?.step === TTA_REQUEST_STEPS.APPROVER &&
+    lastNote?.action === TTA_REQUEST_NOTE_ACTIONS.NEEDS_ACTION;
+  const corName = lastNote?.user?.name ?? ttaRequest.approvers?.[0]?.user?.name ?? '';
+
+  // the COR picked on an earlier review stays picked, through the COR or the creator sending
+  // the request back, until the reviewer picks another
+  const currentApprover = ttaRequest.approvers?.[0] ?? null;
+  const currentApproverOption: SelectOption | null = currentApprover
+    ? { value: currentApprover.userId, label: currentApprover.user?.name ?? '' }
+    : null;
+
   const hookForm = useForm<ReviewFormValues>({
     mode: 'onBlur',
     // a part of the form that isn't shown - the details before they are edited, or the COR
@@ -136,6 +157,7 @@ export default function TtaRequestReview({
       ...details,
       // the staff assigned on an earlier review are assigned again unless the reviewer changes them
       assignedStaff: (ttaRequest.assignedStaff ?? []).map(staffOption),
+      approver: currentApproverOption,
       status: '',
       note: '',
     },
@@ -152,6 +174,15 @@ export default function TtaRequestReview({
     clearErrors,
   } = hookForm;
   const sendingToCor = watch('status') === APPROVER_STATUSES.APPROVED;
+
+  // once the CORs have loaded, the one already picked reads as they list it, e.g. as a backup
+  useEffect(() => {
+    const picked = getValues('approver');
+    const listed = picked && approverOptions.find(({ value }) => value === picked.value);
+    if (listed && listed.label !== picked.label) {
+      setValue('approver', listed);
+    }
+  }, [approverOptions, getValues, setValue]);
 
   // whether staff must be assigned follows the review status, so an error shown for the
   // last status is checked again against the new one. The COR is only asked for when sending
@@ -255,10 +286,17 @@ export default function TtaRequestReview({
       <form onSubmit={handleSubmit(onSubmit)}>
         <h2 className="font-serif-xl margin-top-0 margin-bottom-1">TTA Request summary</h2>
         <IndicatesRequiredField />
-        <Alert type="info" headingLevel="h4" slim className="margin-bottom-4">
-          {nameWithRole(ttaRequest.creator)} is asking for a review of this TTA request. Please view
-          all information, then assign a specialist and select a review status.
-        </Alert>
+        {corSentBack ? (
+          <Alert type="error" headingLevel="h4" slim className="margin-bottom-4">
+            {corName} (COR) is asking for changes to this TTA request. Please review any notes below
+            and resubmit for review.
+          </Alert>
+        ) : (
+          <Alert type="info" headingLevel="h4" slim className="margin-bottom-4">
+            {nameWithRole(ttaRequest.creator)} is asking for a review of this TTA request. Please
+            view all information, then assign a specialist and select a review status.
+          </Alert>
+        )}
         {isEditing && recipient ? (
           <>
             {/* a fixed recipient isn't offered for change, only their grants */}
@@ -332,7 +370,7 @@ export default function TtaRequestReview({
             name="approver"
             control={control}
             rules={{ required: 'Select an approving COR' }}
-            defaultValue={null}
+            defaultValue={currentApproverOption}
             render={({ value, onChange, onBlur }) => (
               <FormItem label="Approving COR" name="approver" htmlFor="approver">
                 <Select
@@ -365,6 +403,7 @@ export default function TtaRequestReview({
             {error}
           </Alert>
         )}
+        <FormErrorSummary />
         <Button type="submit" className="margin-top-4">
           Submit
         </Button>
