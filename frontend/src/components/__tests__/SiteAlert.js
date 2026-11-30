@@ -5,9 +5,14 @@ import ReadOnlyEditor from '../ReadOnlyEditor';
 import SiteAlert from '../SiteAlert';
 
 describe('SiteAlert', () => {
-  const renderAlert = (message, variant = 'info', size = 'standard') =>
+  const renderAlert = (
+    message, 
+    variant = 'info', 
+    size = 'standard', 
+    heading = "What's the impact of team turnover?"
+  ) =>
     render(
-      <SiteAlert heading="What's the impact of team turnover?" variant={variant} size={size}>
+      <SiteAlert heading={heading} variant={variant} size={size}>
         <ReadOnlyEditor value={message} ariaLabel="alert for the tta hub: " />
       </SiteAlert>
     );
@@ -50,5 +55,11 @@ describe('SiteAlert', () => {
     renderAlert('<p>Message</p>', 'info', 'large');
 
     expect(screen.getByRole('heading')).toHaveClass('display-block', 'font-sans-lg');
+  });
+
+  it('does not render empty string heading', () => {
+    renderAlert('<p>Message</p>', 'info', 'standard' , '');
+
+    expect(screen.queryByRole('heading')).toBeNull();
   });
 });

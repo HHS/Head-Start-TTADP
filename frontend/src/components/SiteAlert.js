@@ -11,6 +11,7 @@ const HEADING_CLASSES = {
 
 export default function SiteAlert({ heading, children, style, variant, size }) {
   const headingClasses = HEADING_CLASSES[size] || HEADING_CLASSES.default;
+  const hasHeading = Boolean(heading?.trim());
 
   return (
     <span aria-live="polite">
@@ -22,7 +23,7 @@ export default function SiteAlert({ heading, children, style, variant, size }) {
       >
         {/* heading and message share one text container so they flow inline after the icon */}
         <div className="usa-alert__text flex-1 minw-0">
-          <h3 className={headingClasses}>{heading}</h3> {children}
+          {hasHeading ? <><h3 className={headingClasses}>{heading}</h3>{' '}</> : null}{children}
         </div>
       </BaseSiteAlert>
     </span>
@@ -30,7 +31,7 @@ export default function SiteAlert({ heading, children, style, variant, size }) {
 }
 
 SiteAlert.propTypes = {
-  heading: PropTypes.string.isRequired,
+  heading: PropTypes.string,
   children: PropTypes.node.isRequired,
   style: PropTypes.shape({}),
   variant: PropTypes.string.isRequired,
@@ -38,5 +39,6 @@ SiteAlert.propTypes = {
 };
 
 SiteAlert.defaultProps = {
+  heading: '',
   style: {},
 };
