@@ -55,11 +55,22 @@ LinkDOMPurify.addHook('afterSanitizeAttributes', (node) => {
   }
 });
 
-const purify = (value) => DOMPurify.sanitize(value, purifyConfig);
+const decode = (value) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    // If decoding fails, use the original value
+    return value;
+  }
+};
+
+// The default purifier URI-decodes before sanitizing. The link purifier does not,
+// because decoding would corrupt encoded characters in hrefs (e.g. %26 in a query value).
+const purify = (value) => DOMPurify.sanitize(decode(value), purifyConfig);
 const purifyWithLinks = (value) => LinkDOMPurify.sanitize(value, purifyConfigWithLinks);
 
 /**
- * Sanitize a string value by decoding and purifying
+ * Sanitize a string value
  * @param {string} value - The value to sanitize
  * @param {function} purifyFn - The purifier to apply
  * @returns {string} The sanitized value
@@ -70,13 +81,7 @@ const sanitizeString = (value, purifyFn = purify) => {
     return '';
   }
 
-  try {
-    const decoded = decodeURIComponent(value);
-    return purifyFn(decoded);
-  } catch (e) {
-    // If decoding fails, sanitize the original value
-    return purifyFn(value);
-  }
+  return purifyFn(value);
 };
 
 /**

@@ -290,6 +290,18 @@ describe('sanitizeRequestBody middleware', () => {
       expect(next).toHaveBeenCalled();
     });
 
+    it('should preserve encoded characters in link hrefs', () => {
+      req.body = {
+        message: '<a href="https://example.com/page?token=a%26b%3Dc&amp;q=x%20y">Link</a>',
+      };
+
+      middleware(req, res, next);
+
+      expect(req.body.message).toEqual(
+        '<a href="https://example.com/page?token=a%26b%3Dc&amp;q=x%20y">Link</a>'
+      );
+    });
+
     it('should add rel to links that open in a new window', () => {
       req.body = { message: '<a href="https://example.com" target="_blank">Example</a>' };
 
