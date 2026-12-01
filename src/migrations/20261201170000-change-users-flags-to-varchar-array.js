@@ -13,6 +13,7 @@ const LEGACY_ENUM_LABELS = [
   'actionable_notifications',
   'tta_timeline',
   'recipient_tta_request',
+  'tta_hours_provided_over_time',
 ];
 
 /** @type {import('sequelize-cli').Migration} */
