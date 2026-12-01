@@ -231,6 +231,7 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
   const { exportRows } = useWidgetExport(tableData, TABLE_HEADERS, checkboxes, 'Month', TITLE);
   const menuItems = useWidgetMenuItems(showTable, setShowTable, capture, checkboxes, exportRows);
 
+
   return (
     <>
       <Drawer title={TITLE} triggerRef={drawerRef}>
