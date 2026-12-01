@@ -35,12 +35,17 @@ describe('editableReportFields', () => {
       ).toEqual({ context: '', duration: 0, hasGoals: false });
     });
 
+    it('returns {} when a non-empty body has no editable fields', () => {
+      expect(pickEditableFields({ version: 3 }, ['context'])).toEqual({});
+    });
+
     it('ignores inherited properties', () => {
       const body = Object.create({ context: 'inherited' });
+      body.version = 3;
       expect(pickEditableFields(body, ['context'])).toEqual({});
     });
 
-    it.each([null, undefined, 'string', 5, []].map((body) => ({ body })))(
+    it.each([null, undefined, 'string', 5, [], {}].map((body) => ({ body })))(
       'rejects invalid input %p',
       ({ body }) => {
         expect(pickEditableFields(body, ['context'])).toBeNull();

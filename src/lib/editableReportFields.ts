@@ -97,7 +97,9 @@ export const COLLAB_REPORT_EDITABLE_FIELDS = [
 
 /**
  * Returns a new object holding only the allowlisted keys present in body.
- * Returns null for a malformed body, distinct from a valid partial update.
+ * Returns null for a malformed or empty body, distinct from a valid partial update.
+ * Express's JSON parser turns a request with no body into {}, so an empty object
+ * is treated as a missing body.
  */
 export function pickEditableFields(
   body: unknown,
@@ -108,6 +110,10 @@ export function pickEditableFields(
   }
 
   const source = body as Record<string, unknown>;
+  if (Object.keys(source).length === 0) {
+    return null;
+  }
+
   return allowedFields.reduce<Record<string, unknown>>((picked, field) => {
     if (Object.hasOwn(source, field)) {
       picked[field] = source[field];
