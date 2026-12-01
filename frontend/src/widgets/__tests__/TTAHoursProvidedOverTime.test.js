@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import fetchWidget from '../../fetchers/Widgets';
 import useMediaCapture from '../../hooks/useMediaCapture';
+import * as utils from '../../utils';
 import TTAHoursProvidedOverTime from '../TTAHoursProvidedOverTime';
 
 jest.mock('../../fetchers/Widgets');
@@ -285,7 +286,65 @@ describe('TTA hours provided over time', () => {
     expect(screen.queryByRole('columnheader', { name: /2026/ })).not.toBeInTheDocument();
   });
 
-  it('offers the drawer, screenshot, and deferred table view', async () => {
+  it('exports all or selected table rows with the displayed hours and monitoring status', async () => {
+    const download = jest.spyOn(utils, 'blobToCsvDownload').mockImplementation(() => {});
+    render(<TTAHoursProvidedOverTime filters={filters} />);
+    await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring review');
+    userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
+    userEvent.click(screen.getByRole('button', { name: 'Display table' }));
+
+    const table = screen.getByRole('table', { name: 'TTA hours provided over time' });
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    expect(within(table).getByText('3.5')).toBeInTheDocument();
+    expect(within(table).getByText('4.0')).toBeInTheDocument();
+    expect(within(table).getByText('Yes')).toBeInTheDocument();
+    expect(within(table).getByText('No')).toBeInTheDocument();
+
+    userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
+    expect(screen.queryByRole('button', { name: 'Export selected rows' })).not.toBeInTheDocument();
+    userEvent.click(screen.getByRole('button', { name: 'Export table' }));
+
+    userEvent.click(screen.getByRole('checkbox', { name: 'Select January 2026, week 1' }));
+    userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
+    userEvent.click(screen.getByRole('button', { name: 'Export selected rows' }));
+
+    const readBlob = (blob) => new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.readAsText(blob);
+    });
+    expect(download).toHaveBeenCalledTimes(2);
+    expect(download.mock.calls[0][1]).toBe('TTA hours provided over time');
+    await expect(readBlob(download.mock.calls[0][0])).resolves.toBe(
+      'Month,Week,TTA duration (hours),Monitoring\nJanuary 2026,Week 1,3.5,Yes\nFebruary 2026,Week 2,4.0,No'
+    );
+    await expect(readBlob(download.mock.calls[1][0])).resolves.toBe(
+      'Month,Week,TTA duration (hours),Monitoring\nJanuary 2026,Week 1,3.5,Yes'
+    );
+  });
+
+  it('clears selected rows when the date filter changes', async () => {
+    const { rerender } = render(<TTAHoursProvidedOverTime filters={filters} />);
+    await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring review');
+    userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
+    userEvent.click(screen.getByRole('button', { name: 'Display table' }));
+    userEvent.click(screen.getByRole('checkbox', { name: 'Select January 2026, week 1' }));
+
+    rerender(
+      <TTAHoursProvidedOverTime
+        filters={[
+          { topic: 'startDate', condition: 'is within', query: '01/01/2026-01/31/2026' },
+          ...filters.slice(1),
+        ]}
+      />
+    );
+
+    expect(screen.getByRole('checkbox', { name: 'Select January 2026, week 1' })).not.toBeChecked();
+    userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
+    expect(screen.queryByRole('button', { name: 'Export selected rows' })).not.toBeInTheDocument();
+  });
+
+  it('offers the drawer, screenshot, and table view', async () => {
     render(<TTAHoursProvidedOverTime filters={filters} />);
     await waitFor(() => expect(fetchWidget).toHaveBeenCalledTimes(2));
     userEvent.click(screen.getByRole('button', { name: 'About this data' }));
@@ -296,7 +355,7 @@ describe('TTA hours provided over time', () => {
     expect(capture).toHaveBeenCalled();
     userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
     userEvent.click(screen.getByRole('button', { name: 'Display table' }));
-    expect(screen.getByText('Table view is not yet available.')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'TTA hours provided over time' })).toBeInTheDocument();
     userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
     userEvent.click(screen.getByRole('button', { name: 'Display graph' }));
     expect(screen.getByRole('table', { name: 'TTA hours by month and week' })).toBeInTheDocument();
