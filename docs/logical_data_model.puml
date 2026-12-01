@@ -477,6 +477,16 @@ class EventReportPilots{
  version : integer
 }
 
+class FileDeletions{
+ * id : integer : <generated>
+ * attempts : integer : 0
+ * createdAt : timestamp with time zone : now()
+ * fileId : integer
+ * key : text
+ * updatedAt : timestamp with time zone : now()
+ completedAt : timestamp with time zone
+}
+
 class Files{
  * id : integer : <generated>
  * createdAt : timestamp with time zone
@@ -946,6 +956,16 @@ class MonitoringGranteeLinks{
  deletedAt : timestamp with time zone
 }
 
+class MonitoringReportDeliveries{
+ * id : integer : <generated>
+ * deliveredReviewId : integer : REFERENCES "DeliveredReviews".id
+ * recipientId : integer : REFERENCES "Recipients".id
+ * regionId : integer : REFERENCES "Regions".id
+ * createdAt : timestamp with time zone
+ * updatedAt : timestamp with time zone
+ notifiedAt : timestamp with time zone
+}
+
 class MonitoringReviewGrantees{
  * id : integer : <generated>
  * granteeId : text : REFERENCES "MonitoringGranteeLinks"."granteeId"
@@ -1327,6 +1347,7 @@ class SessionReportPilots{
  * data : jsonb
  * updatedAt : timestamp with time zone : CURRENT_TIMESTAMP
  endDate : date
+ needsActionAt : timestamp with time zone
  startDate : date
  submittedAt : timestamp with time zone
 }
@@ -1382,6 +1403,14 @@ class TtaRequestCitations{
  findingType : text
 }
 
+class TtaRequestGoals{
+ * id : integer : <generated>
+ * goalId : integer : REFERENCES "Goals".id
+ * ttaRequestId : integer : REFERENCES "TtaRequests".id
+ * createdAt : timestamp with time zone
+ * updatedAt : timestamp with time zone
+}
+
 class TtaRequestGrants{
  * id : integer : <generated>
  * grantId : integer : REFERENCES "Grants".id
@@ -1422,6 +1451,7 @@ class TtaRequests{
  * createdAt : timestamp with time zone
  * status : enum : 'draft'::"enum_TtaRequests_status"
  * updatedAt : timestamp with time zone
+ approvedAt : timestamp with time zone
  context : text
  creatorNotes : text
  deletedAt : timestamp with time zone
@@ -2067,6 +2097,20 @@ class ZALEventReportPilots{
  session_sig : text
 }
 
+class ZALFileDeletions{
+ * id : bigint : <generated>
+ * data_id : bigint
+ * dml_as : bigint
+ * dml_by : bigint
+ * dml_timestamp : timestamp with time zone
+ * dml_txid : uuid
+ * dml_type : enum
+ descriptor_id : integer
+ new_row_data : jsonb
+ old_row_data : jsonb
+ session_sig : text
+}
+
 class ZALFiles{
  * id : bigint : <generated>
  * data_id : bigint
@@ -2572,6 +2616,20 @@ class ZALMonitoringFindings{
 }
 
 class ZALMonitoringGranteeLinks{
+ * id : bigint : <generated>
+ * data_id : bigint
+ * dml_as : bigint
+ * dml_by : bigint
+ * dml_timestamp : timestamp with time zone
+ * dml_txid : uuid
+ * dml_type : enum
+ descriptor_id : integer
+ new_row_data : jsonb
+ old_row_data : jsonb
+ session_sig : text
+}
+
+class ZALMonitoringReportDeliveries{
  * id : bigint : <generated>
  * data_id : bigint
  * dml_as : bigint
@@ -3117,6 +3175,20 @@ class ZALTtaRequestCitations{
  session_sig : text
 }
 
+class ZALTtaRequestGoals{
+ * id : bigint : <generated>
+ * data_id : bigint
+ * dml_as : bigint
+ * dml_by : bigint
+ * dml_timestamp : timestamp with time zone
+ * dml_txid : uuid
+ * dml_type : enum
+ descriptor_id : integer
+ new_row_data : jsonb
+ old_row_data : jsonb
+ session_sig : text
+}
+
 class ZALTtaRequestGrants{
  * id : bigint : <generated>
  * data_id : bigint
@@ -3334,6 +3406,7 @@ Courses "1" --[#black,dashed,thickness=2]--{  "n" ActivityReportObjectiveCourses
 Courses "1" --[#black,dashed,thickness=2]--{  "n" Courses : mapsFromCourse, mapsToCourse
 DeliveredReviews "1" --[#black,dashed,thickness=2]--{  "n" DeliveredReviewCitations : deliveredReview, deliveredReviewCitations
 DeliveredReviews "1" --[#black,dashed,thickness=2]--{  "n" GrantDeliveredReviews : grantDeliveredReviews, deliveredReview
+DeliveredReviews "1" --[#black,dashed,thickness=2]--{  "n" MonitoringReportDeliveries : monitoringReportDeliveries, deliveredReview
 EventReportPilots "1" --[#black,dashed,thickness=2]--{  "n" EventReportPilotNationalCenterUsers : event, eventReportPilotNationalCenterUsers
 EventReportPilots "1" --[#black,dashed,thickness=2]--{  "n" SessionReportPilots : sessionReports, event
 Files "1" --[#black,dashed,thickness=2]--{  "n" ActivityReportFiles : file, reportFiles
@@ -3359,6 +3432,7 @@ Goals "1" --[#black,dashed,thickness=2]--{  "n" GoalResources : goal, goalResour
 Goals "1" --[#black,dashed,thickness=2]--{  "n" GoalStatusChanges : goal, statusChanges
 Goals "1" --[#black,dashed,thickness=2]--{  "n" Goals : parentGoal, childGoals
 Goals "1" --[#black,dashed,thickness=2]--{  "n" Objectives : objectives, goal
+Goals "1" --[#black,dashed,thickness=2]--{  "n" TtaRequestGoals : ttaRequestGoals, goal
 GrantNumberLinks "1" --[#black,dashed,thickness=2]--{  "n" MonitoringClassSummaries : monitoringClassSummaries, grantNumberLink
 GrantNumberLinks "1" --[#black,dashed,thickness=2]--{  "n" MonitoringReviewGrantees : monitoringReviewGrantees, grantNumberLink
 GrantReplacementTypes "1" --[#black,dashed,thickness=2]--{  "n" GrantReplacementTypes : mapsFromReplacementType, mapsToReplacementType
@@ -3414,11 +3488,13 @@ ProgramPersonnel "1" --[#black,dashed,thickness=2]--{  "n" ProgramPersonnel : ma
 Programs "1" --[#black,dashed,thickness=2]--{  "n" ProgramPersonnel : program, programPersonnel
 Recipients "1" --[#black,dashed,thickness=2]--{  "n" CommunicationLogRecipients : recipient, communicationLogRecipients
 Recipients "1" --[#black,dashed,thickness=2]--{  "n" Grants : recipient, grants
+Recipients "1" --[#black,dashed,thickness=2]--{  "n" MonitoringReportDeliveries : recipient, monitoringReportDeliveries
 Recipients "1" --[#black,dashed,thickness=2]--{  "n" TtaRequests : ttaRequests, recipient
 Regions "1" --[#black,dashed,thickness=2]--{  "n" ActivityReports : region, activityReports
 Regions "1" --[#black,dashed,thickness=2]--{  "n" CollabReports : region, collabReports
 Regions "1" --[#black,dashed,thickness=2]--{  "n" GoalTemplates : region, goalTemplates
 Regions "1" --[#black,dashed,thickness=2]--{  "n" Grants : region, grants
+Regions "1" --[#black,dashed,thickness=2]--{  "n" MonitoringReportDeliveries : region, monitoringReportDeliveries
 Regions "1" --[#black,dashed,thickness=2]--{  "n" ObjectiveTemplates : region, objectiveTemplates
 Regions "1" --[#black,dashed,thickness=2]--{  "n" Permissions : region, permissions
 Regions "1" --[#black,dashed,thickness=2]--{  "n" TtaRequests : ttaRequests, region
@@ -3445,6 +3521,7 @@ Topics "1" --[#black,dashed,thickness=2]--{  "n" Topics : mapsToTopic, mapsFromT
 TtaRequests "1" --[#black,dashed,thickness=2]--{  "n" TtaRequestApprovers : ttaRequest, approvers
 TtaRequests "1" --[#black,dashed,thickness=2]--{  "n" TtaRequestAssignedStaff : ttaRequest, assignedStaffLinks
 TtaRequests "1" --[#black,dashed,thickness=2]--{  "n" TtaRequestCitations : ttaRequest, citations
+TtaRequests "1" --[#black,dashed,thickness=2]--{  "n" TtaRequestGoals : ttaRequest, requestGoals
 TtaRequests "1" --[#black,dashed,thickness=2]--{  "n" TtaRequestGrants : ttaRequest, requestGrants
 TtaRequests "1" --[#black,dashed,thickness=2]--{  "n" TtaRequestNotes : ttaRequest, notes
 TtaRequests "1" --[#black,dashed,thickness=2]--{  "n" TtaRequestReviewers : ttaRequest, reviewers
@@ -3508,6 +3585,7 @@ GoalTemplateFieldPrompts "n" }--[#black,dotted,thickness=2]--{ "n" Goals : goals
 GoalTemplates "n" }--[#black,dotted,thickness=2]--{ "n" Resources : resources, goalTemplates
 GoalTemplates "n" }--[#black,dotted,thickness=2]--{ "n" SessionReportPilots : sessionReports, goalTemplates
 Goals "n" }--[#black,dotted,thickness=2]--{ "n" Resources : resources, goals
+Goals "n" }--[#black,dotted,thickness=2]--{ "n" TtaRequests : ttaRequests, goals
 Goals "n" }--[#black,dotted,thickness=2]--{ "n" Users : users, goals
 Grants "n" }--[#black,dotted,thickness=2]--{ "n" Groups : groups, grants
 Grants "n" }--[#black,dotted,thickness=2]--{ "n" SessionReportPilots : sessionReports, grants

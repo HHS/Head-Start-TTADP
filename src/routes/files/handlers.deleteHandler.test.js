@@ -7,7 +7,13 @@ import EventPolicy from '../../policies/event';
 import { logById } from '../../services/communicationLog';
 import { currentUserId } from '../../services/currentUser';
 import * as Files from '../../services/files';
-import { deleteFile, getFileById } from '../../services/files';
+import {
+  deleteActivityReportFile,
+  deleteCommunicationLogFile,
+  deleteSessionSupportingAttachment,
+  getFileById,
+  removeOrphanedFiles,
+} from '../../services/files';
 import { findSessionById } from '../../services/sessionReports';
 import { userById } from '../../services/users';
 import { deleteActivityReportObjectiveFile, deleteHandler } from './handlers';
@@ -28,7 +34,7 @@ jest.mock('../../services/currentUser');
 jest.mock('../../services/files', () => ({
   ...jest.requireActual('../../services/files'),
   deleteActivityReportFile: jest.fn(),
-  deleteFile: jest.fn(),
+  removeOrphanedFiles: jest.fn(),
   deleteFileFromS3: jest.fn(),
   deleteSessionFile: jest.fn(),
   deleteCommunicationLogFile: jest.fn(),
@@ -47,6 +53,26 @@ jest.mock('../../lib/s3', () => ({
   uploadFile: jest.fn(),
 }));
 jest.mock('../../lib/apiErrorHandler', () => jest.fn());
+
+const noReferences = {
+  reportFiles: [],
+  reportObjectiveFiles: [],
+  sessionFiles: [],
+  communicationLogFiles: [],
+  supportingAttachments: [],
+  importFile: null,
+};
+
+// Mimics transactionWrapper: flags the request and runs post-commit callbacks.
+const runInTransaction = async (handler, req, res) => {
+  const wrappedReq = { ...req, inTransactionWrapper: true, transactionCommittedCallbacks: [] };
+  await handler(wrappedReq, res);
+  for (const callback of wrappedReq.transactionCommittedCallbacks) {
+    // eslint-disable-next-line no-await-in-loop
+    await callback();
+  }
+  return wrappedReq;
+};
 
 describe('deleteHandler', () => {
   const mockReq = {
@@ -250,39 +276,173 @@ describe('deleteHandler', () => {
     expect(mockRes.status).toHaveBeenCalledWith(204);
     expect(mockRes.send).toHaveBeenCalled();
   });
+});
 
-  it('deletes file from S3 if no associated records', async () => {
-    getFileById.mockResolvedValue({
-      reports: [],
-      reportObjectiveFiles: [],
-      objectiveFiles: [],
-      objectiveTemplateFiles: [],
-      sessionFiles: [],
-    });
-
-    await deleteHandler(mockReq, mockRes);
-
-    expect(deleteFileFromS3).toHaveBeenCalled();
-    expect(deleteFile).toHaveBeenCalled();
-    expect(mockRes.status).toHaveBeenCalledWith(204);
-    expect(mockRes.send).toHaveBeenCalled();
+describe('deleteHandler authorization and orphan cleanup', () => {
+  const mockRes = () => ({
+    status: jest.fn().mockReturnThis(),
+    send: jest.fn(),
+    sendStatus: jest.fn(),
   });
 
-  it('handles file with associated records correctly', async () => {
-    getFileById.mockResolvedValue({
-      reports: [{ id: 1 }],
-      reportObjectiveFiles: [{ id: 1 }],
-      objectiveFiles: [{ id: 1 }],
-      objectiveTemplateFiles: [{ id: 1 }],
-      sessionFiles: [],
+  const reportFile = {
+    id: 1,
+    key: 'key',
+    ...noReferences,
+    reportFiles: [{ id: 9, activityReportId: 1 }],
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    deleteActivityReportFile.mockResolvedValue(1);
+    Files.deleteCommunicationLogFile.mockResolvedValue(1);
+    Files.deleteSessionSupportingAttachment.mockResolvedValue(1);
+    userById.mockResolvedValue({ id: 1 });
+    jest.spyOn(ActivityReport, 'findOne').mockResolvedValue({ calculatedStatus: 'draft' });
+  });
+
+  it('refuses to remove a file from an approved report', async () => {
+    const res = mockRes();
+    getFileById.mockResolvedValue(reportFile);
+    ActivityReportPolicy.mockImplementation(() => ({ canUpdate: () => true }));
+    ActivityReport.findOne.mockResolvedValue({ calculatedStatus: 'approved' });
+
+    await runInTransaction(deleteHandler, { params: { reportId: 1, fileId: 1 } }, res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(deleteActivityReportFile).not.toHaveBeenCalled();
+    expect(removeOrphanedFiles).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['objective', { objectiveId: 1, fileId: 1 }],
+    ['objective template', { objectiveTemplateId: 1, fileId: 1 }],
+    ['no parent', { fileId: 1 }],
+  ])('refuses a delete with an %s parent and deletes nothing', async (_label, params) => {
+    const res = mockRes();
+
+    const req = await runInTransaction(deleteHandler, { params }, res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(getFileById).not.toHaveBeenCalled();
+    expect(removeOrphanedFiles).not.toHaveBeenCalled();
+    expect(deleteFileFromS3).not.toHaveBeenCalled();
+    expect(req.transactionCommittedCallbacks).toHaveLength(0);
+  });
+
+  it.each([
+    ['report', { reportId: 1, fileId: 1 }, deleteActivityReportFile],
+    ['session', { eventSessionId: 1, fileId: 1 }, Files.deleteSessionFile],
+    ['communication log', { communicationLogId: 1, fileId: 1 }, deleteCommunicationLogFile],
+    [
+      'supporting attachment',
+      { sessionAttachmentId: 1, fileId: 1 },
+      deleteSessionSupportingAttachment,
+    ],
+  ])(
+    'returns 404 and cleans up nothing when the authorized %s does not link to the file',
+    async (_label, params, unlink) => {
+      const res = mockRes();
+      // An unrelated, unreferenced file: the user can access the parent, but not this file.
+      getFileById.mockResolvedValue({ id: 1, key: 'key', ...noReferences });
+      ActivityReportPolicy.mockImplementation(() => ({ canUpdate: () => true }));
+      EventPolicy.mockImplementation(() => ({ canUploadFile: () => true }));
+      CommunicationLogPolicy.mockImplementation(() => ({ canUploadFileToLog: () => true }));
+      findSessionById.mockResolvedValue({ eventId: 1 });
+      jest
+        // eslint-disable-next-line global-require
+        .spyOn(require('../../services/event'), 'findEventBySmartsheetId')
+        .mockResolvedValue({ id: 1 });
+      logById.mockResolvedValue({ id: 1 });
+
+      const req = await runInTransaction(deleteHandler, { params }, res);
+
+      expect(res.status).toHaveBeenCalledWith(404);
+      expect(unlink).not.toHaveBeenCalled();
+      expect(removeOrphanedFiles).not.toHaveBeenCalled();
+      expect(req.transactionCommittedCallbacks).toHaveLength(0);
+    }
+  );
+
+  it('returns 404 when the file does not exist', async () => {
+    const res = mockRes();
+    getFileById.mockResolvedValue(null);
+
+    await runInTransaction(deleteHandler, { params: { reportId: 1, fileId: 1 } }, res);
+
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(removeOrphanedFiles).not.toHaveBeenCalled();
+  });
+
+  it('returns 403 for an unauthorized report delete and deletes nothing', async () => {
+    const res = mockRes();
+    getFileById.mockResolvedValue(reportFile);
+    ActivityReportPolicy.mockImplementation(() => ({ canUpdate: () => false }));
+
+    await runInTransaction(deleteHandler, { params: { reportId: 1, fileId: 1 } }, res);
+
+    expect(res.sendStatus).toHaveBeenCalledWith(403);
+    expect(deleteActivityReportFile).not.toHaveBeenCalled();
+    expect(removeOrphanedFiles).not.toHaveBeenCalled();
+  });
+
+  it('unlinks the file, then removes it if orphaned with the S3 delete after commit', async () => {
+    const res = mockRes();
+    getFileById.mockResolvedValue(reportFile);
+    ActivityReportPolicy.mockImplementation(() => ({ canUpdate: () => true }));
+    const queueS3Delete = jest.fn();
+    removeOrphanedFiles.mockImplementation(async (_ids, { afterCommit }) => {
+      afterCommit(queueS3Delete);
     });
 
-    await deleteHandler(mockReq, mockRes);
+    const req = { params: { reportId: 1, fileId: 1 } };
+    const wrappedReq = { ...req, inTransactionWrapper: true, transactionCommittedCallbacks: [] };
+    await deleteHandler(wrappedReq, res);
 
-    expect(deleteFileFromS3).toHaveBeenCalled();
-    expect(deleteFile).toHaveBeenCalled();
-    expect(mockRes.status).toHaveBeenCalledWith(204);
-    expect(mockRes.send).toHaveBeenCalled();
+    expect(deleteActivityReportFile).toHaveBeenCalledWith(9);
+    expect(removeOrphanedFiles).toHaveBeenCalledWith([1], { afterCommit: expect.any(Function) });
+    // The S3 delete is registered to run after commit, not run now.
+    expect(queueS3Delete).not.toHaveBeenCalled();
+    expect(wrappedReq.transactionCommittedCallbacks).toEqual([queueS3Delete]);
+    expect(res.status).toHaveBeenCalledWith(204);
+  });
+
+  it('unlinks a communication log file and checks it for orphan cleanup', async () => {
+    const res = mockRes();
+    getFileById.mockResolvedValue({
+      id: 1,
+      key: 'key',
+      ...noReferences,
+      communicationLogFiles: [{ id: 5, communicationLogId: 5 }],
+    });
+    logById.mockResolvedValue({ id: 5 });
+    CommunicationLogPolicy.mockImplementation(() => ({ canUploadFileToLog: () => true }));
+
+    await runInTransaction(deleteHandler, { params: { communicationLogId: 5, fileId: 1 } }, res);
+
+    expect(deleteCommunicationLogFile).toHaveBeenCalledWith(5);
+    expect(removeOrphanedFiles).toHaveBeenCalledWith([1], { afterCommit: expect.any(Function) });
+  });
+
+  it('unlinks a supporting attachment and checks it for orphan cleanup', async () => {
+    const res = mockRes();
+    getFileById.mockResolvedValue({
+      id: 1,
+      key: 'key',
+      ...noReferences,
+      supportingAttachments: [{ id: 6, sessionReportPilotId: 6 }],
+    });
+    findSessionById.mockResolvedValue({ eventId: 1 });
+    jest
+      // eslint-disable-next-line global-require
+      .spyOn(require('../../services/event'), 'findEventBySmartsheetId')
+      .mockResolvedValueOnce({ id: 1 });
+    EventPolicy.mockImplementation(() => ({ canUploadFile: () => true }));
+
+    await runInTransaction(deleteHandler, { params: { sessionAttachmentId: 6, fileId: 1 } }, res);
+
+    expect(deleteSessionSupportingAttachment).toHaveBeenCalledWith(6);
+    expect(removeOrphanedFiles).toHaveBeenCalledWith([1], { afterCommit: expect.any(Function) });
   });
 });
 
