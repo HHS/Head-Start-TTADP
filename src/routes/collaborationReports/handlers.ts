@@ -428,6 +428,8 @@ export async function createReport(req: Request, res: Response) {
     }
     const userId = await currentUserId(req, res);
     newReport.submissionStatus = REPORT_STATUSES.DRAFT;
+    // No model hook sets this for collaboration reports, and the client value is dropped
+    newReport.calculatedStatus = REPORT_STATUSES.DRAFT;
     newReport.userId = userId;
     newReport.lastUpdatedById = userId;
     const user = await userById(userId);

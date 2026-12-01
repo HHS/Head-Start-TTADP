@@ -943,6 +943,7 @@ describe('Collaboration Reports Handlers', () => {
         regionId: 1,
         collabReportSpecialists: [{ specialistId: 456 }],
         submissionStatus: 'draft',
+        calculatedStatus: 'draft',
         userId: 123,
         lastUpdatedById: 123,
       };
@@ -1008,6 +1009,7 @@ describe('Collaboration Reports Handlers', () => {
           name: 'New Report',
           regionId: 3,
           submissionStatus: 'draft',
+          calculatedStatus: 'draft',
           userId: 123,
           lastUpdatedById: 123,
         },
@@ -1025,6 +1027,7 @@ describe('Collaboration Reports Handlers', () => {
         name: 'Solo Report',
         regionId: 1,
         submissionStatus: 'draft',
+        calculatedStatus: 'draft',
         userId: 123,
         lastUpdatedById: 123,
       };
