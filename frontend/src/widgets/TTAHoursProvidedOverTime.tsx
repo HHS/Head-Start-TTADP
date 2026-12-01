@@ -1,5 +1,5 @@
 import moment from 'moment';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Drawer from '../components/Drawer';
 import DrawerTriggerButton from '../components/DrawerTriggerButton';
 import NoResultsFound from '../components/NoResultsFound';
@@ -8,8 +8,11 @@ import WidgetContainerSubtitle from '../components/WidgetContainer/WidgetContain
 import fetchWidget from '../fetchers/Widgets';
 import useFetch from '../hooks/useFetch';
 import useMediaCapture from '../hooks/useMediaCapture';
+import useWidgetExport from '../hooks/useWidgetExport';
+import useWidgetMenuItems from '../hooks/useWidgetMenuItems';
 import { filtersToQueryString } from '../utils';
 import { COLOR_SCALE as SHARED_COLOR_SCALE } from './FindingCategoryHotspotUtils';
+import HorizontalTableWidget from './HorizontalTableWidget';
 import './TTAHoursProvidedOverTime.css';
 
 const COLOR_SCALE = SHARED_COLOR_SCALE.map((color, index) =>
@@ -17,6 +20,7 @@ const COLOR_SCALE = SHARED_COLOR_SCALE.map((color, index) =>
 );
 
 const TITLE = 'TTA hours provided over time';
+const TABLE_HEADERS = ['Week', 'TTA duration (hours)', 'Monitoring'];
 type Filter = { topic: string; condition: string; query: string | number | string[] };
 type HoursRow = { startDate: string; duration: number };
 type MonitoringReview = { startDate: string; endDate: string };
@@ -174,6 +178,7 @@ function weekCell(
 
 export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[] }) {
   const [showTable, setShowTable] = useState(false);
+  const [checkboxes, setCheckboxes] = useState<Record<string, boolean>>({});
   const drawerRef = useRef(null);
   const chartRef = useRef(null);
   const capture = useMediaCapture(chartRef, TITLE);
@@ -197,13 +202,33 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
   );
   const range = dateRange(intervals, data.hours);
   const months = monthsInRange(range);
+  const filterKey = JSON.stringify(filters);
+  const selectionContext = useRef({ data, filterKey });
+  useEffect(() => {
+    if (selectionContext.current.data !== data || selectionContext.current.filterKey !== filterKey) {
+      selectionContext.current = { data, filterKey };
+      setCheckboxes({});
+    }
+  }, [data, filterKey]);
 
-  const menuItems = showTable
-    ? [{ label: 'Display graph', onClick: () => setShowTable(false) }]
-    : [
-        { label: 'Display table', onClick: () => setShowTable(true) },
-        { label: 'Save screenshot', onClick: capture },
-      ];
+  const tableData = months.flatMap((month) =>
+    [1, 2, 3, 4, 5].flatMap((week) => {
+      const cell = weekCell(week, month, intervals, data);
+      if (!cell.hasHours) return [];
+      return [{
+        id: `tta-hours-${month.format('YYYY-MM')}-week-${week}`,
+        heading: month.format('MMMM YYYY'),
+        title: `${month.format('MMMM YYYY')}, week ${week}`,
+        data: [
+          { title: TABLE_HEADERS[0], value: `Week ${week}` },
+          { title: TABLE_HEADERS[1], value: cell.hours.toFixed(1) },
+          { title: TABLE_HEADERS[2], value: cell.monitoring ? 'Yes' : 'No' },
+        ],
+      }];
+    })
+  );
+  const { exportRows } = useWidgetExport(tableData, TABLE_HEADERS, checkboxes, 'Month', TITLE);
+  const menuItems = useWidgetMenuItems(showTable, setShowTable, capture, checkboxes, exportRows);
 
   return (
     <>
@@ -232,7 +257,18 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
         {error || loading ? null : !hasHours ? (
           <NoResultsFound />
         ) : showTable ? (
-          <p className="padding-3">Table view is not yet available.</p>
+          <HorizontalTableWidget
+            headers={TABLE_HEADERS}
+            data={tableData}
+            caption={TITLE}
+            firstHeading="Month"
+            enableCheckboxes
+            checkboxes={checkboxes}
+            setCheckboxes={setCheckboxes}
+            selectAllIdPrefix="tta-hours-"
+            showTotalColumn={false}
+            hideFirstColumnBorder
+          />
         ) : (
           <div ref={chartRef} className="tta-hours-chart padding-3">
             <div>
