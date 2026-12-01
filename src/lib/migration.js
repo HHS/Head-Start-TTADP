@@ -212,7 +212,7 @@ const dropAndRecreateEnum = async (
 
 /**
  * Legacy: only for migrations that ran while Users.flags was an enum array (before
- * 20261120150000-change-users-flags-to-varchar-array). Use removeUsersFlags for new migrations.
+ * 20261201170000-change-users-flags-to-varchar-array). Use removeUsersFlags for new migrations.
  *
  * Updates all users' flags by removing specified values and adding values from a
  * given set of feature flags.
