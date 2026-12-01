@@ -373,6 +373,26 @@ components:
           type: integer
         ownerId:
           type: integer
+        owner:
+          type: object
+          nullable: true
+          description: The event owner, loaded from the Users table through ownerId. Read-only; never stored in data.
+          readOnly: true
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+            fullName:
+              type: string
+              description: The owner's name followed by their role abbreviations
+            roles:
+              type: array
+              items:
+                type: object
+                properties:
+                  name:
+                    type: string
         pocIds:
           type: array
           items:

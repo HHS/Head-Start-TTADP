@@ -1080,50 +1080,7 @@ export const processTraningReports = async (where = '') => {
     WHERE data ? 'creator'
     ${where};
 
-    -- 2. Update data -> 'owner' -> 'name' field using convertUserName()
-    UPDATE "EventReportPilots"
-    SET data = jsonb_set(
-        data,
-        '{owner, name}',
-        CASE
-            WHEN "convertUserName"(data #>> '{owner, name}', (data #>> '{owner, id}')::int) IS NOT NULL THEN to_jsonb("convertUserName"(data #>> '{owner, name}', (data #>> '{owner, id}')::int))
-            ELSE data #> '{owner, name}'
-        END,
-        false
-    )
-    WHERE data ? 'owner' AND data->'owner' ? 'name'
-    ${where};
-
-    -- 3. Update data -> 'owner' -> 'email' field using convertEmails()
-    UPDATE "EventReportPilots"
-    SET data = jsonb_set(
-        data,
-        '{owner, email}',
-        CASE
-            WHEN "convertEmails"(data #>> '{owner, email}') IS NOT NULL THEN to_jsonb("convertEmails"(data #>> '{owner, email}'))
-            ELSE data #> '{owner, email}'
-        END,
-        false
-    )
-    WHERE data ? 'owner' AND data->'owner' ? 'email'
-    ${where};
-
-    -- 4. Update data -> 'owner' -> 'nameWithNationalCenters' field with a suffix, using convertUserName()
-    UPDATE "EventReportPilots"
-    SET data = jsonb_set(
-        data,
-        '{owner, nameWithNationalCenters}',
-        CASE
-            WHEN "convertUserName"(split_part(data #>> '{owner, nameWithNationalCenters}', ',', 1), (data #>> '{owner, id}')::int) IS NOT NULL THEN
-                to_jsonb("convertUserName"(split_part(data #>> '{owner, nameWithNationalCenters}', ',', 1), (data #>> '{owner, id}')::int) || ', ' || split_part(data #>> '{owner, nameWithNationalCenters}', ',', 2))
-            ELSE data #> '{owner, nameWithNationalCenters}'
-        END,
-        false
-    )
-    WHERE data ? 'owner' AND data->'owner' ? 'nameWithNationalCenters'
-    ${where};
-
-    -- 5. Update each element's userName in eventReportPilotNationalCenterUsers array using convertUserName()
+    -- 2. Update each element's userName in eventReportPilotNationalCenterUsers array using convertUserName()
     UPDATE "EventReportPilots"
     SET data = jsonb_set(
         data,

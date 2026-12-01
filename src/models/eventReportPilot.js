@@ -13,6 +13,11 @@ export default (sequelize, DataTypes) => {
         foreignKey: 'eventId',
         as: 'sessionReports',
       });
+      EventReportPilot.belongsTo(models.User, {
+        foreignKey: 'ownerId',
+        as: 'owner',
+        constraints: false,
+      });
     }
   }
 

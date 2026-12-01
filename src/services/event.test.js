@@ -612,7 +612,7 @@ describe('event service', () => {
       await destroyEvent(created.id);
     });
 
-    it('update owner json', async () => {
+    it('returns the new owner from the association without storing it in data', async () => {
       const created = await createAnEvent(99_927);
       const newOwner = await db.User.create({
         homeRegionId: 1,
@@ -629,12 +629,19 @@ describe('event service', () => {
         pocIds: [123],
         regionId: 123,
         collaboratorIds: [123],
-        data: {},
+        data: { owner: { id: 1, name: 'Stale Owner', fullName: 'Stale Owner' } },
       });
 
-      expect(updated.data.owner).toHaveProperty('id', newOwner.id);
-      expect(updated.data.owner).toHaveProperty('name', 'New Owner');
-      expect(updated.data.owner).toHaveProperty('email', 'newowner@test.com');
+      expect(updated.owner).toEqual({
+        id: newOwner.id,
+        name: 'New Owner',
+        fullName: 'New Owner',
+        roles: [],
+      });
+      expect(updated.data).not.toHaveProperty('owner');
+
+      const stored = await db.EventReportPilot.findByPk(created.id);
+      expect(stored.data).not.toHaveProperty('owner');
 
       await destroyEvent(created.id);
       await db.User.destroy({ where: { id: newOwner.id } });
@@ -1581,41 +1588,65 @@ ${reportId},${eventTitle},${typeOfEvent},${ncTwo.name},${trainingType},${reasons
   });
 
   describe('findEventHelper', () => {
-    it('should set owner when ownerUser exists', async () => {
-      const ownerId = 67890;
-
-      const mockUser = {
-        toJSON: jest.fn().mockReturnValue({
-          id: ownerId,
-          name: 'Test Owner',
-          email: 'owner@test.com',
-        }),
-      };
-      jest.spyOn(db.User, 'findOne').mockResolvedValue(mockUser);
+    it('loads the owner from the users table, ignoring an owner stored in data', async () => {
+      const ownerUser = await db.User.create({
+        homeRegionId: 1,
+        name: 'Current Owner Name',
+        hsesUsername: 'FEH-owner-assoc',
+        hsesUserId: 'FEH-owner-assoc',
+        email: 'feh-owner-assoc@test.com',
+        lastLogin: new Date(),
+      });
+      const role = await db.Role.findOne({ where: { name: 'GS' } });
+      await db.UserRole.create({ userId: ownerUser.id, roleId: role.id });
 
       const createdEvent = await db.EventReportPilot.create({
-        ownerId,
-        pocIds: [ownerId],
-        collaboratorIds: [ownerId],
+        ownerId: ownerUser.id,
+        pocIds: [ownerUser.id],
+        collaboratorIds: [ownerUser.id],
         regionId: 1,
         eventId: 'E123',
         data: {
-          eventId: 'E123',
           eventName: 'Test Event',
+          owner: { id: ownerUser.id, name: 'Stale Name', fullName: 'Stale Name' },
         },
       });
 
-      const foundEvent = await findEventHelper({ id: createdEvent.id });
+      try {
+        const foundEvent = await findEventHelper({ id: createdEvent.id });
 
-      expect(foundEvent).toHaveProperty('owner');
-      expect(foundEvent.owner).toEqual({
-        id: ownerId,
-        name: 'Test Owner',
-        email: 'owner@test.com',
+        expect(foundEvent.owner).toEqual({
+          id: ownerUser.id,
+          name: 'Current Owner Name',
+          fullName: 'Current Owner Name, GS',
+          roles: [{ name: 'GS' }],
+        });
+
+        const [listed] = await findEventHelper({ id: createdEvent.id }, true);
+        expect(listed.owner.fullName).toBe('Current Owner Name, GS');
+      } finally {
+        await db.EventReportPilot.destroy({ where: { id: createdEvent.id } });
+        await db.UserRole.destroy({ where: { userId: ownerUser.id } });
+        await db.User.destroy({ where: { id: ownerUser.id } });
+      }
+    });
+
+    it('returns a null owner when the owner user does not exist', async () => {
+      const createdEvent = await db.EventReportPilot.create({
+        ownerId: 67_890,
+        pocIds: [],
+        collaboratorIds: [],
+        regionId: 1,
+        eventId: 'E124',
+        data: { eventName: 'Test Event' },
       });
 
-      await db.EventReportPilot.destroy({ where: { id: createdEvent.id } });
-      jest.restoreAllMocks();
+      try {
+        const foundEvent = await findEventHelper({ id: createdEvent.id });
+        expect(foundEvent.owner).toBeNull();
+      } finally {
+        await db.EventReportPilot.destroy({ where: { id: createdEvent.id } });
+      }
     });
   });
 
