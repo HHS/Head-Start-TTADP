@@ -1,4 +1,5 @@
 import { faker } from '@faker-js/faker';
+import { removeUsersFlags } from '../lib/migration';
 import SCOPES from '../middleware/scopeConstants';
 import db, { EventReportPilot, Permission, Role, User, UserRole } from '../models';
 import {
@@ -420,6 +421,127 @@ describe('Users DB service', () => {
       await expect(
         setFlag('not_a_flag\'; DROP TABLE "Users"; --', true, { transaction })
       ).rejects.toThrow('Invalid feature flag');
+    });
+  });
+
+  describe('setFlag on the legacy enum-array column', () => {
+    // The app is pushed before migrations run, so setFlag must also work while Users.flags is
+    // still an enum array. Temp tables come first in search_path, so inside this rolled-back
+    // transaction they hide the real "Users" and "Permissions" tables.
+    const QA_FLAG = 'quality_assurance_dashboard';
+    let transaction;
+
+    const legacyFlags = async () => {
+      const rows = await db.sequelize.query(
+        'SELECT id, flags::text[] AS flags FROM "Users" ORDER BY id;',
+        { type: db.Sequelize.QueryTypes.SELECT, transaction }
+      );
+      return Object.fromEntries(rows.map(({ id, flags }) => [id, flags]));
+    };
+
+    beforeEach(async () => {
+      transaction = await db.sequelize.transaction();
+      await db.sequelize.query(
+        `
+        CREATE TYPE "enum_legacy_setflag_users_flags" AS ENUM ('quality_assurance_dashboard', 'tta_timeline');
+        CREATE TEMP TABLE "Users" (
+          "id" INTEGER PRIMARY KEY,
+          "flags" "enum_legacy_setflag_users_flags"[] DEFAULT ARRAY[]::"enum_legacy_setflag_users_flags"[]
+        ) ON COMMIT DROP;
+        CREATE TEMP TABLE "Permissions" ("userId" INTEGER, "scopeId" INTEGER) ON COMMIT DROP;
+        INSERT INTO "Users" ("id", "flags") VALUES
+          (1, ARRAY[]::"enum_legacy_setflag_users_flags"[]),
+          (2, ARRAY['tta_timeline']::"enum_legacy_setflag_users_flags"[]),
+          (3, ARRAY[]::"enum_legacy_setflag_users_flags"[]);
+        INSERT INTO "Permissions" ("userId", "scopeId") VALUES
+          (1, :siteAccess), (2, :siteAccess), (3, :readReports);
+      `,
+        {
+          transaction,
+          replacements: { siteAccess: SCOPES.SITE_ACCESS, readReports: SCOPES.READ_REPORTS },
+        }
+      );
+    });
+
+    afterEach(async () => {
+      await transaction.rollback();
+    });
+
+    it('turns a flag on and off for users with site access', async () => {
+      const [, added] = await setFlag(QA_FLAG, true, { transaction });
+      expect(added).toBe(2);
+      expect(await legacyFlags()).toEqual({
+        1: [QA_FLAG],
+        2: ['tta_timeline', QA_FLAG],
+        3: [],
+      });
+
+      const [, removed] = await setFlag(QA_FLAG, false, { transaction });
+      expect(removed).toBe(2);
+      expect(await legacyFlags()).toEqual({
+        1: [],
+        2: ['tta_timeline'],
+        3: [],
+      });
+    });
+  });
+
+  describe('removeUsersFlags', () => {
+    // Users.flags is validated against FEATURE_FLAGS by the model, so the made-up flags are set
+    // with raw SQL. The transaction is rolled back so no other users are changed.
+    const userIds = [60, 61, 62];
+    let transaction;
+
+    beforeEach(async () => {
+      transaction = await db.sequelize.transaction();
+      await Promise.all(
+        userIds.map((id) =>
+          User.create(
+            { id, name: `user ${id}`, hsesUsername: `user.${id}`, hsesUserId: `${id}` },
+            { transaction }
+          )
+        )
+      );
+      await db.sequelize.query(
+        `
+        UPDATE "Users" SET "flags" = CASE "id"
+          WHEN 60 THEN ARRAY['test_flag_a', 'test_flag_b']::VARCHAR(255)[]
+          WHEN 61 THEN ARRAY['test_flag_b']::VARCHAR(255)[]
+          ELSE ARRAY[]::VARCHAR(255)[]
+        END
+        WHERE "id" IN (:userIds);
+      `,
+        { transaction, replacements: { userIds } }
+      );
+    });
+
+    afterEach(async () => {
+      await transaction.rollback();
+    });
+
+    it('removes the given flags from every user that holds them', async () => {
+      await removeUsersFlags(db.sequelize.getQueryInterface(), transaction, ['test_flag_b']);
+      const rows = await db.sequelize.query(
+        'SELECT id, flags FROM "Users" WHERE id IN (:userIds) ORDER BY id;',
+        { type: db.Sequelize.QueryTypes.SELECT, transaction, replacements: { userIds } }
+      );
+      expect(rows).toEqual([
+        { id: 60, flags: ['test_flag_a'] },
+        { id: 61, flags: [] },
+        { id: 62, flags: [] },
+      ]);
+    });
+
+    it('removes several flags at once', async () => {
+      await removeUsersFlags(db.sequelize.getQueryInterface(), transaction, [
+        'test_flag_a',
+        'test_flag_b',
+      ]);
+      const rows = await db.sequelize.query(
+        'SELECT id, flags FROM "Users" WHERE id IN (:userIds) ORDER BY id;',
+        { type: db.Sequelize.QueryTypes.SELECT, transaction, replacements: { userIds } }
+      );
+      expect(rows.map(({ flags }) => flags)).toEqual([[], [], []]);
     });
   });
 

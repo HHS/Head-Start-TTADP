@@ -175,11 +175,6 @@ export function processClassDefinition(schema, key) {
         !(
           normalizedDefault === modelField.defaultValue ||
           normalizedDefault === modelField.defaultValue?.toString() ||
-          // Only an empty array maps unambiguously to PostgreSQL's '{}'; joining elements would
-          // make ['a,b'] look like the two-element '{a,b}'.
-          (Array.isArray(modelField.defaultValue) &&
-            modelField.defaultValue.length === 0 &&
-            normalizedDefault === '{}') ||
           field.default === modelField.defaultValue?.val ||
           // A literal that is only a single-quoted constant (`'{}'`) lets the column supply the
           // type, so compare it with the DB default's cast stripped. Any other literal (a cast

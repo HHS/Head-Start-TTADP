@@ -1,4 +1,5 @@
 import { DECIMAL_BASE } from '@ttahub/common';
+import httpCodes from 'http-codes';
 import { uniq } from 'lodash';
 import { FEATURE_FLAGS } from '../../constants';
 import handleErrors from '../../lib/apiErrorHandler';
@@ -156,7 +157,7 @@ export async function setFeatureFlag(req, res) {
     }
 
     if (!FEATURE_FLAGS.includes(flag)) {
-      res.status(400).json({ message: `Invalid feature flag: ${flag}` });
+      res.status(httpCodes.BAD_REQUEST).json({ message: `Invalid feature flag: ${flag}` });
       return;
     }
 

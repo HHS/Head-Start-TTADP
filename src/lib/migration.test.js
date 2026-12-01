@@ -249,18 +249,7 @@ describe('migration', () => {
       jest.clearAllMocks();
     });
 
-    it('removes the given flags from users using bound replacements', async () => {
-      await removeUsersFlags(queryInterface, transaction, ['old_flag', 'other_flag']);
-      expect(queryInterface.sequelize.query).toHaveBeenCalledTimes(1);
-      expect(queryInterface.sequelize.query).toHaveBeenCalledWith(
-        expect.stringContaining('UPDATE "Users"'),
-        {
-          transaction,
-          replacements: { flags: ['old_flag', 'other_flag'] },
-        }
-      );
-    });
-
+    // The SQL itself is exercised against the real database in src/services/users.test.js.
     it('does nothing when no flags are given', async () => {
       const result = await removeUsersFlags(queryInterface, transaction, []);
       expect(result).toBeNull();
