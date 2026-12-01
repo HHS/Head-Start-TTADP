@@ -150,3 +150,23 @@ export const updateLegacyUsers = async (id, data) => {
   const result = await put(join('/', 'api', 'admin', 'legacy-reports', String(id), 'users'), data);
   return result.json();
 };
+
+export const getNotificationSubscriptions = async (
+  notification,
+  { regions = [], name = '', changedOnly = false, offset = 0, limit = 10 } = {}
+) => {
+  const params = new URLSearchParams({ notification });
+  regions.forEach((region) => {
+    params.append('region', String(region));
+  });
+  if (name) {
+    params.set('name', name);
+  }
+  params.set('changedOnly', String(changedOnly));
+  params.set('offset', String(offset));
+  params.set('limit', String(limit));
+  const response = await get(
+    `${join('/', 'api', 'admin', 'notification-subscriptions')}?${params.toString()}`
+  );
+  return response.json();
+};

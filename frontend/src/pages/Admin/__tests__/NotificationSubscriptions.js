@@ -1,0 +1,213 @@
+import '@testing-library/jest-dom';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { EMAIL_NOTIFICATION_SETTING_KEYS, IN_APP_NOTIFICATION_SETTING_KEYS } from '@ttahub/common';
+import fetchMock from 'fetch-mock';
+import React from 'react';
+import selectEvent from 'react-select-event';
+import NotificationSubscriptions, { NOTIFICATION_GROUPS } from '../NotificationSubscriptions';
+
+const baseUrl = '/api/admin/notification-subscriptions';
+
+const url = ({
+  notification = 'WhenReportSubmittedForReview',
+  regions = [],
+  name = '',
+  changedOnly = true,
+  offset = 0,
+} = {}) => {
+  const params = new URLSearchParams({ notification });
+  regions.forEach((r) => {
+    params.append('region', r);
+  });
+  if (name) {
+    params.set('name', name);
+  }
+  params.set('changedOnly', String(changedOnly));
+  params.set('offset', String(offset));
+  params.set('limit', '10');
+  return `${baseUrl}?${params.toString()}`;
+};
+
+const ada = {
+  id: 1,
+  name: 'Ada Lovelace',
+  email: 'ada@test.gov',
+  hsesUsername: 'ada.l',
+  homeRegionId: 1,
+  emailFrequency: 'never',
+  emailIsDefault: true,
+  inApp: true,
+  inAppIsDefault: true,
+};
+
+const grace = {
+  id: 2,
+  name: 'Grace Hopper',
+  email: 'grace@test.gov',
+  hsesUsername: 'grace.h',
+  homeRegionId: 2,
+  emailFrequency: 'this week',
+  emailIsDefault: false,
+  inApp: false,
+  inAppIsDefault: false,
+};
+
+const respond = (users, extra = {}) => ({
+  notification: 'WhenReportSubmittedForReview',
+  hasEmail: true,
+  hasInApp: true,
+  count: users.length,
+  users,
+  ...extra,
+});
+
+const openFilters = () =>
+  userEvent.click(screen.getByRole('button', { name: /open filters for this page/i }));
+
+const applyFilters = () => userEvent.click(screen.getByRole('button', { name: /apply filters/i }));
+
+describe('NotificationSubscriptions', () => {
+  afterEach(() => fetchMock.restore());
+
+  it('lists every notification setting from the shared constants', () => {
+    const ids = NOTIFICATION_GROUPS.flatMap((g) => g.items.map((i) => i.id));
+    const expected = new Set([
+      ...EMAIL_NOTIFICATION_SETTING_KEYS.map((k) => k.replace(/^email/, '')),
+      ...IN_APP_NOTIFICATION_SETTING_KEYS.map((k) => k.replace(/^inApp/, '')),
+    ]);
+    expect(new Set(ids)).toEqual(expected);
+  });
+
+  it('shows only changed settings by default, and every subscriber when unchecked', async () => {
+    fetchMock.get(url(), respond([grace]));
+    fetchMock.get(url({ changedOnly: false }), respond([ada, grace]));
+    render(<NotificationSubscriptions />);
+
+    expect(await screen.findByText('1 user')).toBeInTheDocument();
+    const graceRow = screen.getByRole('row', { name: /Grace Hopper/ });
+    expect(within(graceRow).getByText('Weekly digest')).toBeInTheDocument();
+    expect(within(graceRow).queryByText('Default')).not.toBeInTheDocument();
+    expect(screen.getByText('Changed from default')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /open filters for this page , 1 currently applied/i })
+    ).toBeInTheDocument();
+
+    await openFilters();
+    const checkbox = screen.getByLabelText('Only show settings changed from the default');
+    expect(checkbox).toBeChecked();
+    await userEvent.click(checkbox);
+
+    // the checkbox waits for apply too
+    expect(fetchMock.calls()).toHaveLength(1);
+    await applyFilters();
+
+    expect(await screen.findByText('2 users')).toBeInTheDocument();
+    const adaRow = screen.getByRole('row', { name: /Ada Lovelace/ });
+    expect(within(adaRow).getByText('ada@test.gov')).toBeInTheDocument();
+    expect(within(adaRow).getAllByText('Default')).toHaveLength(2);
+    expect(within(adaRow).getByText('On')).toBeInTheDocument();
+    expect(screen.queryByText('Changed from default')).not.toBeInTheDocument();
+  });
+
+  it('applies the notification, region and name filters from the filter menu', async () => {
+    fetchMock.get(url(), respond([grace]));
+    fetchMock.get(
+      url({ notification: 'WhenUnplannedOutage', regions: ['2'], name: 'grace' }),
+      respond([{ ...grace, inApp: null, inAppIsDefault: true }], { hasInApp: false })
+    );
+
+    render(<NotificationSubscriptions />);
+    await screen.findByText('1 user');
+    expect(
+      screen.getByRole('heading', { name: 'Someone submits an Activity Report for my approval.' })
+    ).toBeInTheDocument();
+
+    await openFilters();
+    await userEvent.selectOptions(screen.getByLabelText('Notification'), 'WhenUnplannedOutage');
+    await selectEvent.select(screen.getByLabelText('All regions'), ['Region 2']);
+    await userEvent.type(screen.getByLabelText('User name, email or HSES username'), ' grace ');
+
+    // nothing is requested until the filters are applied
+    expect(fetchMock.calls()).toHaveLength(1);
+    await applyFilters();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Unplanned system outage alerts.' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /open filters for this page , 3 currently applied/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /removes the filter: Home region is Region 2/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /removes the filter: User contains grace/i })
+    ).toBeInTheDocument();
+
+    // no in-app channel, so the cell shows a dash and no "Default" tag
+    const graceRow = screen.getByRole('row', { name: /Grace Hopper/ });
+    expect(within(graceRow).getByText('-')).toBeInTheDocument();
+    expect(within(graceRow).queryByText('Default')).not.toBeInTheDocument();
+  });
+
+  it('removes a filter from its pill', async () => {
+    fetchMock.get(url(), respond([grace]));
+    fetchMock.get(url({ changedOnly: false }), respond([ada, grace]));
+    render(<NotificationSubscriptions />);
+    await screen.findByText('1 user');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /removes the filter: Settings are Changed from default/i })
+    );
+
+    expect(await screen.findByText('2 users')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'open filters for this page' })).toBeInTheDocument();
+  });
+
+  it('discards filter changes on cancel', async () => {
+    fetchMock.get(url(), respond([grace]));
+    render(<NotificationSubscriptions />);
+    await screen.findByText('1 user');
+
+    await openFilters();
+    await userEvent.selectOptions(screen.getByLabelText('Notification'), 'WhenUnplannedOutage');
+    await userEvent.click(screen.getByRole('button', { name: /discard changes/i }));
+
+    await openFilters();
+    expect(screen.getByLabelText('Notification')).toHaveValue('WhenReportSubmittedForReview');
+    expect(fetchMock.calls()).toHaveLength(1);
+  });
+
+  it('requests each page from the server and only pages below the table', async () => {
+    const page = (start, length) =>
+      Array.from({ length }, (_, i) => ({
+        ...grace,
+        id: start + i,
+        name: `User ${String(start + i).padStart(2, '0')}`,
+      }));
+    fetchMock.get(url(), { ...respond(page(1, 10)), count: 25 });
+    fetchMock.get(url({ offset: 20 }), { ...respond(page(21, 5)), count: 25 });
+    render(<NotificationSubscriptions />);
+
+    expect(await screen.findByText('25 users')).toBeInTheDocument();
+    // header row plus 10 users
+    expect(screen.getAllByRole('row')).toHaveLength(11);
+
+    const pageThree = screen.getAllByRole('button', { name: 'Page 3' });
+    expect(pageThree).toHaveLength(1);
+    await userEvent.click(pageThree[0]);
+
+    expect(await screen.findByRole('row', { name: /User 25/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('row')).toHaveLength(6);
+    expect(fetchMock.called(url({ offset: 20 }))).toBe(true);
+  });
+
+  it('shows an error when the request fails', async () => {
+    fetchMock.get(url(), 500);
+    render(<NotificationSubscriptions />);
+    expect(
+      await screen.findByText('There was an error loading notification subscriptions.')
+    ).toBeInTheDocument();
+  });
+});
