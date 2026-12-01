@@ -9,6 +9,7 @@ import TTAHoursProvidedOverTime from '../TTAHoursProvidedOverTime';
 
 jest.mock('../../fetchers/Widgets');
 jest.mock('../../hooks/useMediaCapture');
+jest.mock('../../components/ContentFromFeedByTag', () => ({ tagName }) => tagName);
 jest.mock(
   'focus-trap-react',
   () =>
@@ -349,6 +350,7 @@ describe('TTA hours provided over time', () => {
     await waitFor(() => expect(fetchWidget).toHaveBeenCalledTimes(2));
     userEvent.click(screen.getByRole('button', { name: 'About this data' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText('ttahub-tta-hours-heatmap')).toBeInTheDocument();
     userEvent.click(screen.getByRole('button', { name: 'Close' }));
     userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
     userEvent.click(screen.getByRole('button', { name: 'Save screenshot' }));

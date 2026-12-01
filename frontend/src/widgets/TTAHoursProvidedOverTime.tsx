@@ -1,5 +1,6 @@
 import moment from 'moment';
 import React, { useEffect, useRef, useState } from 'react';
+import ContentFromFeedByTag from '../components/ContentFromFeedByTag';
 import Drawer from '../components/Drawer';
 import DrawerTriggerButton from '../components/DrawerTriggerButton';
 import NoResultsFound from '../components/NoResultsFound';
@@ -233,7 +234,7 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
   return (
     <>
       <Drawer title={TITLE} triggerRef={drawerRef}>
-        <p>Information about this data will be available soon.</p>
+        <ContentFromFeedByTag tagName="ttahub-tta-hours-heatmap" />
       </Drawer>
       <WidgetContainer
         title={TITLE}
