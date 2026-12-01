@@ -11,6 +11,7 @@ import join from 'url-join';
 import { v4 as uuidv4 } from 'uuid';
 import { OAUTH2_CALLBACK_PATH } from './constants';
 import { runCronJobs } from './lib/cron';
+import getSafeReferrerPath from './lib/safeReferrerPath';
 import { auditLogger, logger, requestLogger } from './logger';
 import { getAccessToken, getMissingLoginState, getUserInfo } from './middleware/authMiddleware';
 import { getPublicJwk } from './middleware/jwkKeyManager';
@@ -170,8 +171,15 @@ app.get(OAUTH2_CALLBACK_PATH, async (req, res) => {
     const dbUser = await retrieveUserDetails(data);
     const claims = req.session?.claims || {};
     const idToken = req.session?.id_token || '';
-    // Read before regenerate(), which replaces the session and drops this value.
-    const referrerPath = req.session?.referrerPath;
+    // Read before regenerate(), which replaces the session and drops this value. Re-check it:
+    // a session written by an older release may hold an unfiltered path such as `//evil.example`.
+    const storedReferrerPath = req.session?.referrerPath;
+    const referrerPath =
+      typeof storedReferrerPath === 'string' && storedReferrerPath
+        ? getSafeReferrerPath(`${process.env.TTA_SMART_HUB_URI}${storedReferrerPath}`)
+        : '';
+    // Built here so a parse error lands in this try/catch, not the regenerate callback.
+    const redirectUrl = new URL(referrerPath || '/', process.env.TTA_SMART_HUB_URI);
 
     // console.log('REQ SESSION BEFORE REGEN:', req.session);
     await new Promise((resolve) => {
@@ -187,11 +195,6 @@ app.get(OAUTH2_CALLBACK_PATH, async (req, res) => {
         req.session.uuid = uuidv4();
         req.session.claims = claims;
         req.session.id_token = idToken;
-
-        // getSafeReferrerPath already dropped unsafe and auth-page referrers.
-        const redirectPath = referrerPath || '/';
-
-        const redirectUrl = new URL(redirectPath, process.env.TTA_SMART_HUB_URI);
 
         // Pathname only: query strings can carry codes that must not reach the logs.
         logger.debug(`referrer path: ${redirectUrl.pathname}`);

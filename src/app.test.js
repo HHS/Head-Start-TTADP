@@ -145,6 +145,21 @@ describe('TTA Hub server', () => {
       expect(JSON.stringify(debugSpy.mock.calls)).not.toContain('WDJBMJHT');
     });
 
+    // Sessions written before getSafeReferrerPath existed hold unfiltered paths.
+    test.each([
+      ['a protocol-relative path', '//evil.example/x'],
+      ['a backslash path', '/\\evil.example'],
+      ['the logout page', '/logout'],
+      ['the login callback', '/oauth2-client/login/oauth2/code/?code=old'],
+      ['a value that is not a path', 'evil.example'],
+      ['a non-string value', { evil: true }],
+    ])('sends the user home when the stored referrer path is %s', async (_label, referrerPath) => {
+      const resp = await loginWithReferrerPath(referrerPath);
+
+      expect(resp.status).toBe(302);
+      expect(resp.headers.location).toBe('http://localhost:3000/');
+    });
+
     test('sends the user home when there is no referrer path', async () => {
       const resp = await loginWithReferrerPath('');
 
