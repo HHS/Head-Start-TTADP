@@ -826,6 +826,7 @@ const queueSessionChangesRequested = (event, session, recipient, approverName) =
 
   const data = {
     displayId: eventId,
+    eventName: event.data?.eventName,
     sessionName: session.data.sessionName,
     approverName,
     comments: session.data.managerNotes,

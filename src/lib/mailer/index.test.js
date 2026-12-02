@@ -2868,7 +2868,10 @@ describe('mailer tests', () => {
               : { email: 'owner@test.gov' }
           )
         );
-        await trSessionChangesRequested({ ...mockEvent, ownerId: 3 }, mockNeedsActionSession);
+        await trSessionChangesRequested(
+          { ...mockEvent, ownerId: 3, data: { eventName: 'Event one' } },
+          mockNeedsActionSession
+        );
         expect(userSettingOverridesById).toHaveBeenCalledWith(
           3,
           EMAIL_ACTIONS.SESSION_CHANGES_REQUESTED_TRAINING_REPORT
@@ -2877,6 +2880,7 @@ describe('mailer tests', () => {
           EMAIL_ACTIONS.TRAINING_REPORT_SESSION_NEEDS_ACTION,
           expect.objectContaining({
             displayId: 'tr-1234',
+            eventName: 'Event one',
             sessionName: 'Session one',
             approverName: 'Approver Person',
             comments: '<p>Fix the dates</p>',
@@ -2934,7 +2938,10 @@ describe('mailer tests', () => {
         collaboratorIds: [1, 2, 3],
         pocIds: [3, 4, 5],
         eventId: 'tr-1234',
-        data: { eventOrganizer: 'Regional PD Event (with National Centers)' },
+        data: {
+          eventName: 'Event one',
+          eventOrganizer: 'Regional PD Event (with National Centers)',
+        },
       };
       const session = {
         id: 7,
@@ -2967,6 +2974,7 @@ describe('mailer tests', () => {
           EMAIL_ACTIONS.TRAINING_REPORT_SESSION_NEEDS_ACTION,
           expect.objectContaining({
             displayId: 'tr-1234',
+            eventName: 'Event one',
             sessionName: 'Session one',
             approverName: 'Approver Person',
             comments: '<p>Fix the dates</p>',
@@ -2985,7 +2993,11 @@ describe('mailer tests', () => {
         expect(emailedTo()).toEqual([['user4@test.gov'], ['user5@test.gov']]);
         expect(notificationQueueMock.add).toHaveBeenCalledWith(
           EMAIL_ACTIONS.TRAINING_REPORT_SESSION_NEEDS_ACTION,
-          expect.objectContaining({ approverName: 'Approver Person', sessionName: 'Session one' })
+          expect.objectContaining({
+            approverName: 'Approver Person',
+            eventName: 'Event one',
+            sessionName: 'Session one',
+          })
         );
       });
 
