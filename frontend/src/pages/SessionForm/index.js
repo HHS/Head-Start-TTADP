@@ -375,14 +375,29 @@ export default function SessionForm({ match }) {
         const completeSessionFormUser = sessionComplete && (isFormUser || isApproverUser);
         const isRegionalEventPocAndNotApproverUser = isRegionalEventPoc && !isApproverUser;
 
+        // On a Regional PD event with National Centers where regional TTA staff facilitate,
+        // only the POC fills the session form. The Event Creator and Collaborators get no form
+        // pages (see useSessionFormRoleAndPages), so send them to the view page instead of a
+        // blank form (TTAHUB-6002).
+        const facilitation = session.data?.facilitation;
+        const ownerOrCollaboratorWithoutFormPages =
+          eventOrganizerFromSession ===
+            TRAINING_EVENT_ORGANIZER.REGIONAL_PD_WITH_NATIONAL_CENTERS &&
+          (facilitation === 'regional_tta_staff' || facilitation === 'both') &&
+          (isOwnerFromSession || isCollaboratorFromSession) &&
+          !isPocFromSession &&
+          !isApproverUser &&
+          !isAdminUser;
+
         // when do we redirect to the "View" page?
         if (
           notSubmittedApprover || // approver, session not submitted yet
           submittedFormUser || // when the form is submitted and we are a form-filler
           completeSessionFormUser || // when the form is complete and we are a form-filler
           needsActionApprover || // when we are an approver and the form is needs action
-          isRegionalEventPocAndNotApproverUser // if it's a "regional" session and
+          isRegionalEventPocAndNotApproverUser || // if it's a "regional" session and
           //  we are a POC and not an approver (corner case)
+          ownerOrCollaboratorWithoutFormPages // creator/collaborator with no form pages
         ) {
           history.push(viewTrUrl);
           return;
