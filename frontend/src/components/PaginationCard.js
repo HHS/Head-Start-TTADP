@@ -26,6 +26,7 @@ function PaginationCard({
   allOptionValue,
   hidePagination,
   className,
+  legend,
 }) {
   const el = useRef();
   const isMobile = useMediaQuery({ maxWidth: MAX_WIDTH_MOBILE });
@@ -119,6 +120,14 @@ function PaginationCard({
               {getPageInfo(offset, totalCount, currentPage, perPage)}
             </span>
           )}
+          {legend && (
+            <div
+              className="display-flex flex-align-center margin-left-4"
+              data-testid="pagination-card-legend"
+            >
+              {legend}
+            </div>
+          )}
         </div>
       )}
       {!hidePagination && totalPages > 1 && (
@@ -152,6 +161,7 @@ PaginationCard.propTypes = {
   allOptionValue: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
   hidePagination: PropTypes.bool,
   className: PropTypes.string,
+  legend: PropTypes.node,
 };
 
 PaginationCard.defaultProps = {
@@ -170,6 +180,7 @@ PaginationCard.defaultProps = {
   allOptionValue: undefined,
   hidePagination: false,
   className: '',
+  legend: null,
 };
 
 export default PaginationCard;

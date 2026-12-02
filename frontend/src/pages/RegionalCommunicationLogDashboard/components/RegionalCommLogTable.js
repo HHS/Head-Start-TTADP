@@ -253,6 +253,14 @@ export default function RegionalCommLogTable({ filters, resetPagination, setRese
         error={error}
         handlePageChange={handlePageChange}
         titleMargin={{ bottom: 3 }}
+        paginationLegend={
+          <>
+            <span aria-hidden="true" className="margin-right-1 display-flex">
+              <UserGroupIcon />
+            </span>
+            <span>Multi-recipient log</span>
+          </>
+        }
       >
         {logs && logs.count > 0 ? (
           <HorizontalTableWidget
