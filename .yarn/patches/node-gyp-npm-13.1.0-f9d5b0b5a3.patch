@@ -1,0 +1,27 @@
+diff --git a/lib/install.js b/lib/install.js
+index 3580cdd003b210dd1a93baa759c7cddb05e8c79d..e71c75e368a669cc9d051a0d76582c7538066de8 100644
+--- a/lib/install.js
++++ b/lib/install.js
+@@ -231,7 +231,8 @@ async function install (gyp, argv) {
+                 contentShasums[filename] = checksum
+                 log.verbose('content checksum', filename, checksum)
+               }),
+-              tar.extract({
++              (source) => tar.extract({
++                input: source,
+                 strip: 1,
+                 cwd: tarExtractDir,
+                 filter: isValid,
+diff --git a/package.json b/package.json
+index 76647c4c93d26a9c79e678524bc6c992f8355e3b..fe2ed61f70b9f37ed003142b50dea0a39cc75a8c 100644
+--- a/package.json
++++ b/package.json
+@@ -28,7 +28,7 @@
+     "nopt": "^10.0.0",
+     "proc-log": "^7.0.0",
+     "semver": "^7.3.5",
+-    "tar": "^7.5.7",
++    "tar": "^8.0.5",
+     "tinyglobby": "^0.2.12",
+     "undici": "^8.4.1",
+     "which": "^7.0.0"
