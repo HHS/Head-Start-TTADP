@@ -154,9 +154,20 @@ describe('training report digests', () => {
       return event;
     };
 
+    // createdAt is written from the Node clock at millisecond precision, unlike the audit log's
+    // dml_timestamp, so the window must come from the Node clock too. The pauses keep events
+    // created just before or after the window start from landing in the same millisecond.
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 2));
+    const createdAtWindowStartingNow = async () => {
+      await pause();
+      const since = `'${new Date().toISOString()}'::timestamptz`;
+      await pause();
+      return since;
+    };
+
     it('returns reports imported within the interval where the user is the Event Creator', async () => {
       const before = await createOwnedEvent(poc.id);
-      const since = await windowStartingNow();
+      const since = await createdAtWindowStartingNow();
       const imported = await createOwnedEvent(poc.id, 'Not started');
       const someoneElses = await createOwnedEvent(owner.id);
 
@@ -168,7 +179,7 @@ describe('training report digests', () => {
     });
 
     it('skips suspended reports', async () => {
-      const since = await windowStartingNow();
+      const since = await createdAtWindowStartingNow();
       const suspended = await createOwnedEvent(poc.id, 'Suspended');
       const noStatus = await createOwnedEvent(poc.id);
 
@@ -176,6 +187,18 @@ describe('training report digests', () => {
 
       expect(ids).toEqual([noStatus.id]);
       expect(ids).not.toContain(suspended.id);
+    });
+
+    it('skips reports completed since they were imported', async () => {
+      const since = await createdAtWindowStartingNow();
+      const completed = await createOwnedEvent(poc.id, 'Not started');
+      const inProgress = await createOwnedEvent(poc.id, 'In progress');
+      await completed.update({ data: { ...completed.data, status: 'Complete' } });
+
+      const ids = (await trainingReportsImportedByDate(poc.id, since)).map((r) => r.id);
+
+      expect(ids).toEqual([inProgress.id]);
+      expect(ids).not.toContain(completed.id);
     });
 
     it('returns nothing for a non-integer user id', async () => {

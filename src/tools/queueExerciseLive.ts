@@ -748,8 +748,9 @@ export async function runQueueExerciseLive(
     flows: {
       notifications: {
         passed: false,
+        // TRAINING_REPORT_EVENT_IMPORTED is only queued when the owner opted in to immediate
+        // emails, so it is not expected here
         expectedActions: [
-          EMAIL_ACTIONS.TRAINING_REPORT_EVENT_IMPORTED,
           EMAIL_ACTIONS.TRAINING_REPORT_COLLABORATOR_ADDED,
           EMAIL_ACTIONS.TRAINING_REPORT_SESSION_CREATED,
           EMAIL_ACTIONS.TRAINING_REPORT_EVENT_COMPLETED,

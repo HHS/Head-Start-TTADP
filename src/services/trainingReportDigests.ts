@@ -117,7 +117,8 @@ export async function trainingReportsWhereCollaboratorByDate(
 
 /**
  * Training Reports imported into the TTA Hub within the interval where the user is the Event
- * Creator (TR-28c). Suspended events are skipped, since the alert is archived on suspension.
+ * Creator (TR-28c). Suspended events are skipped, since the alert is archived on suspension, as
+ * are completed events, since the digest links to the event summary form, which can't edit them.
  * @param userId The Event Creator's user id.
  * @param date A trusted interval expression from `frequencyToInterval`.
  */
@@ -137,7 +138,13 @@ export async function trainingReportsImportedByDate(
       createdAt: { [Op.gt]: sequelize.literal(date) },
       [Op.or]: [
         { data: { status: null } },
-        { data: { status: { [Op.ne]: TRAINING_REPORT_STATUSES.SUSPENDED } } },
+        {
+          data: {
+            status: {
+              [Op.notIn]: [TRAINING_REPORT_STATUSES.SUSPENDED, TRAINING_REPORT_STATUSES.COMPLETE],
+            },
+          },
+        },
       ],
     },
     order: [['id', 'ASC']],

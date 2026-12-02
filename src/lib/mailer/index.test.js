@@ -1041,6 +1041,50 @@ describe('mailer tests', () => {
       expect(message.text).toContain('Access this report in the TTA Hub.');
       expect(message.text).toContain('/training-report/view/R01-TR-25-2345');
     });
+    it('renders the TR event imported email (TR-28b)', async () => {
+      process.env.SEND_NOTIFICATIONS = 'true';
+      process.env.CI = '';
+      const email = await sendTrainingReportNotification(
+        {
+          data: {
+            emailTo: [mockNewCollaborator.email],
+            templatePath: 'tr_event_imported',
+            displayId: 'R01-TR-25-2345',
+            reportPath: '/training-report/R01-TR-25-2345/event-summary',
+            report: { displayId: 'R01-TR-25-2345' },
+          },
+        },
+        jsonTransport
+      );
+      const message = JSON.parse(email.message);
+      expect(message.subject).toBe('Training Report R01-TR-25-2345: Available in the TTA Hub');
+      expect(message.text).toContain('Training Report R01-TR-25-2345 is available in the Hub.');
+      expect(message.text).toContain('Submit the event details in the TTA Hub.');
+      expect(message.text).toContain('/training-report/R01-TR-25-2345/event-summary');
+    });
+    it('renders the TR collaborator added email (TR-2b)', async () => {
+      process.env.SEND_NOTIFICATIONS = 'true';
+      process.env.CI = '';
+      const email = await sendTrainingReportNotification(
+        {
+          data: {
+            emailTo: [mockNewCollaborator.email],
+            templatePath: 'tr_collaborator_added',
+            displayId: 'R01-TR-25-2345',
+            reportPath: '/training-report/view/R01-TR-25-2345',
+            report: { displayId: 'R01-TR-25-2345' },
+          },
+        },
+        jsonTransport
+      );
+      const message = JSON.parse(email.message);
+      expect(message.subject).toBe('Training Report R01-TR-25-2345: Added as Collaborator');
+      expect(message.text).toContain(
+        'You have been added as a collaborator on Training Report R01-TR-25-2345.'
+      );
+      expect(message.text).toContain('Access this report in the TTA Hub.');
+      expect(message.text).toContain('/training-report/view/R01-TR-25-2345');
+    });
     it('Tests that an email is sent', async () => {
       process.env.SEND_NOTIFICATIONS = 'true';
       process.env.CI = '';
