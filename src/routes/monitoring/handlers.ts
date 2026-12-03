@@ -237,6 +237,7 @@ export async function getMonitoringRelatedTtaCsv(req: Request, res: Response) {
     const columns = [
       { key: 'recipientName', header: 'Recipient Name' },
       { key: 'citation', header: 'Citation number' },
+      { key: 'reviewNames', header: 'Review name' },
       { key: 'status', header: 'Current status' },
       { key: 'findingType', header: 'Finding type' },
       { key: 'category', header: 'Finding category' },

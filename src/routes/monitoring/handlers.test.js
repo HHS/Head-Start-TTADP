@@ -1,3 +1,4 @@
+import { Stringifier } from 'csv-stringify';
 import handleErrors from '../../lib/apiErrorHandler';
 import filtersToScopes from '../../scopes';
 import { setReadRegions } from '../../services/accessValidation';
@@ -350,11 +351,29 @@ describe('monintoring handlers', () => {
       expect(mockStringifierInstance.end).toHaveBeenCalled();
     });
 
+    it('configures CSV columns with Review name after Citation number', async () => {
+      await getMonitoringRelatedTtaCsv(req, res);
+
+      const { columns } = Stringifier.mock.calls[Stringifier.mock.calls.length - 1][0];
+      expect(columns.map(({ header }) => header)).toEqual([
+        'Recipient Name',
+        'Citation number',
+        'Review name',
+        'Current status',
+        'Finding type',
+        'Finding category',
+        'Grants cited',
+        'Last TTA',
+      ]);
+      expect(columns.find(({ header }) => header === 'Review name').key).toBe('reviewNames');
+    });
+
     it('writes each yielded row to the stringifier', async () => {
       const rows = [
         {
           recipientName: 'Test Recipient',
           citation: '1302.12',
+          reviewNames: 'Review A\nReview B',
           status: 'Active',
           findingType: 'Deficiency',
           category: 'Health',
@@ -375,6 +394,7 @@ describe('monintoring handlers', () => {
         {
           recipientName: '=Test Recipient',
           citation: '+1302.12',
+          reviewNames: '=Review A',
           status: 'Active',
           findingType: 'Deficiency',
           category: '@Health',
@@ -389,6 +409,7 @@ describe('monintoring handlers', () => {
       expect(mockStringifierInstance.write).toHaveBeenCalledWith({
         recipientName: "'=Test Recipient",
         citation: "'+1302.12",
+        reviewNames: "'=Review A",
         status: 'Active',
         findingType: 'Deficiency',
         category: "'@Health",

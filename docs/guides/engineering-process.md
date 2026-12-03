@@ -149,8 +149,20 @@ Depending on the change, the following may be used as evidence:
 - **ADRs**: required for major architectural changes or changes that affect the system boundary
 - **Logical Data Model**: updated automatically as part of the migration process
 - **Boundary diagram**: update when system boundaries change, after required SSPO approval
-- **Release inventory**: update `release/inventory.json` in the same PR as any change to the deployed shape of the system, meaning a new or removed application, bound service, route, or process type, a change to `manifest.yml` or `deployment_config/`, a Node version change in `.nvmrc` or `Dockerfile`, or a new external integration. Each entry needs an authorization reference. See [ADR 0029](../adr/0029-release-inventory-baseline-reconciliation.md)
+- **Release inventory**: update `release/inventory.json` in the same PR as any change to the deployed shape of the system
 - **API documentation**: update project documentation when API behavior materially changes; OpenAPI updates are not currently treated as a consistent blocking gate
+
+### Release inventory
+
+`release/inventory.json` is the declared list of what makes up the deployed system: applications and processes, bound services, routes, configuration files, both lockfiles, the platform and runtime, and external integrations. `tools/releaseInventory.js` compares that declaration with what it observes in the repository on every branch build and in the production space on every production deploy, and reports each component as matched, mismatched, undocumented, or missing. The control is in reporting mode for now, so findings are recorded but don't fail the build. Once a clean production baseline is accepted, they will. Accepted drift is recorded in `release/inventoryDispositions.json`. The full design is in [ADR 0029](../adr/0029-release-inventory-baseline-reconciliation.md).
+
+Repository files such as `manifest.yml`, `deployment_config/*`, and the lockfiles are declared by SHA-256, so any edit to them needs a matching hash update. The inventory is human-declared. `yarn release:inventory:generate` and `yarn release:inventory:verify` write their output to `release-artifacts/` (don't commit it). To update a hash:
+
+```sh
+shasum -a 256 yarn.lock            # or frontend/yarn.lock, manifest.yml, etc.
+# replace the matching entry's "sha256" value in release/inventory.json
+yarn release:inventory:verify      # expect 0 mismatch, 0 undocumented, 0 missing
+```
 
 ## Production deployment controls
 
