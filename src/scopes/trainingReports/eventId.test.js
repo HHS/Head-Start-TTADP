@@ -98,4 +98,41 @@ describe('trainingReports/eventId', () => {
     expect(reportIds.includes(reportWithoutEventId.id)).toBe(true);
     expect(reportIds.includes(reportWithNullEventId.id)).toBe(true);
   });
+
+  it('matches a substring containing dashes', async () => {
+    const filters = { 'eventId.ctn': 'TR-23-1035' };
+    const { trainingReport: scope } = await filtersToScopes(filters);
+    const found = await EventReportPilot.findAll({
+      where: { [Op.and]: [scope, { id: possibleIds }] },
+    });
+    expect(found.length).toBe(1);
+    expect(found[0].id).toBe(reportWithEventId.id);
+  });
+
+  it('treats regex metacharacters literally instead of erroring', async () => {
+    const filters = { 'eventId.ctn': '(R01-TR-23-1035' };
+    const { trainingReport: scope } = await filtersToScopes(filters);
+    const found = await EventReportPilot.findAll({
+      where: { [Op.and]: [scope, { id: possibleIds }] },
+    });
+    expect(found.length).toBe(0);
+  });
+
+  it.each(['_', '%', '\\'])('treats LIKE wildcard %p literally', async (term) => {
+    const filters = { 'eventId.ctn': term };
+    const { trainingReport: scope } = await filtersToScopes(filters);
+    const found = await EventReportPilot.findAll({
+      where: { [Op.and]: [scope, { id: possibleIds }] },
+    });
+    expect(found.length).toBe(0);
+  });
+
+  it('excludes with regex metacharacters without erroring', async () => {
+    const filters = { 'eventId.nctn': '(1035' };
+    const { trainingReport: scope } = await filtersToScopes(filters);
+    const found = await EventReportPilot.findAll({
+      where: { [Op.and]: [scope, { id: possibleIds }] },
+    });
+    expect(found.length).toBe(3);
+  });
 });
