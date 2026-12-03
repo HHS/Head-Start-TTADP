@@ -87,7 +87,7 @@ function PaginationCard({
       className={`smart-hub--pagination-card flex-align-self-end display-block ${className}`.trim()}
     >
       {!hideInfo && (
-        <div className="smart-hub--pagination-card--contents--info display-flex flex-1 flex-align-center">
+        <div className="smart-hub--pagination-card--contents--info display-flex flex-wrap flex-1 flex-align-center">
           {perPageChange ? (
             <div className="display-flex flex-align-center flex-justify">
               <Label
@@ -122,7 +122,7 @@ function PaginationCard({
           )}
           {legend && (
             <div
-              className="display-flex flex-align-center margin-left-4"
+              className="display-flex flex-align-center margin-left-2 tablet:margin-left-4"
               data-testid="pagination-card-legend"
             >
               {legend}
