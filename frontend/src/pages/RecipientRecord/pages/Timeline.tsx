@@ -16,6 +16,7 @@ import {
   getTimelineFilterKey,
 } from '../../../components/filter/timelineFilters';
 import NoResultsFound from '../../../components/NoResultsFound';
+import PrintToPdf from '../../../components/PrintToPDF';
 import TimelineCategory from '../../../components/TimelineCategory';
 import TimelineEvent from '../../../components/TimelineEvent';
 import useFilters from '../../../hooks/useFilters';
@@ -28,6 +29,13 @@ import UserContext from '../../../UserContext';
 import { filtersToQueryString } from '../../../utils';
 import { RECIPIENT_TTA_REQUEST_FEATURE_FLAG } from './constants';
 import './Timeline.css';
+
+const VIEW_LABELS: Record<string, string> = {
+  desc: 'All TTA activity by date (most recent first)',
+  asc: 'All TTA activity by date (oldest first)',
+  monitoring: 'Monitoring related TTA only',
+  goals: 'TTA activity by RTTAPA goal',
+};
 
 interface TimelineProps {
   recipientId: string;
@@ -143,6 +151,57 @@ function TimelineContent({
     // A mode change keeps the current filters but still starts a new history entry.
     setView(changes, nextMode !== mode ? supportedFilters : undefined);
   };
+  const viewValue = mode === 'chronological' ? direction : mode;
+  // Applied filters as plain text for the printed summary, worded like the filter pills.
+  const printedFilters = useMemo(
+    () =>
+      supportedFilters.map(({ topic, condition, query }) => {
+        const config = filterConfig.find(({ id }) => id === topic);
+        const value = config ? config.displayQuery(query) : query;
+        return [config?.display ?? topic, condition?.toLowerCase(), value]
+          .filter(Boolean)
+          .join(' ');
+      }),
+    [supportedFilters, filterConfig]
+  );
+
+  // Printing loads every remaining slice first, so the PDF holds the whole filtered timeline
+  // rather than only the events scrolled into view so far.
+  const [preparingPrint, setPreparingPrint] = useState(false);
+  // A different view or filter set replaces the events, so drop a print request made for the old one.
+  const printQueryKey = JSON.stringify([
+    filterQuery,
+    viewValue,
+    excludeMultiRecipientCommunications,
+  ]);
+  const [printRequestKey, setPrintRequestKey] = useState(printQueryKey);
+  if (preparingPrint && printRequestKey !== printQueryKey) {
+    setPreparingPrint(false);
+  }
+  const onPrint = () => {
+    if (!hasMore && !loading) {
+      window.print();
+      return;
+    }
+    setPrintRequestKey(printQueryKey);
+    setPreparingPrint(true);
+    // A failed slice waits for a retry, so the print request starts one.
+    if (error && !loading) loadMore();
+  };
+  useEffect(() => {
+    if (!preparingPrint || loading || restoring) return;
+    if (error) {
+      setPreparingPrint(false);
+      return;
+    }
+    if (hasMore) {
+      loadMore();
+      return;
+    }
+    setPreparingPrint(false);
+    window.print();
+  }, [preparingPrint, loading, restoring, error, hasMore, loadMore]);
+
   const groupedEvents = useMemo(
     () =>
       categories
@@ -210,7 +269,7 @@ function TimelineContent({
       </Helmet>
       <div className="maxw-widescreen">
         <div
-          className="display-flex flex-wrap flex-align-center flex-gap-1 margin-bottom-2"
+          className="no-print display-flex flex-wrap flex-align-center flex-gap-1 margin-bottom-2"
           data-testid="timeline-filter-panel"
         >
           <FilterPanel
@@ -223,7 +282,7 @@ function TimelineContent({
             manageRegions={false}
           />
         </div>
-        <div className="margin-bottom-3">
+        <div className="no-print margin-bottom-3">
           <DrawerTriggerButton drawerTriggerRef={filterHelpDrawerRef} customClass="margin-right-3">
             Get help using filters
           </DrawerTriggerButton>
@@ -247,7 +306,25 @@ function TimelineContent({
         >
           <div className="padding-3">
             <h2 className="font-sans-lg margin-top-0 margin-bottom-2">TTA timeline</h2>
-            <div className="display-flex flex-align-center flex-wrap flex-gap-3">
+            <dl className="print-only margin-0" data-testid="timeline-print-summary">
+              <div className="margin-bottom-1">
+                <dt className="display-inline text-bold">View: </dt>
+                <dd className="display-inline margin-0">{VIEW_LABELS[viewValue]}</dd>
+              </div>
+              <div className="margin-bottom-1">
+                <dt className="display-inline text-bold">Filters: </dt>
+                <dd className="display-inline margin-0">
+                  {printedFilters.length > 0 ? printedFilters.join('; ') : 'None'}
+                </dd>
+              </div>
+              {excludeMultiRecipientCommunications && (
+                <div className="margin-bottom-1">
+                  <dt className="display-inline text-bold">Multi-recipient communications: </dt>
+                  <dd className="display-inline margin-0">Hidden</dd>
+                </div>
+              )}
+            </dl>
+            <div className="no-print display-flex flex-align-center flex-wrap flex-gap-3">
               <div className="display-flex flex-align-center flex-wrap maxw-full">
                 <label className="margin-right-1 text-no-wrap" htmlFor="timeline-sort">
                   View
@@ -256,7 +333,7 @@ function TimelineContent({
                   className="margin-top-0 width-mobile maxw-full"
                   id="timeline-sort"
                   name="timeline-sort"
-                  value={mode === 'chronological' ? direction : mode}
+                  value={viewValue}
                   onChange={(event) => changeView(event.target.value)}
                 >
                   <option value="desc">All TTA activity by date (most recent first)</option>
@@ -287,6 +364,12 @@ function TimelineContent({
                   }
                 />
               </div>
+              <PrintToPdf
+                id="print-timeline"
+                className="usa-button--outline margin-right-0 margin-left-auto"
+                disabled={preparingPrint || (restoring && !error)}
+                onClick={onPrint}
+              />
             </div>
           </div>
 
@@ -336,7 +419,14 @@ function TimelineContent({
             <div ref={sentinelRef}>
               <p role="status" className="margin-bottom-0">
                 {restoring && !error && 'Restoring timeline position…'}
-                {!restoring && loading && events.length > 0 && 'Loading more events…'}
+                {!restoring &&
+                  preparingPrint &&
+                  `Preparing the timeline for printing. ${events.length} of ${count} events loaded.`}
+                {!restoring &&
+                  !preparingPrint &&
+                  loading &&
+                  events.length > 0 &&
+                  'Loading more events…'}
                 {!restoring &&
                   !loading &&
                   !error &&
@@ -357,7 +447,7 @@ function TimelineContent({
               )}
               {/* Infinite scroll replaces "Load more" where supported; retry is always offered. */}
               {!loading && (error || (hasMore && !restoring && !supportsIntersectionObserver)) && (
-                <Button type="button" onClick={loadMore} className="margin-top-2">
+                <Button type="button" onClick={loadMore} className="no-print margin-top-2">
                   {error ? 'Retry loading events' : 'Load more events'}
                 </Button>
               )}
