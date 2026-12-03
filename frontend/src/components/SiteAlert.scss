@@ -1,6 +1,5 @@
 @use "../colors.scss" as *;
 
-
 /* Unfortunately, these are overrides of internals on the Trussworks
  * component and cannot be accomplished via utility classes */
 
@@ -76,12 +75,14 @@
 }
 
 .usa-site-alert.usa-site-alert--info .usa-alert a {
-  color: $text-link;
+  color: $ttahub-medium-blue; // $text-link is only 4.28:1 on the info background
   text-decoration: underline;
 }
 
+// USWDS also paints its orange on the alert body, which covers the whole banner
 .usa-site-alert--ttahub.usa-site-alert--emergency,
-.usa-site-alert--ttahub.usa-site-alert--emergency .usa-alert {
+.usa-site-alert--ttahub.usa-site-alert--emergency .usa-alert,
+.usa-site-alert--ttahub.usa-site-alert--emergency .usa-alert .usa-alert__body {
   background-color: $error-dark;
 }
 
@@ -90,6 +91,14 @@
   text-decoration: underline;
 }
 
+// default focus blue is under 3:1 on both banner backgrounds
+.usa-site-alert.usa-site-alert--info .usa-alert a:focus {
+  outline-color: $ttahub-blue;
+}
+
+.usa-site-alert.usa-site-alert--emergency .usa-alert a:focus {
+  outline-color: white;
+}
 
 .usa-site-alert.usa-site-alert--ttahub__large .usa-alert .usa-alert__body::before {
   margin-top: 0.1875rem;
