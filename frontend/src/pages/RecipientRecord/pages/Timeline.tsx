@@ -189,11 +189,13 @@ function TimelineContent({
     if (error && !loading) loadMore();
   };
   useEffect(() => {
-    if (!preparingPrint || loading || restoring) return;
+    if (!preparingPrint || loading) return;
+    // Checked before restoring: a failed restore keeps restoring set until a retry succeeds.
     if (error) {
       setPreparingPrint(false);
       return;
     }
+    if (restoring) return;
     if (hasMore) {
       loadMore();
       return;
