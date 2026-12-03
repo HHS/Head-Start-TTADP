@@ -89,9 +89,20 @@
 // //   });
 // // });
 
+import { createHash } from 'node:crypto';
 import { Client } from 'ssh2';
 import { Readable } from 'stream';
-import SftpClient from '../sftp';
+import { auditLogger } from '../../../logger';
+import SftpClient, { parseSha256Fingerprint } from '../sftp';
+
+jest.mock('../../../logger');
+
+// ssh2 hashes the raw host key with `hostHash` and passes the hex digest to `hostVerifier`.
+const serverHostKey = Buffer.from('pinned-server-host-key');
+const serverHostKeyHex = createHash('sha256').update(serverHostKey).digest('hex');
+const serverHostKeyBase64 = createHash('sha256').update(serverHostKey).digest('base64');
+const pinnedFingerprint = `SHA256:${serverHostKeyBase64.replace(/=+$/, '')}`;
+const otherHostKeyHex = createHash('sha256').update('some-other-host-key').digest('hex');
 
 jest.mock('stream');
 
@@ -117,6 +128,7 @@ describe('SftpClient', () => {
     host: 'example.com',
     username: 'user',
     password: 'password',
+    hostKeySha256: pinnedFingerprint,
   };
   const defaultServerHostKeyAlgorithms = [
     'ssh-ed25519',
@@ -183,6 +195,70 @@ describe('SftpClient', () => {
       expect(mockClient.connect).toHaveBeenCalledTimes(1);
       const [connectConfig] = mockClient.connect.mock.calls[0];
       expect(connectConfig.algorithms.serverHostKey).toEqual(customAlgorithms);
+    });
+
+    describe('host key verification', () => {
+      const connectConfig = () => {
+        expect(mockClient.connect).toHaveBeenCalledTimes(1);
+        return mockClient.connect.mock.calls[0][0];
+      };
+
+      it('should connect when the host key matches the pinned fingerprint', async () => {
+        await expect(sftpClient.connect()).resolves.toBeUndefined();
+        const config = connectConfig();
+        expect(config.hostHash).toBe('sha256');
+        expect(config.hostKeySha256).toBeUndefined();
+        expect(config.hostVerifier(serverHostKeyHex)).toBe(true);
+        expect(auditLogger.error).not.toHaveBeenCalled();
+      });
+
+      it('should refuse a host key that does not match the pinned fingerprint', async () => {
+        await sftpClient.connect();
+        const config = connectConfig();
+        expect(config.hostVerifier(otherHostKeyHex)).toBe(false);
+        expect(config.hostVerifier('')).toBe(false);
+        expect(config.hostVerifier(undefined)).toBe(false);
+        expect(auditLogger.error).toHaveBeenCalledWith(
+          expect.stringContaining('SFTP host key verification failed for example.com')
+        );
+      });
+
+      it('should accept a pinned fingerprint given as hex', async () => {
+        sftpClient = new SftpClient({ ...connectionSettings, hostKeySha256: serverHostKeyHex });
+        await sftpClient.connect();
+        const config = connectConfig();
+        expect(config.hostVerifier(serverHostKeyHex)).toBe(true);
+        expect(config.hostVerifier(otherHostKeyHex)).toBe(false);
+      });
+
+      it('should refuse to connect when no fingerprint is configured', async () => {
+        const { hostKeySha256, ...withoutPin } = connectionSettings;
+        sftpClient = new SftpClient(withoutPin);
+        await expect(sftpClient.connect()).rejects.toThrow(
+          'No SFTP host key fingerprint is configured for example.com; refusing to connect'
+        );
+        expect(mockClient.connect).not.toHaveBeenCalled();
+        expect(sftpClient.isConnected()).toBe(false);
+        expect(auditLogger.error).toHaveBeenCalledWith(
+          expect.stringContaining('No SFTP host key fingerprint is configured')
+        );
+      });
+
+      it('should refuse to connect when the fingerprint is malformed', async () => {
+        sftpClient = new SftpClient({ ...connectionSettings, hostKeySha256: 'SHA256:not-valid!' });
+        await expect(sftpClient.connect()).rejects.toThrow('is not a valid SHA256 fingerprint');
+        expect(mockClient.connect).not.toHaveBeenCalled();
+      });
+
+      it('should pass a caller-supplied hostVerifier through unchanged', async () => {
+        const hostVerifier = jest.fn(() => true);
+        const { hostKeySha256, ...withoutPin } = connectionSettings;
+        sftpClient = new SftpClient({ ...withoutPin, hostHash: 'md5', hostVerifier });
+        await expect(sftpClient.connect()).resolves.toBeUndefined();
+        const config = connectConfig();
+        expect(config.hostVerifier).toBe(hostVerifier);
+        expect(config.hostHash).toBe('md5');
+      });
     });
 
     it('should reject on connection error', async () => {
@@ -305,5 +381,29 @@ describe('SftpClient', () => {
         'Create read stream error'
       );
     });
+  });
+});
+
+describe('parseSha256Fingerprint', () => {
+  const digest = createHash('sha256').update('key').digest();
+
+  it.each([
+    ['ssh-keygen form', `SHA256:${digest.toString('base64').replace(/=+$/, '')}`],
+    ['ssh-keygen form with padding', `SHA256:${digest.toString('base64')}`],
+    ['bare base64', digest.toString('base64')],
+    ['hex', digest.toString('hex')],
+    ['upper-case hex with whitespace', ` ${digest.toString('hex').toUpperCase()} `],
+  ])('parses the %s', (_label, value) => {
+    expect(parseSha256Fingerprint(value)).toEqual(digest);
+  });
+
+  it.each([
+    ['undefined', undefined],
+    ['empty', ''],
+    ['prefix only', 'SHA256:'],
+    ['too short', 'SHA256:abc'],
+    ['MD5 fingerprint', 'MD5:16:27:ac:a5:76:28:2d:36:63:1b:56:4d:eb:df:a6:48'],
+  ])('returns null for %s', (_label, value) => {
+    expect(parseSha256Fingerprint(value)).toBeNull();
   });
 });
