@@ -91,7 +91,7 @@ function TimelineEvent({
 
   return (
     <article
-      className="ttahub-timeline-event display-flex flex-gap-3 padding-top-1 padding-x-2 bg-white"
+      className="ttahub-timeline-event no-break-within display-flex flex-gap-3 padding-top-1 padding-x-2 bg-white"
       aria-labelledby={`${id}-title`}
     >
       <div
