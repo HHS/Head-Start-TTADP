@@ -403,6 +403,77 @@ describe('TTA hours provided over time', () => {
     );
   });
 
+  it.each([
+    ['Start date', ['12/29/2025', '01/02/2026', '02/10/2026']],
+    ['TTA duration (hours)', ['01/02/2026', '02/10/2026', '12/29/2025']],
+    ['Goals', ['12/29/2025', '02/10/2026', '01/02/2026']],
+    ['Delivery method', ['02/10/2026', '12/29/2025', '01/02/2026']],
+    ['Activity Reports', ['12/29/2025', '02/10/2026', '01/02/2026']],
+    ['Training Report sessions', ['12/29/2025', '02/10/2026', '01/02/2026']],
+  ])('sorts %s ascending and descending', async (column, ascendingDates) => {
+    const rows = [
+      hoursRow({
+        startDate: '2026-01-02',
+        duration: 2,
+        goals: ['Zeta'],
+        deliveryMethods: ['virtual'],
+        activityReports: [{ id: 9, displayId: 'R01-AR-9' }],
+        trainingReportSessions: [
+          { id: 9, eventId: 9, eventDisplayId: 'R01-TR-9', sessionName: 'Alpha' },
+        ],
+      }),
+      hoursRow({
+        startDate: '2025-12-29',
+        duration: 10,
+        goals: ['alpha'],
+        deliveryMethods: ['in-person'],
+        activityReports: [{ id: 1, displayId: 'R01-AR-1' }],
+        trainingReportSessions: [
+          { id: 1, eventId: 1, eventDisplayId: 'R01-TR-1', sessionName: 'Zeta' },
+        ],
+      }),
+      hoursRow({
+        startDate: '2026-02-10',
+        duration: 2.5,
+        goals: ['Beta'],
+        deliveryMethods: ['hybrid'],
+        activityReports: [{ id: 4, displayId: 'R01-AR-4' }],
+        trainingReportSessions: [
+          { id: 4, eventId: 4, eventDisplayId: 'R01-TR-4', sessionName: '' },
+        ],
+      }),
+    ];
+    fetchWidget.mockImplementation((widget) =>
+      Promise.resolve(widget === 'ttaHoursProvidedOverTime' ? rows : [])
+    );
+    render(
+      <TTAHoursProvidedOverTime
+        filters={[{ topic: 'startDate', condition: 'is within', query: '12/01/2025-02/15/2026' }]}
+      />
+    );
+    await screen.findByLabelText('January 2026, week 1: 2.0 hours');
+    userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
+    userEvent.click(screen.getByRole('button', { name: 'Display table' }));
+    const table = screen.getByRole('table', { name: 'TTA hours provided over time' });
+    const directions = column === 'Start date'
+      ? ['descending', 'ascending']
+      : ['ascending', 'descending'];
+    for (const direction of directions) {
+      userEvent.click(within(table).getByRole('button', {
+        name: `${column}. Activate to sort ${direction}`,
+      }));
+      const dates = within(table).getAllByRole('row').slice(1).map((row) =>
+        within(row).getAllByRole('cell')[0].textContent
+      );
+      expect(dates).toEqual(
+        direction === 'ascending' ? ascendingDates : [...ascendingDates].reverse()
+      );
+      expect(within(table).getByRole('columnheader', {
+        name: column,
+      })).toHaveAttribute('aria-sort', direction);
+    }
+  });
+
   it('paginates by 10, exports all rows, and resets pagination when date filters change', async () => {
     const rows = Array.from({ length: 21 }, (_, index) =>
       hoursRow({ startDate: `2026-01-${String(index + 1).padStart(2, '0')}`, duration: 1 })
@@ -437,6 +508,18 @@ describe('TTA hours provided over time', () => {
     expect(csv.split('\n')).toHaveLength(22);
     expect(csv).toContain('01/01/2026,1.0');
     expect(csv).toContain('01/21/2026,1.0');
+
+    userEvent.click(within(table).getByRole('button', {
+      name: 'Start date. Activate to sort descending',
+    }));
+    expect(within(table).getAllByRole('row')).toHaveLength(11);
+    expect(within(table).getAllByRole('row')[1]).toHaveTextContent('01/21/2026');
+    expect(within(table).queryByText('01/01/2026')).not.toBeInTheDocument();
+    userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
+    userEvent.click(screen.getByRole('button', { name: 'Export table' }));
+    const sortedCsv = await readBlob(download.mock.calls[1][0]);
+    expect(sortedCsv.split('\n')[1]).toContain('01/21/2026,1.0');
+    expect(sortedCsv.split('\n')[21]).toContain('01/01/2026,1.0');
 
     rerender(
       <TTAHoursProvidedOverTime
