@@ -55,6 +55,19 @@ const getRowValue = (row: WidgetSortableRow, sortBy: string) => {
   return key === undefined ? undefined : row[key];
 };
 
+/**
+ * Value to sort a row by. Rows with a `data` array are read from the matching cell, and
+ * fall back to a row level field (such as `name`, which backs the first column) when no
+ * cell matches.
+ */
+const getSortValue = (row: WidgetSortableRow, sortBy: string) => {
+  const cell = findCell(row, sortBy);
+  if (cell) {
+    return cell.value;
+  }
+  return getRowValue(row, sortBy);
+};
+
 export const parseValue = <T>(value: T): T | number => {
   const noCommasValue = String(value).replaceAll(',', '');
   const parsedValue = parseInt(noCommasValue, DECIMAL_BASE);
@@ -108,19 +121,13 @@ export default function useWidgetSorting<R extends WidgetSortableRow>(
         case 'string':
           valuesToSort = dataToUse.map((t) => ({
             ...t,
-            sortBy: !t.data
-              ? String(getRowValue(t, sortBy) ?? '').toLowerCase() // If we don't have data, use the value.
-              : String(
-                  (findCell(t, sortBy) || ({} as WidgetSortableCell)).value ?? ''
-                ).toLowerCase(),
+            sortBy: String(getSortValue(t, sortBy) ?? '').toLowerCase(),
           }));
           break;
         case 'date':
           valuesToSort = dataToUse.map((t) => ({
             ...t,
-            sortBy: !t.data
-              ? new Date(getRowValue(t, sortBy)) // If we don't have data, use the value.
-              : new Date((findCell(t, sortBy) || ({} as WidgetSortableCell)).value),
+            sortBy: new Date(getSortValue(t, sortBy)),
           }));
           break;
         case 'key':
@@ -132,9 +139,7 @@ export default function useWidgetSorting<R extends WidgetSortableRow>(
         default:
           valuesToSort = dataToUse.map((t) => ({
             ...t,
-            sortBy: !t.data
-              ? parseValue(getRowValue(t, sortBy)) // If we don't have data, use the value.
-              : parseValue((findCell(t, sortBy) || ({} as WidgetSortableCell)).value),
+            sortBy: parseValue(getSortValue(t, sortBy)),
           }));
           break;
       }

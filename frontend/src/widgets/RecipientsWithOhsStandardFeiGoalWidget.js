@@ -45,7 +45,7 @@ function RecipientsWithOhsStandardFeiGoalWidget({
       checkBoxes,
       'RecipientsWithOhsStandardFeiGoal',
       setRecipientsPerPage,
-      ['Recipient', 'Goal_number', 'Goal_status', 'Root_cause'],
+      ['name', 'Goal_number', 'Goal_status', 'Root_cause'],
       ['Goal_created_on'],
       'recipientsWithOhsStandardFeiGoal.csv',
       null,
@@ -136,6 +136,7 @@ function RecipientsWithOhsStandardFeiGoalWidget({
           headers={pageData ? pageData.headers : []}
           data={recipientsPerPage || []}
           firstHeading="Recipient"
+          firstHeadingSortKey="name"
           enableSorting
           sortConfig={sortConfig}
           requestSort={requestSort}

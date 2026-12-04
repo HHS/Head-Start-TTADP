@@ -34,7 +34,7 @@ function RecipientsWithNoTtaWidget({ data, loading, resetPagination, setResetPag
       checkBoxes,
       'RecipientsWithNoTta',
       setRecipientsPerPage,
-      ['Recipient'],
+      ['name'],
       ['Date_of_Last_TTA'],
       'recipientsWithNoTta.csv'
     );
@@ -102,6 +102,7 @@ function RecipientsWithNoTtaWidget({ data, loading, resetPagination, setResetPag
         headers={pageData ? pageData.headers : []}
         data={recipientsPerPage || []}
         firstHeading="Recipient"
+        firstHeadingSortKey="name"
         enableSorting
         sortConfig={sortConfig}
         requestSort={requestSort}

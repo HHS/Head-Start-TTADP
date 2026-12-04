@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { GOAL_STATUS } from '@ttahub/common/src/constants';
 import moment from 'moment';
 import React from 'react';
@@ -158,5 +159,43 @@ describe('Recipients with ohs standard fei goal widget', () => {
     expect(screen.getByText(/Community Partnership, Workforce/i)).toBeInTheDocument();
     expect(screen.getByText(/Testing/i)).toBeInTheDocument();
     expect(screen.getByText(/Facilities/i)).toBeInTheDocument();
+  });
+
+  it('sorts rows by recipient name when the Recipient header is clicked', async () => {
+    window.sessionStorage.clear();
+    const row = (name, extra) => ({
+      heading: name,
+      name,
+      isUrl: true,
+      hideLinkIcon: true,
+      link: '/recipient-tta-records/376/region/1/profile',
+      data: extra,
+    });
+    renderRecipientsWithOhsStandardFeiGoalWidget({
+      widgetData: {},
+      pageData: {
+        headers: ['Goal created on', 'Goal number', 'Goal status', 'Root cause'],
+        RecipientsWithOhsStandardFeiGoal: [
+          row('Bravo Recipient', [{ title: 'Goal_status', value: 'In progress' }]),
+          row('alpha Recipient', [{ title: 'Goal_status', value: 'In progress' }]),
+          row('Charlie Recipient', [{ title: 'Goal_status', value: 'In progress' }]),
+        ],
+      },
+    });
+
+    const recipientOrder = () =>
+      screen.getAllByRole('link', { name: /Recipient$/ }).map((link) => link.textContent);
+
+    expect(recipientOrder()).toEqual(['Bravo Recipient', 'alpha Recipient', 'Charlie Recipient']);
+
+    userEvent.click(
+      screen.getByRole('button', { name: /^Recipient\. Activate to sort ascending/ })
+    );
+    expect(recipientOrder()).toEqual(['alpha Recipient', 'Bravo Recipient', 'Charlie Recipient']);
+
+    userEvent.click(
+      screen.getByRole('button', { name: /^Recipient\. Activate to sort descending/ })
+    );
+    expect(recipientOrder()).toEqual(['Charlie Recipient', 'Bravo Recipient', 'alpha Recipient']);
   });
 });

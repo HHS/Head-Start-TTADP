@@ -363,4 +363,34 @@ describe('useWidgetSorting', () => {
     }).not.toThrow();
     expect(setDataToUse.mock.calls.at(-1)[0].map((r) => r.id)).toEqual([2, 1]);
   });
+
+  it('falls back to a row level field when no cell matches the column', () => {
+    const setDataToUse = jest.fn();
+    const rows = [
+      { id: 1, name: 'Bravo', data: [{ title: 'Goal_status', value: 'In progress' }] },
+      { id: 2, name: 'alpha', data: [{ title: 'Goal_status', value: 'Closed' }] },
+      { id: 3, name: 'Charlie', data: [{ title: 'Goal_status', value: 'Suspended' }] },
+    ];
+
+    const { result } = renderHook(() =>
+      useWidgetSorting(
+        'testRowLevelFallback',
+        { sortBy: 'Goal_status', direction: 'desc', activePage: 1 },
+        rows,
+        setDataToUse,
+        ['name', 'Goal_status']
+      )
+    );
+
+    act(() => {
+      result.current.requestSort('name');
+    });
+    expect(setDataToUse.mock.calls.at(-1)[0].map((r) => r.id)).toEqual([2, 1, 3]);
+    expect(result.current.sortConfig).toEqual({ sortBy: 'name', direction: 'asc', activePage: 1 });
+
+    act(() => {
+      result.current.requestSort('name', 'desc');
+    });
+    expect(setDataToUse.mock.calls.at(-1)[0].map((r) => r.id)).toEqual([3, 1, 2]);
+  });
 });
