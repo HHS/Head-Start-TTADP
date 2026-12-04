@@ -4,6 +4,7 @@ import db from '../models';
 import { createUser } from '../testUtils';
 import { REGIONAL_PD_WITH_NATIONAL_CENTERS, REGIONAL_TTA_NO_NATIONAL_CENTERS } from './eventFlow';
 import {
+  trainingReportsImportedByDate,
   trainingReportsWhereCollaboratorByDate,
   trainingReportsWherePocByDate,
   trainingReportsWhereSessionSubmittedByDate,
@@ -137,6 +138,71 @@ describe('training report digests', () => {
 
     it('returns nothing for a non-integer user id', async () => {
       expect(await trainingReportsWhereCollaboratorByDate('x', DAILY)).toEqual([]);
+    });
+  });
+  describe('trainingReportsImportedByDate', () => {
+    const createOwnedEvent = async (ownerId: number, status?: string) => {
+      const event = await EventReportPilot.create({
+        ownerId,
+        pocIds: [],
+        collaboratorIds: [],
+        regionId: 1,
+        eventId: `R01-TR-${faker.string.numeric(8)}`,
+        data: { eventOrganizer: REGIONAL_TTA_NO_NATIONAL_CENTERS, ...(status ? { status } : {}) },
+      });
+      eventIds.push(event.id);
+      return event;
+    };
+
+    // createdAt is written from the Node clock at millisecond precision, unlike the audit log's
+    // dml_timestamp, so the window must come from the Node clock too. The pauses keep events
+    // created just before or after the window start from landing in the same millisecond.
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 2));
+    const createdAtWindowStartingNow = async () => {
+      await pause();
+      const since = `'${new Date().toISOString()}'::timestamptz`;
+      await pause();
+      return since;
+    };
+
+    it('returns reports imported within the interval where the user is the Event Creator', async () => {
+      const before = await createOwnedEvent(poc.id);
+      const since = await createdAtWindowStartingNow();
+      const imported = await createOwnedEvent(poc.id, 'Not started');
+      const someoneElses = await createOwnedEvent(owner.id);
+
+      const reports = await trainingReportsImportedByDate(poc.id, since);
+
+      expect(reports).toEqual([{ id: imported.id, displayId: imported.eventId }]);
+      expect(reports.map((r) => r.id)).not.toContain(before.id);
+      expect(reports.map((r) => r.id)).not.toContain(someoneElses.id);
+    });
+
+    it('skips suspended reports', async () => {
+      const since = await createdAtWindowStartingNow();
+      const suspended = await createOwnedEvent(poc.id, 'Suspended');
+      const noStatus = await createOwnedEvent(poc.id);
+
+      const ids = (await trainingReportsImportedByDate(poc.id, since)).map((r) => r.id);
+
+      expect(ids).toEqual([noStatus.id]);
+      expect(ids).not.toContain(suspended.id);
+    });
+
+    it('skips reports completed since they were imported', async () => {
+      const since = await createdAtWindowStartingNow();
+      const completed = await createOwnedEvent(poc.id, 'Not started');
+      const inProgress = await createOwnedEvent(poc.id, 'In progress');
+      await completed.update({ data: { ...completed.data, status: 'Complete' } });
+
+      const ids = (await trainingReportsImportedByDate(poc.id, since)).map((r) => r.id);
+
+      expect(ids).toEqual([inProgress.id]);
+      expect(ids).not.toContain(completed.id);
+    });
+
+    it('returns nothing for a non-integer user id', async () => {
+      expect(await trainingReportsImportedByDate('1; DROP TABLE x', DAILY)).toEqual([]);
     });
   });
   describe('trainingReportsWhereSessionSubmittedByDate', () => {
