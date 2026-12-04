@@ -1,5 +1,7 @@
+import { startCase } from 'lodash';
 import moment from 'moment';
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import ContentFromFeedByTag from '../components/ContentFromFeedByTag';
 import Drawer from '../components/Drawer';
 import DrawerTriggerButton from '../components/DrawerTriggerButton';
@@ -21,9 +23,28 @@ const COLOR_SCALE = SHARED_COLOR_SCALE.map((color, index) =>
 );
 
 const TITLE = 'TTA hours provided over time';
-const TABLE_HEADERS = ['Week', 'TTA duration (hours)', 'Monitoring'];
+const ROWS_PER_PAGE = 10;
+const TABLE_HEADERS = [
+  'TTA duration (hours)',
+  'Goals',
+  'Delivery method',
+  'Activity Reports',
+  'Training Report sessions',
+];
 type Filter = { topic: string; condition: string; query: string | number | string[] };
-type HoursRow = { startDate: string; duration: number };
+type HoursRow = {
+  startDate: string;
+  duration: number;
+  goals: string[];
+  deliveryMethods: string[];
+  activityReports: { id: number; displayId: string }[];
+  trainingReportSessions: {
+    id: number;
+    eventId: number;
+    eventDisplayId: string;
+    sessionName: string;
+  }[];
+};
 type MonitoringReview = { startDate: string; endDate: string };
 // Inclusive YYYY-MM-DD bounds; null means unbounded on that side.
 type Interval = { start: string | null; end: string | null };
@@ -179,7 +200,7 @@ function weekCell(
 
 export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[] }) {
   const [showTable, setShowTable] = useState(false);
-  const [checkboxes, setCheckboxes] = useState<Record<string, boolean>>({});
+  const [activePage, setActivePage] = useState(1);
   const drawerRef = useRef(null);
   const chartRef = useRef(null);
   const capture = useMediaCapture(chartRef, TITLE);
@@ -204,32 +225,72 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
   const range = dateRange(intervals, data.hours);
   const months = monthsInRange(range);
   const filterKey = JSON.stringify(filters);
-  const selectionContext = useRef({ data, filterKey });
   useEffect(() => {
-    if (selectionContext.current.data !== data || selectionContext.current.filterKey !== filterKey) {
-      selectionContext.current = { data, filterKey };
-      setCheckboxes({});
-    }
+    setActivePage(1);
   }, [data, filterKey]);
 
-  const tableData = months.flatMap((month) =>
-    [1, 2, 3, 4, 5].flatMap((week) => {
-      const cell = weekCell(week, month, intervals, data);
-      if (week === 5 && !cell.hasHours) return [];
-      return [{
-        id: `tta-hours-${month.format('YYYY-MM')}-week-${week}`,
-        heading: month.format('MMMM YYYY'),
-        title: `${month.format('MMMM YYYY')}, week ${week}`,
-        data: [
-          { title: TABLE_HEADERS[0], value: `Week ${week}` },
-          { title: TABLE_HEADERS[1], value: cell.hours.toFixed(1) },
-          { title: TABLE_HEADERS[2], value: cell.hasHours && cell.monitoring ? 'Yes' : 'No' },
+  const tableData = data.hours
+    .filter((row) =>
+      moment(row.startDate, ISO_DATE, true).isValid() && inIntervals(row.startDate, intervals)
+    )
+    .map((row) => {
+      const cells = [
+        { title: TABLE_HEADERS[0], value: Number(row.duration).toFixed(1) },
+        { title: TABLE_HEADERS[1], value: row.goals.join('; ') },
+        { title: TABLE_HEADERS[2], value: row.deliveryMethods.map(startCase).join('; ') },
+        {
+          title: TABLE_HEADERS[3],
+          value: row.activityReports.map((report) => report.displayId).join('; '),
+        },
+        {
+          title: TABLE_HEADERS[4],
+          value: row.trainingReportSessions
+            .map((session) =>
+              session.sessionName
+                ? `${session.eventDisplayId}: ${session.sessionName}`
+                : session.eventDisplayId
+            )
+            .join('; '),
+        },
+      ];
+      return {
+        id: `tta-hours-${row.startDate}`,
+        heading: moment(row.startDate, ISO_DATE).format('MM/DD/YYYY'),
+        title: moment(row.startDate, ISO_DATE).format('MM/DD/YYYY'),
+        data: cells,
+        displayData: [
+          cells[0],
+          {
+            ...cells[1],
+            value: row.goals.map((goal) => <div key={goal}>{goal}</div>),
+          },
+          cells[2],
+          {
+            ...cells[3],
+            value: row.activityReports.map((report) => (
+              <div key={report.id}>
+                <Link to={`/activity-reports/view/${report.id}`}>{report.displayId}</Link>
+              </div>
+            )),
+          },
+          {
+            ...cells[4],
+            value: row.trainingReportSessions.map((session) => (
+              <div key={session.id}>
+                <Link
+                  to={`/training-report/${session.eventDisplayId}/session/${session.id}`}
+                >
+                  {session.eventDisplayId}
+                </Link>
+              </div>
+            )),
+          },
         ],
-      }];
-    })
-  );
-  const { exportRows } = useWidgetExport(tableData, TABLE_HEADERS, checkboxes, 'Month', TITLE);
-  const menuItems = useWidgetMenuItems(showTable, setShowTable, capture, checkboxes, exportRows);
+      };
+    });
+  const offset = (activePage - 1) * ROWS_PER_PAGE;
+  const { exportRows } = useWidgetExport(tableData, TABLE_HEADERS, {}, 'Start date', TITLE);
+  const menuItems = useWidgetMenuItems(showTable, setShowTable, capture, {}, exportRows);
 
 
   return (
@@ -255,19 +316,24 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
         loading={loading}
         error={error}
         menuItems={menuItems}
+        showPagingBottom={showTable && !loading && !error && hasHours}
+        currentPage={activePage}
+        totalCount={tableData.length}
+        offset={offset}
+        perPage={ROWS_PER_PAGE}
+        handlePageChange={setActivePage}
       >
         {error || loading ? null : !hasHours ? (
           <NoResultsFound />
         ) : showTable ? (
           <HorizontalTableWidget
             headers={TABLE_HEADERS}
-            data={tableData}
+            data={tableData.slice(offset, offset + ROWS_PER_PAGE).map((row) => ({
+              ...row,
+              data: row.displayData,
+            }))}
             caption={TITLE}
-            firstHeading="Month"
-            enableCheckboxes
-            checkboxes={checkboxes}
-            setCheckboxes={setCheckboxes}
-            selectAllIdPrefix="tta-hours-"
+            firstHeading="Start date"
             showTotalColumn={false}
             hideFirstColumnBorder
           />
