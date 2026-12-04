@@ -547,4 +547,124 @@ describe('Recipient Record - TTA Timeline', () => {
       window.IntersectionObserver = originalObserver;
     }
   });
+
+  describe('Print to PDF', () => {
+    let printSpy;
+
+    beforeEach(() => {
+      printSpy = jest.spyOn(window, 'print').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      printSpy.mockRestore();
+    });
+
+    it('renders a print summary of the view and applied filters', async () => {
+      renderTimeline();
+      await screen.findByText('No results found.');
+
+      expect(screen.getByRole('button', { name: 'Print to PDF' })).toHaveClass(
+        'usa-button--outline',
+        'no-print'
+      );
+      const summary = screen.getByTestId('timeline-print-summary');
+      expect(summary).toHaveClass('print-only');
+      expect(summary).toHaveTextContent('View: All TTA activity by date (most recent first)');
+      expect(summary).toHaveTextContent(/Filters: Date is within /);
+      expect(summary).not.toHaveTextContent('Multi-recipient communications');
+      expect(screen.getByTestId('timeline-filter-panel')).toHaveClass('no-print');
+    });
+
+    it('notes hidden multi-recipient communications and no filters in the print summary', async () => {
+      useFilters.mockImplementation((_user, _key, _regions, _initial, filterConfig) => ({
+        filters: [],
+        onApplyFilters,
+        onRemoveFilter,
+        filterConfig,
+      }));
+      renderTimeline(user, 'goals');
+      await screen.findByText('No results found.');
+      await act(async () =>
+        userEvent.click(
+          screen.getByRole('checkbox', { name: 'Hide multi-recipient communications' })
+        )
+      );
+
+      const summary = screen.getByTestId('timeline-print-summary');
+      expect(summary).toHaveTextContent('View: TTA activity by RTTAPA goal');
+      expect(summary).toHaveTextContent('Filters: None');
+      expect(summary).toHaveTextContent('Multi-recipient communications: Hidden');
+    });
+
+    it('prints right away when every event is loaded', async () => {
+      getRecipientTimeline.mockResolvedValueOnce({ count: 2, events: batch(1, 2) });
+      renderTimeline();
+      await screen.findByRole('heading', { name: 'Event 2' });
+
+      await act(async () => userEvent.click(screen.getByRole('button', { name: 'Print to PDF' })));
+
+      expect(printSpy).toHaveBeenCalledTimes(1);
+      expect(getRecipientTimeline).toHaveBeenCalledTimes(1);
+    });
+
+    it('loads the remaining events before printing', async () => {
+      let resolveLast;
+      getRecipientTimeline
+        .mockResolvedValueOnce({ count: 52, events: batch(1, 25), nextCursor: 'after-25' })
+        .mockResolvedValueOnce({ count: 52, events: batch(26, 25), nextCursor: 'after-50' })
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              resolveLast = resolve;
+            })
+        );
+      renderTimeline();
+      await screen.findByRole('heading', { name: 'Event 25' });
+
+      await act(async () => userEvent.click(screen.getByRole('button', { name: 'Print to PDF' })));
+
+      await waitFor(() => expect(getRecipientTimeline).toHaveBeenCalledTimes(3));
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Preparing the timeline for printing. 50 of 52 events loaded.'
+      );
+      // window.print runs before the preparing message clears, so the PDF must not show it.
+      expect(screen.getByRole('status')).toHaveClass('no-print');
+      expect(screen.getByRole('button', { name: 'Print to PDF' })).toBeDisabled();
+      expect(printSpy).not.toHaveBeenCalled();
+
+      await act(async () => resolveLast({ count: 52, events: batch(51, 2) }));
+
+      await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1));
+      expect(screen.getAllByRole('article')).toHaveLength(52);
+      expect(getRecipientTimeline.mock.calls.map((call) => call[2].cursor)).toEqual([
+        undefined,
+        'after-25',
+        'after-50',
+      ]);
+      expect(screen.getByRole('button', { name: 'Print to PDF' })).toBeEnabled();
+    });
+
+    it('stops without printing when a slice fails, and retries on the next print', async () => {
+      getRecipientTimeline
+        .mockResolvedValueOnce({ count: 26, events: batch(1, 25), nextCursor: 'after-25' })
+        .mockRejectedValueOnce(new Error('failed'))
+        .mockResolvedValueOnce({ count: 26, events: batch(26, 1) });
+      renderTimeline();
+      await screen.findByRole('heading', { name: 'Event 25' });
+
+      await act(async () => userEvent.click(screen.getByRole('button', { name: 'Print to PDF' })));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Unable to load the TTA timeline.'
+      );
+      expect(printSpy).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Print to PDF' })).toBeEnabled();
+
+      await act(async () => userEvent.click(screen.getByRole('button', { name: 'Print to PDF' })));
+
+      await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1));
+      expect(screen.getByRole('heading', { name: 'Event 26' })).toBeVisible();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
 });
