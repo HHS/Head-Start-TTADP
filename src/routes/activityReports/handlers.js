@@ -6,6 +6,11 @@ import { EMAIL_ACTIONS, USER_SETTINGS } from '../../constants';
 import { goalsForGrants, setActivityReportGoalAsActivelyEdited } from '../../goalServices/goals';
 import handleErrors from '../../lib/apiErrorHandler';
 import {
+  ACTIVITY_REPORT_EDITABLE_FIELDS,
+  CREATE_ONLY_REPORT_FIELDS,
+  pickEditableFields,
+} from '../../lib/editableReportFields';
+import {
   approverAssignedNotification,
   approverReportApprovedNotification,
   changesRequestedNotification,
@@ -1165,7 +1170,7 @@ export async function getReportsForLocalStorageCleanup(req, res) {
  */
 export async function saveReport(req, res) {
   try {
-    const newReport = req.body;
+    const newReport = pickEditableFields(req.body, ACTIVITY_REPORT_EDITABLE_FIELDS);
     if (!newReport) {
       res.sendStatus(400);
       return;
@@ -1253,7 +1258,10 @@ export async function saveReport(req, res) {
  */
 export async function createReport(req, res) {
   try {
-    const newReport = req.body;
+    const newReport = pickEditableFields(req.body, [
+      ...ACTIVITY_REPORT_EDITABLE_FIELDS,
+      ...CREATE_ONLY_REPORT_FIELDS,
+    ]);
     if (!newReport) {
       res.sendStatus(400);
       return;

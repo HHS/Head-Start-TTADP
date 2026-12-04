@@ -22,7 +22,7 @@ put:
     - activity-reports
   summary: Update an activity report
   requestBody:
-    description: A new activity report
+    description: A partial update of editable report fields. Server-controlled fields, including regionId, ownership, status, and approval timestamps, are ignored.
     required: true
     content:
       application/json:

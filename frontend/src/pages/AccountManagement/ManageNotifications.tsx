@@ -81,6 +81,8 @@ export const DEFAULT_SETTINGS: SettingFormData = {
   inAppWhenSessionReviewRequestedTrainingReport: true,
   emailWhenSessionChangesRequestedTrainingReport: 'never',
   inAppWhenSessionChangesRequestedTrainingReport: true,
+  emailWhenEventImportedTrainingReport: 'never',
+  inAppWhenEventImportedTrainingReport: true,
   emailWhenEventDetails20DaysCreatorCollaborator: 'never',
   inAppWhenEventDetails20DaysCreatorCollaborator: true,
   emailWhenSessionDetails20DaysCreatorCollaborator: 'never',

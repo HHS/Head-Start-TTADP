@@ -1017,6 +1017,8 @@ export async function getObjectiveSupportTypeSubmissionError(activityReportId) {
 
 export async function createOrUpdate(newActivityReport, report, userId) {
   let savedReport;
+  // Request bodies are filtered by src/lib/editableReportFields.ts before reaching here.
+  // A new client-supplied key read below must be added to that allowlist, or it will never arrive.
   const {
     approvers,
     approverUserIds,
