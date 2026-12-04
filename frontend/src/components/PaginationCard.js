@@ -114,7 +114,7 @@ function PaginationCard({
           ) : null}
           {!noXofX && (totalCount > 0 || !hideCountHeaderOnEmpty) && (
             <span
-              className={totalPages < 2 ? 'margin-right-1' : ''}
+              className={`smart-hub--pagination-card--count ${totalPages < 2 ? 'margin-right-1' : ''}`.trim()}
               data-testid="pagination-card-count-header"
             >
               {getPageInfo(offset, totalCount, currentPage, perPage)}
@@ -122,7 +122,7 @@ function PaginationCard({
           )}
           {legend && (
             <div
-              className="display-flex flex-align-center margin-left-2 tablet:margin-left-4"
+              className="smart-hub--pagination-card--legend display-flex flex-align-center margin-left-2 tablet:margin-left-4"
               data-testid="pagination-card-legend"
             >
               {legend}

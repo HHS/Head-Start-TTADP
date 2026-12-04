@@ -18,6 +18,7 @@ import useWidgetSorting from '../../../hooks/useWidgetSorting';
 import UserContext from '../../../UserContext';
 import { expandFilters } from '../../../utils';
 import HorizontalTableWidget from '../../../widgets/HorizontalTableWidget';
+import './RegionalCommLogTable.css';
 
 const COMMUNICATION_LOG_PER_PAGE = 10;
 
@@ -241,7 +242,7 @@ export default function RegionalCommLogTable({ filters, resetPagination, setRese
     <>
       <WidgetContainer
         menuItems={logs && logs.count > 0 ? menuItems : []}
-        className="maxw-widescreen"
+        className="maxw-widescreen ttahub-regional-comm-log-table"
         title="Communication log"
         showPagingBottom={logs && logs.count > 0}
         showPagingTop={false}
@@ -255,7 +256,7 @@ export default function RegionalCommLogTable({ filters, resetPagination, setRese
         titleMargin={{ bottom: 3 }}
         paginationLegend={
           <>
-            <span aria-hidden="true" className="margin-right-1 display-flex">
+            <span aria-hidden="true" className="display-flex">
               <UserGroupIcon />
             </span>
             <span>Multi-recipient log</span>
