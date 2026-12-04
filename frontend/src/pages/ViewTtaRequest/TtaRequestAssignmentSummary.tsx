@@ -4,11 +4,9 @@ import React from 'react';
 import { DATE_DISPLAY_FORMAT } from '../../Constants';
 import type { TtaRequestResponse } from '../TtaRequestForm/types';
 
-// the reviewer has sent the request on to the COR, and so submitted their review
-const SENT_TO_COR: string[] = [
-  TTA_REQUEST_STATUSES.AWAITING_APPROVAL,
-  TTA_REQUEST_STATUSES.APPROVED,
-];
+// the reviewer has sent the request on to the COR, and so submitted their review; once the COR
+// approves it, its date submitted shows in the page's header instead
+const SENT_TO_COR: string[] = [TTA_REQUEST_STATUSES.AWAITING_APPROVAL];
 
 const formatDate = (date: string | null | undefined) =>
   date ? moment(date).format(DATE_DISPLAY_FORMAT) : '';
@@ -21,7 +19,7 @@ interface TtaRequestAssignmentSummaryProps {
 
 /**
  * The reviewer's part of a request, read only, laid out as they saw it in TtaRequestReview: the
- * staff they assigned, and the date it was submitted once they sent it on to the COR
+ * staff they assigned, and the date it was submitted while it waits on the COR
  */
 export default function TtaRequestAssignmentSummary({
   ttaRequest,
