@@ -65,6 +65,11 @@ export default (sequelize, DataTypes) => {
         foreignKey: 'specialistId',
         as: 'collabReportSpecialists',
       });
+      User.hasMany(models.EventReportPilot, {
+        foreignKey: 'ownerId',
+        as: 'ownedEventReportPilots',
+        constraints: false,
+      });
       User.belongsToMany(models.CollabReport, {
         through: models.CollabReportSpecialist,
         foreignKey: 'specialistId',
