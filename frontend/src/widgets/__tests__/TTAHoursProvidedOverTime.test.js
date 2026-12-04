@@ -54,12 +54,12 @@ describe('TTA hours provided over time', () => {
     expect(
       await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring review')
     ).toHaveClass('tta-hours-monitoring');
-    // Week 2 displays because of the February hours, but the blank January cell has no outline.
+    // Empty weeks remain visible without a monitoring outline.
     const blankMonitoredCell = screen.getByLabelText('January 2026, week 2: 0.0 hours');
     expect(blankMonitoredCell).toHaveClass('border', 'border-base-light');
     expect(blankMonitoredCell).not.toHaveClass('tta-hours-monitoring');
-    expect(screen.queryByLabelText('January 2026, week 3: 0.0 hours')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('January 2026, week 4: 0.0 hours')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('January 2026, week 3: 0.0 hours')).toBeInTheDocument();
+    expect(screen.getByLabelText('January 2026, week 4: 0.0 hours')).toBeInTheDocument();
     expect(screen.queryByLabelText('January 2026, week 5: 0.0 hours')).not.toBeInTheDocument();
     expect(screen.getByLabelText('February 2026, week 2: 4.0 hours')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Current year' })).not.toBeInTheDocument();
@@ -85,7 +85,7 @@ describe('TTA hours provided over time', () => {
     render(<TTAHoursProvidedOverTime filters={filters} />);
     await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring review');
     expect(screen.getByLabelText('February 2026, week 2: 4.0 hours')).toBeInTheDocument();
-    expect(screen.queryByLabelText('February 2026, week 3: 0.0 hours')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('February 2026, week 3: 0.0 hours')).toBeInTheDocument();
     expect(screen.queryByLabelText('December 2025, week 5: 7.0 hours')).not.toBeInTheDocument();
     expect(fetchWidget).toHaveBeenCalledWith(
       'ttaHoursProvidedOverTime',
@@ -123,7 +123,7 @@ describe('TTA hours provided over time', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'December 2025' })).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'February 2026' })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('January 2026, week 2: 0.0 hours')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('January 2026, week 2: 0.0 hours')).toBeInTheDocument();
     expect(fetchWidget).toHaveBeenCalledWith(
       'ttaHoursProvidedOverTime',
       'region.in[]=1&recipientId.ctn[]=401'
@@ -158,26 +158,33 @@ describe('TTA hours provided over time', () => {
         ...filters.slice(1),
       ],
     ],
-  ])('does not display monitoring-only weeks for %s', async (_description, selectedFilters) => {
+  ])('shows empty weeks 1-4 without monitoring outlines for %s', async (_description, selectedFilters) => {
     fetchWidget.mockImplementation((widget) =>
       Promise.resolve(
         widget === 'ttaHoursProvidedOverTime'
           ? [{ startDate: '2026-01-15', duration: 5 }]
-          : [{ startDate: '2026-01-06', endDate: '2026-01-10' }]
+          : [{ startDate: '2026-01-06', endDate: '2026-01-31' }]
       )
     );
 
     render(<TTAHoursProvidedOverTime filters={selectedFilters} />);
 
-    // The week 3 hours are the only displayed January weeks; the monitoring-only weeks 1 and 2 stay hidden.
-    expect(await screen.findByLabelText('January 2026, week 3: 5.0 hours')).toBeInTheDocument();
+    expect(
+      await screen.findByLabelText('January 2026, week 3: 5.0 hours, monitoring review')
+    ).toBeInTheDocument();
     expect(
       screen.queryByLabelText('January 2026, week 1: 0.0 hours, monitoring review')
     ).not.toBeInTheDocument();
     expect(
       screen.queryByLabelText('January 2026, week 2: 0.0 hours, monitoring review')
     ).not.toBeInTheDocument();
-    // Week 3 displays because of the January hours; the empty February cell still renders within it.
+    expect(screen.getByLabelText('January 2026, week 1: 0.0 hours')).not.toHaveClass(
+      'tta-hours-monitoring'
+    );
+    expect(screen.getByLabelText('January 2026, week 2: 0.0 hours')).not.toHaveClass(
+      'tta-hours-monitoring'
+    );
+    expect(screen.queryByRole('rowheader', { name: 'Week 5' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('February 2026, week 3: 0.0 hours')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'February 2026' })).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'March 2026' })).not.toBeInTheDocument();
@@ -242,7 +249,7 @@ describe('TTA hours provided over time', () => {
     });
   });
 
-  it('does not display weeks without hours', async () => {
+  it('shows weeks 1-4 and includes week 5 only where it has TTA records in the table', async () => {
     fetchWidget.mockImplementation((widget) =>
       Promise.resolve(
         widget === 'ttaHoursProvidedOverTime' ? [{ startDate: '2026-01-30', duration: 5 }] : []
@@ -252,14 +259,27 @@ describe('TTA hours provided over time', () => {
     render(<TTAHoursProvidedOverTime filters={filters} />);
 
     expect(await screen.findByLabelText('January 2026, week 5: 5.0 hours')).toBeInTheDocument();
-    expect(screen.queryByLabelText('January 2026, week 1: 0.0 hours')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('January 2026, week 2: 0.0 hours')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('January 2026, week 3: 0.0 hours')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('January 2026, week 4: 0.0 hours')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('February 2026, week 1: 0.0 hours')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('February 2026, week 4: 0.0 hours')).not.toBeInTheDocument();
+    for (const month of ['January', 'February']) {
+      for (const week of [1, 2, 3, 4]) {
+        expect(screen.getByLabelText(`${month} 2026, week ${week}: 0.0 hours`)).toBeInTheDocument();
+      }
+    }
     // The week 5 row displays because of the January hours; its empty February cell still renders within it.
     expect(screen.getByLabelText('February 2026, week 5: 0.0 hours')).toBeInTheDocument();
+
+    userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
+    userEvent.click(screen.getByRole('button', { name: 'Display table' }));
+    for (const month of ['January', 'February']) {
+      for (const week of [1, 2, 3, 4]) {
+        expect(
+          screen.getByRole('checkbox', { name: `Select ${month} 2026, week ${week}` })
+        ).toBeInTheDocument();
+      }
+    }
+    expect(screen.getByRole('checkbox', { name: 'Select January 2026, week 5' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('checkbox', { name: 'Select February 2026, week 5' })
+    ).not.toBeInTheDocument();
   });
 
   it.each([
@@ -295,11 +315,13 @@ describe('TTA hours provided over time', () => {
     userEvent.click(screen.getByRole('button', { name: 'Display table' }));
 
     const table = screen.getByRole('table', { name: 'TTA hours provided over time' });
-    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    expect(within(table).getAllByRole('row')).toHaveLength(9);
     expect(within(table).getByText('3.5')).toBeInTheDocument();
     expect(within(table).getByText('4.0')).toBeInTheDocument();
     expect(within(table).getByText('Yes')).toBeInTheDocument();
-    expect(within(table).getByText('No')).toBeInTheDocument();
+    expect(within(table).getAllByText('No')).toHaveLength(7);
+    expect(within(table).getAllByText('0.0')).toHaveLength(6);
+    expect(screen.queryByRole('checkbox', { name: /Select .*week 5/ })).not.toBeInTheDocument();
 
     userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
     expect(screen.queryByRole('button', { name: 'Export selected rows' })).not.toBeInTheDocument();
@@ -317,7 +339,17 @@ describe('TTA hours provided over time', () => {
     expect(download).toHaveBeenCalledTimes(2);
     expect(download.mock.calls[0][1]).toBe('TTA hours provided over time');
     await expect(readBlob(download.mock.calls[0][0])).resolves.toBe(
-      'Month,Week,TTA duration (hours),Monitoring\nJanuary 2026,Week 1,3.5,Yes\nFebruary 2026,Week 2,4.0,No'
+      [
+        'Month,Week,TTA duration (hours),Monitoring',
+        'January 2026,Week 1,3.5,Yes',
+        'January 2026,Week 2,0.0,No',
+        'January 2026,Week 3,0.0,No',
+        'January 2026,Week 4,0.0,No',
+        'February 2026,Week 1,0.0,No',
+        'February 2026,Week 2,4.0,No',
+        'February 2026,Week 3,0.0,No',
+        'February 2026,Week 4,0.0,No',
+      ].join('\n')
     );
     await expect(readBlob(download.mock.calls[1][0])).resolves.toBe(
       'Month,Week,TTA duration (hours),Monitoring\nJanuary 2026,Week 1,3.5,Yes'
