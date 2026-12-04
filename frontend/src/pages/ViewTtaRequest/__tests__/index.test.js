@@ -203,13 +203,25 @@ describe('ViewTtaRequest', () => {
     expect(screen.getByText('1302.91(e)(2)(ii)')).toBeVisible();
   });
 
-  it('leaves out the citations when there are none', async () => {
+  it('says no citations were available for a monitoring request without any', async () => {
     fetchMock.get(URL, { ...SUBMITTED_REQUEST, citations: [] });
     renderView();
 
     await screen.findByRole('heading', { name: 'Goal and context' });
+    expect(screen.getByText('Citations addressed')).toBeVisible();
+    expect(screen.getByText('Not available at the time of this request')).toBeVisible();
+  });
+
+  it('leaves out the citations when the goal does not take them', async () => {
+    fetchMock.get(URL, {
+      ...SUBMITTED_REQUEST,
+      goalTemplate: { id: 6, templateName: '(FEI) The recipient will', standard: 'FEI' },
+      citations: [],
+    });
+    renderView();
+
+    await screen.findByRole('heading', { name: 'Goal and context' });
     expect(screen.queryByText('Citations addressed')).toBeNull();
-    // only an approved request says the citations were not available
     expect(screen.queryByText('Not available at the time of this request')).toBeNull();
   });
 
@@ -335,6 +347,7 @@ describe('ViewTtaRequest', () => {
       ...SUBMITTED_REQUEST,
       status: 'approved',
       approvers: [{ id: 1, userId: 30, status: 'approved', user: CASEY }],
+      assignedStaff: [STAFF[2]],
       // saved under the name the form offered them by, which already carries the finding type
       citations: [
         {
@@ -408,6 +421,11 @@ describe('ViewTtaRequest', () => {
       expect(screen.getByText('TTA Request - approved')).toBeVisible();
       expect(screen.getByText('Looks good!')).toBeVisible();
       expect(screen.getByText('June 24, 2026 • 15:40 UTC')).toBeVisible();
+
+      // the date submitted is in the header, so the review section is left out
+      expect(screen.getByRole('heading', { name: 'TTA assignment' })).toBeVisible();
+      expect(screen.getByText('Phoebe Buffay, HS')).toBeVisible();
+      expect(screen.queryByRole('heading', { name: 'Review and submit' })).toBeNull();
 
       // nothing left to do on it but share or print it
       expect(screen.queryByRole('radio')).toBeNull();
@@ -1008,6 +1026,14 @@ describe('ViewTtaRequest', () => {
       ],
     };
 
+    it('tells the COR no citations were available for a monitoring request without any', async () => {
+      fetchMock.get(URL, { ...AWAITING_REQUEST, citations: [] });
+      renderView({}, COR);
+
+      await screen.findByRole('heading', { name: 'Goal and context' });
+      expect(screen.getByText('Not available at the time of this request')).toBeVisible();
+    });
+
     it('asks the COR to review the request, naming the reviewer', async () => {
       fetchMock.get(URL, AWAITING_REQUEST);
       renderView({}, COR);
@@ -1158,8 +1184,8 @@ describe('ViewTtaRequest', () => {
 
       await screen.findByRole('heading', { name: 'Notes summary' });
       expect(screen.queryByLabelText(/choose approval status/i)).toBeNull();
-      // the review that sent it to the COR still shows
-      expect(screen.getByRole('heading', { name: 'Review and submit' })).toBeVisible();
+      // its date submitted is in the header, so the review that sent it to the COR is left out
+      expect(screen.queryByRole('heading', { name: 'Review and submit' })).toBeNull();
     });
   });
 });

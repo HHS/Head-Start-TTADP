@@ -26,9 +26,11 @@ interface TtaRequestDetailsProps {
   headingLevel?: 2 | 3;
   /** end 24px below the last field, for a page whose next section adds no space above it */
   compactEnd?: boolean;
+  /** end at the last field, for a page whose next section sets the space above it */
+  flushEnd?: boolean;
   /**
-   * set once the COR has approved the request: its citations show by their saved names, or
-   * as not available for a monitoring goal without any, and come before its goal numbers
+   * set once the COR has approved the request: its citations show by their saved names and
+   * come before its goal numbers
    */
   approved?: boolean;
 }
@@ -41,6 +43,7 @@ export default function TtaRequestDetails({
   onEdit = null,
   headingLevel = 2,
   compactEnd = false,
+  flushEnd = false,
   approved = false,
 }: TtaRequestDetailsProps): React.ReactElement {
   const { citations } = ttaRequest;
@@ -59,10 +62,16 @@ export default function TtaRequestDetails({
         ))}
       </ul>
     );
-  } else if (approved && isMonitoringGoal) {
+  } else if (isMonitoringGoal) {
     citationsAddressed = NO_CITATIONS_AVAILABLE;
   }
   const citationsField = citationsAddressed ? { 'Citations addressed': citationsAddressed } : {};
+  let endClassName = '';
+  if (compactEnd) {
+    endClassName = 'ttahub-read-only-content-section-container__compact-end';
+  } else if (flushEnd) {
+    endClassName = 'ttahub-read-only-content-section-container__flush-end';
+  }
   // as on the activity report: H3s are set in sans, H2s in serif
   const titleClassName = headingLevel === 3 ? 'font-sans-lg text-bold' : 'font-serif-xl';
 
@@ -99,7 +108,7 @@ export default function TtaRequestDetails({
       />
       <ReadOnlyContent
         title="Goal and context"
-        className={compactEnd ? 'ttahub-read-only-content-section-container__compact-end' : ''}
+        className={endClassName}
         titleHeadingLevel={headingLevel}
         titleClassName={titleClassName}
         spacing={{ title: 2, section: 1 }}
