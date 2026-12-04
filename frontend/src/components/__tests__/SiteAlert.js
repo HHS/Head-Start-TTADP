@@ -1,14 +1,15 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
+import { ALERT_SIZES, ALERT_VARIANTS } from '@ttahub/common';
 import React from 'react';
 import ReadOnlyEditor from '../ReadOnlyEditor';
 import SiteAlert from '../SiteAlert';
 
 describe('SiteAlert', () => {
   const renderAlert = (
-    message, 
-    variant = 'info', 
-    size = 'standard', 
+    message,
+    variant = ALERT_VARIANTS.INFO,
+    size = ALERT_SIZES.STANDARD,
     heading = "What's the impact of team turnover?"
   ) =>
     render(
@@ -38,7 +39,7 @@ describe('SiteAlert', () => {
   });
 
   it('applies the variant and size classes', () => {
-    renderAlert('<p>Message</p>', 'emergency', 'slim');
+    renderAlert('<p>Message</p>', ALERT_VARIANTS.EMERGENCY, ALERT_SIZES.SLIM);
 
     const alert = screen.getByTestId('siteAlert');
     expect(alert).toHaveClass('usa-site-alert--emergency');
@@ -46,20 +47,37 @@ describe('SiteAlert', () => {
   });
 
   it('runs the heading inline for standard and slim alerts', () => {
-    renderAlert('<p>Message</p>', 'info', 'slim');
+    renderAlert('<p>Message</p>', ALERT_VARIANTS.INFO, ALERT_SIZES.SLIM);
 
     expect(screen.getByRole('heading')).toHaveClass('display-inline', 'font-sans-xs');
   });
 
   it('stacks a larger heading above the message for large alerts', () => {
-    renderAlert('<p>Message</p>', 'info', 'large');
+    renderAlert('<p>Message</p>', ALERT_VARIANTS.INFO, ALERT_SIZES.LARGE);
 
     expect(screen.getByRole('heading')).toHaveClass('display-block', 'font-sans-lg');
   });
 
   it('does not render empty string heading', () => {
-    renderAlert('<p>Message</p>', 'info', 'standard' , '');
+    renderAlert('<p>Message</p>', ALERT_VARIANTS.INFO, ALERT_SIZES.STANDARD, '');
 
     expect(screen.queryByRole('heading')).toBeNull();
+  });
+
+  it('does not render a whitespace-only heading', () => {
+    renderAlert('<p>Message</p>', ALERT_VARIANTS.INFO, ALERT_SIZES.STANDARD, '   ');
+
+    expect(screen.queryByRole('heading')).toBeNull();
+  });
+
+  it('does not render a heading when the prop is omitted', () => {
+    render(
+      <SiteAlert variant={ALERT_VARIANTS.INFO} size={ALERT_SIZES.STANDARD}>
+        <ReadOnlyEditor value="<p>Message</p>" ariaLabel="alert for the tta hub: " />
+      </SiteAlert>
+    );
+
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.getByText('Message')).toBeVisible();
   });
 });

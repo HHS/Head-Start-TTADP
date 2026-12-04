@@ -1,11 +1,13 @@
 import { SiteAlert as BaseSiteAlert } from '@trussworks/react-uswds';
+import { ALERT_SIZES } from '@ttahub/common';
 import PropTypes from 'prop-types';
 import React from 'react';
 import './SiteAlert.scss';
 
 // large keeps the USWDS layout: a bigger heading on its own line above the message
 const HEADING_CLASSES = {
-  large: 'display-block margin-0 margin-bottom-1 font-sans-lg line-height-sans-3 text-bold',
+  [ALERT_SIZES.LARGE]:
+    'display-block margin-0 margin-bottom-1 font-sans-lg line-height-sans-3 text-bold',
   default: 'display-inline margin-0 font-sans-xs line-height-sans-5 text-bold',
 };
 
@@ -23,7 +25,12 @@ export default function SiteAlert({ heading, children, style, variant, size }) {
       >
         {/* heading and message share one text container so they flow inline after the icon */}
         <div className="usa-alert__text flex-1 minw-0">
-          {hasHeading ? <><h3 className={headingClasses}>{heading}</h3>{' '}</> : null}{children}
+          {hasHeading ? (
+            <>
+              <h3 className={headingClasses}>{heading}</h3>{' '}
+            </>
+          ) : null}
+          {children}
         </div>
       </BaseSiteAlert>
     </span>
