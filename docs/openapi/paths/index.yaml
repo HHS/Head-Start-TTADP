@@ -18,6 +18,8 @@
   $ref: './adminAllUsers.yaml'
 '/admin/recipients':
   $ref: './recipients.yaml'
+'/admin/notification-subscriptions':
+  $ref: './adminNotificationSubscriptions.yaml'
 '/activity-reports':
   $ref: './activity-reports/activity-reports.yaml'
 '/activity-reports/download-all':

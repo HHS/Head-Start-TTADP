@@ -11,6 +11,7 @@ import FeedPreview from './FeedPreview';
 import Flags from './Flags';
 import Goals from './Goals';
 import NationalCenters from './NationalCenters';
+import NotificationSubscriptions from './NotificationSubscriptions';
 import Redis from './Redis';
 import SiteAlerts from './SiteAlerts';
 import SS from './SS';
@@ -57,6 +58,13 @@ function Admin() {
         <NavLink
           activeClassName="usa-button--active"
           className="usa-button"
+          to="/admin/notification-subscriptions"
+        >
+          Notification subscriptions
+        </NavLink>
+        <NavLink
+          activeClassName="usa-button--active"
+          className="usa-button"
           to="/admin/site-alerts"
         >
           Site alerts
@@ -99,6 +107,10 @@ function Admin() {
         <Route
           path="/admin/national-centers/:nationalCenterId?"
           render={({ match }) => <NationalCenters match={match} />}
+        />
+        <Route
+          path="/admin/notification-subscriptions/"
+          render={() => <NotificationSubscriptions />}
         />
         <Route path="/admin/goals/" render={() => <Goals />} />
         <Route
