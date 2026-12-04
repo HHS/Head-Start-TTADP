@@ -215,7 +215,7 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
   const tableData = months.flatMap((month) =>
     [1, 2, 3, 4, 5].flatMap((week) => {
       const cell = weekCell(week, month, intervals, data);
-      if (!cell.hasHours) return [];
+      if (week === 5 && !cell.hasHours) return [];
       return [{
         id: `tta-hours-${month.format('YYYY-MM')}-week-${week}`,
         heading: month.format('MMMM YYYY'),
@@ -223,7 +223,7 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
         data: [
           { title: TABLE_HEADERS[0], value: `Week ${week}` },
           { title: TABLE_HEADERS[1], value: cell.hours.toFixed(1) },
-          { title: TABLE_HEADERS[2], value: cell.monitoring ? 'Yes' : 'No' },
+          { title: TABLE_HEADERS[2], value: cell.hasHours && cell.monitoring ? 'Yes' : 'No' },
         ],
       }];
     })
@@ -317,8 +317,7 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
                   <tbody>
                     {[1, 2, 3, 4, 5].map((week) => {
                       const cells = months.map((month) => weekCell(week, month, intervals, data));
-                      // A week with no hours is not displayed, even if a monitoring review overlaps it.
-                      if (!cells.some((cell) => cell.hasHours)) {
+                      if (week === 5 && !cells.some((cell) => cell.hasHours)) {
                         return null;
                       }
                       return (
