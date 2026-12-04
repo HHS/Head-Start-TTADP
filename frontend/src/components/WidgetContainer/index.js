@@ -31,6 +31,7 @@ export default function WidgetContainer({
   paginationCardTopProps,
   menuClassNames,
   titleGroupClassNames,
+  paginationLegend,
 }) {
   return (
     <Container
@@ -86,6 +87,7 @@ export default function WidgetContainer({
               perPage={perPage}
               handlePageChange={handlePageChange}
               displayPaginationBoxOutline={displayPaginationBoxOutline}
+              legend={paginationLegend}
             />
           )}
         </div>
@@ -138,6 +140,7 @@ WidgetContainer.propTypes = {
   }),
   menuClassNames: PropTypes.string,
   titleGroupClassNames: PropTypes.string,
+  paginationLegend: PropTypes.node,
 };
 
 WidgetContainer.defaultProps = {
@@ -170,4 +173,5 @@ WidgetContainer.defaultProps = {
     right: 0,
   },
   displayPaginationBoxOutline: false,
+  paginationLegend: null,
 };

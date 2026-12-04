@@ -48,4 +48,25 @@ describe('PaginationCard', () => {
     renderPaginationCard(() => {}, 9, 10);
     expect(await screen.findByText(/0-9 of 9/i)).toBeVisible();
   });
+
+  it('renders a legend when provided', async () => {
+    render(
+      <PaginationCard
+        currentPage={1}
+        totalCount={30}
+        offset={0}
+        perPage={10}
+        handlePageChange={() => {}}
+        legend={<span>Multi-recipient log</span>}
+      />
+    );
+    expect(await screen.findByTestId('pagination-card-legend')).toBeVisible();
+    expect(screen.getByText('Multi-recipient log')).toBeVisible();
+  });
+
+  it('does not render a legend by default', async () => {
+    renderPaginationCard();
+    expect(await screen.findByText(/11-20 of 30/i)).toBeVisible();
+    expect(screen.queryByTestId('pagination-card-legend')).toBeNull();
+  });
 });

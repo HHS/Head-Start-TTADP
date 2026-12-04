@@ -176,11 +176,7 @@ function RegionalCommunicationLogContent() {
         </FilterPanelContainer>
       </CommunicationLogUsersProvider>
       <Grid row gap="lg">
-        <Grid
-          desktop={{ col: 12 }}
-          tabletLg={{ col: 12 }}
-          className="display-flex flex-align-stretch"
-        >
+        <Grid desktop={{ col: 12 }} tabletLg={{ col: 12 }} className="flex-align-self-start">
           <RegionalCommLogTable
             filters={filtersToApply}
             resetPagination={resetPagination}
