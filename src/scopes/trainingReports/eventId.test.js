@@ -12,6 +12,7 @@ describe('trainingReports/eventId', () => {
   let reportWithEventId;
   let reportWithoutEventId;
   let reportWithNullEventId;
+  let reportWithSpecialChars;
   let possibleIds;
 
   beforeAll(async () => {
@@ -58,7 +59,25 @@ describe('trainingReports/eventId', () => {
       { individualHooks: false }
     );
 
-    possibleIds = [reportWithEventId.id, reportWithoutEventId.id, reportWithNullEventId.id];
+    // Report whose event id literally contains regex metacharacters and LIKE wildcards.
+    reportWithSpecialChars = await EventReportPilot.create(
+      {
+        ownerId: mockUser.id,
+        pocIds: [mockUser.id],
+        collaboratorIds: [mockUser.id],
+        regionId: mockUser.homeRegionId,
+        eventId: 'R01-TR-23-(9_9%9\\)',
+        data: { eventId: 'R01-TR-23-(9_9%9\\)' },
+      },
+      { individualHooks: false }
+    );
+
+    possibleIds = [
+      reportWithEventId.id,
+      reportWithoutEventId.id,
+      reportWithNullEventId.id,
+      reportWithSpecialChars.id,
+    ];
   });
 
   afterAll(async () => {
@@ -91,7 +110,7 @@ describe('trainingReports/eventId', () => {
     const found = await EventReportPilot.findAll({
       where: { [Op.and]: [scope, { id: possibleIds }] },
     });
-    expect(found.length).toBe(2);
+    expect(found.length).toBe(3);
     const reportIds = found.map((report) => report.id);
 
     // Assert report ids includes the report without event id.
@@ -118,13 +137,16 @@ describe('trainingReports/eventId', () => {
     expect(found.length).toBe(0);
   });
 
-  it.each(['_', '%', '\\'])('treats LIKE wildcard %p literally', async (term) => {
+  // Each character appears only in reportWithSpecialChars, so a single match shows it is
+  // matched literally (a bare _ or % wildcard would match every report).
+  it.each(['(', '_', '%', '\\', '9_9%9\\)'])('matches %p literally', async (term) => {
     const filters = { 'eventId.ctn': term };
     const { trainingReport: scope } = await filtersToScopes(filters);
     const found = await EventReportPilot.findAll({
       where: { [Op.and]: [scope, { id: possibleIds }] },
     });
-    expect(found.length).toBe(0);
+    expect(found.length).toBe(1);
+    expect(found[0].id).toBe(reportWithSpecialChars.id);
   });
 
   it('excludes with regex metacharacters without erroring', async () => {
@@ -133,6 +155,6 @@ describe('trainingReports/eventId', () => {
     const found = await EventReportPilot.findAll({
       where: { [Op.and]: [scope, { id: possibleIds }] },
     });
-    expect(found.length).toBe(3);
+    expect(found.length).toBe(4);
   });
 });

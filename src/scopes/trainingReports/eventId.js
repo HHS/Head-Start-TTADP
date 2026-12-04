@@ -1,4 +1,5 @@
 /* eslint-disable import/prefer-default-export */
+import escapeLike from '../../lib/escapeLike';
 import { filterAssociation } from './utils';
 
 const eventIdSql = `
@@ -8,11 +9,8 @@ FROM "EventReportPilots" erp
 WHERE erp."eventId"`;
 
 // Search terms are user-typed text, so match them literally ("contains") rather than
-// as regular expressions: escape LIKE wildcards and the escape character itself.
-const toContainsPattern = (term) =>
-  `%${String(term)
-    .trim()
-    .replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+// as regular expressions.
+const toContainsPattern = (term) => `%${escapeLike(String(term).trim())}%`;
 
 export function withEventId(names) {
   return filterAssociation(eventIdSql, names.map(toContainsPattern), false, 'ILIKE');
