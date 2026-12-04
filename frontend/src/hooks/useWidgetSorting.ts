@@ -25,8 +25,9 @@ export interface WidgetSortableRow {
   [key: string]: any;
 }
 
-export interface UseWidgetSorting {
+export interface UseWidgetSorting<R extends WidgetSortableRow = WidgetSortableRow> {
   requestSort: (sortBy: string, passedDirection?: SortDirection | null) => void;
+  sortRows: (rows: R[], sortBy: string, direction: SortDirection) => R[];
   sortConfig: WidgetSortConfig;
   setSortConfig: Dispatch<SetStateAction<WidgetSortConfig>>;
 }
@@ -85,28 +86,18 @@ export default function useWidgetSorting<R extends WidgetSortableRow>(
   stringColumns: string[] = [],
   dateColumns: string[] = [],
   keyColumns: string[] = []
-): UseWidgetSorting {
+): UseWidgetSorting<R> {
   const [sortConfig, setSortConfig] = useSessionSort<WidgetSortConfig>(
     defaultSortConfig,
     localStorageKey
   );
 
-  const requestSort = useCallback(
-    (sortBy: string, passedDirection: SortDirection | null = null) => {
-      // Get sort direction.
-      let direction: SortDirection = 'asc';
-      // If we have a passed direction this means that we are sorting via a dropdown and not arrow.
-      if (passedDirection) {
-        // If the direction is passed, use it.
-        direction = passedDirection;
-      } else if (
-        sortConfig &&
-        sortKeysMatch(sortConfig.sortBy, sortBy) &&
-        sortConfig.direction === 'asc'
-      ) {
-        direction = 'desc';
-      }
-
+  /**
+   * Sorts rows by a column without touching state. Widgets use it to keep rows that
+   * arrive later (after a filter change or on page load) in the current sort order.
+   */
+  const sortRows = useCallback(
+    (rows: R[], sortBy: string, direction: SortDirection): R[] => {
       // make a lookup object with our columns and their types.
       const sorts: Record<string, 'string' | 'date' | 'key'> = {
         ...stringColumns.reduce((acc, sc) => ({ ...acc, [toSortKey(sc)]: 'string' }), {}),
@@ -119,25 +110,25 @@ export default function useWidgetSorting<R extends WidgetSortableRow>(
       let valuesToSort: (R & { sortBy: string | number | Date })[];
       switch (sortingBy) {
         case 'string':
-          valuesToSort = dataToUse.map((t) => ({
+          valuesToSort = rows.map((t) => ({
             ...t,
             sortBy: String(getSortValue(t, sortBy) ?? '').toLowerCase(),
           }));
           break;
         case 'date':
-          valuesToSort = dataToUse.map((t) => ({
+          valuesToSort = rows.map((t) => ({
             ...t,
             sortBy: new Date(getSortValue(t, sortBy)),
           }));
           break;
         case 'key':
-          valuesToSort = dataToUse.map((t) => ({
+          valuesToSort = rows.map((t) => ({
             ...t,
             sortBy: t.sortKey,
           }));
           break;
         default:
-          valuesToSort = dataToUse.map((t) => ({
+          valuesToSort = rows.map((t) => ({
             ...t,
             sortBy: parseValue(getSortValue(t, sortBy)),
           }));
@@ -160,14 +151,36 @@ export default function useWidgetSorting<R extends WidgetSortableRow>(
 
         return 0;
       });
-      setDataToUse(valuesToSort);
+      return valuesToSort;
+    },
+    [dateColumns, keyColumns, stringColumns]
+  );
+
+  const requestSort = useCallback(
+    (sortBy: string, passedDirection: SortDirection | null = null) => {
+      // Get sort direction.
+      let direction: SortDirection = 'asc';
+      // If we have a passed direction this means that we are sorting via a dropdown and not arrow.
+      if (passedDirection) {
+        // If the direction is passed, use it.
+        direction = passedDirection;
+      } else if (
+        sortConfig &&
+        sortKeysMatch(sortConfig.sortBy, sortBy) &&
+        sortConfig.direction === 'asc'
+      ) {
+        direction = 'desc';
+      }
+
+      setDataToUse(sortRows(dataToUse, sortBy, direction));
       setSortConfig({ sortBy, direction, activePage: 1 });
     },
-    [dataToUse, dateColumns, keyColumns, setDataToUse, setSortConfig, sortConfig, stringColumns]
+    [dataToUse, setDataToUse, setSortConfig, sortConfig, sortRows]
   );
 
   return {
     requestSort,
+    sortRows,
     sortConfig,
     setSortConfig,
   };

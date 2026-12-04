@@ -393,4 +393,28 @@ describe('useWidgetSorting', () => {
     });
     expect(setDataToUse.mock.calls.at(-1)[0].map((r) => r.id)).toEqual([3, 1, 2]);
   });
+
+  it('sorts rows passed to sortRows without changing state', () => {
+    const setDataToUse = jest.fn();
+    const sortConfig = { sortBy: 'Goal_status', direction: 'desc', activePage: 1 };
+    const { result } = renderHook(() =>
+      useWidgetSorting('testSortRows', sortConfig, [], setDataToUse, ['name'])
+    );
+
+    let sorted;
+    act(() => {
+      sorted = result.current.sortRows(
+        [
+          { id: 1, name: 'Bravo', data: [] },
+          { id: 2, name: 'alpha', data: [] },
+        ],
+        'name',
+        'asc'
+      );
+    });
+
+    expect(sorted.map((r) => r.id)).toEqual([2, 1]);
+    expect(setDataToUse).not.toHaveBeenCalled();
+    expect(result.current.sortConfig).toEqual(sortConfig);
+  });
 });
