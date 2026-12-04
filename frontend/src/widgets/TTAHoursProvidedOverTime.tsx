@@ -1,5 +1,8 @@
+import { startCase } from 'lodash';
 import moment from 'moment';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import ContentFromFeedByTag from '../components/ContentFromFeedByTag';
 import Drawer from '../components/Drawer';
 import DrawerTriggerButton from '../components/DrawerTriggerButton';
 import NoResultsFound from '../components/NoResultsFound';
@@ -8,8 +11,12 @@ import WidgetContainerSubtitle from '../components/WidgetContainer/WidgetContain
 import fetchWidget from '../fetchers/Widgets';
 import useFetch from '../hooks/useFetch';
 import useMediaCapture from '../hooks/useMediaCapture';
+import useWidgetExport from '../hooks/useWidgetExport';
+import useWidgetMenuItems from '../hooks/useWidgetMenuItems';
+import { toSortKey } from '../hooks/useWidgetSorting';
 import { filtersToQueryString } from '../utils';
 import { COLOR_SCALE as SHARED_COLOR_SCALE } from './FindingCategoryHotspotUtils';
+import HorizontalTableWidget from './HorizontalTableWidget';
 import './TTAHoursProvidedOverTime.css';
 
 const COLOR_SCALE = SHARED_COLOR_SCALE.map((color, index) =>
@@ -17,8 +24,28 @@ const COLOR_SCALE = SHARED_COLOR_SCALE.map((color, index) =>
 );
 
 const TITLE = 'TTA hours provided over time';
+const ROWS_PER_PAGE = 10;
+const TABLE_HEADERS = [
+  'TTA duration (hours)',
+  'Goals',
+  'Delivery method',
+  'Activity Reports',
+  'Training Report sessions',
+];
 type Filter = { topic: string; condition: string; query: string | number | string[] };
-type HoursRow = { startDate: string; duration: number };
+type HoursRow = {
+  startDate: string;
+  duration: number;
+  goals: string[];
+  deliveryMethods: string[];
+  activityReports: { id: number; displayId: string }[];
+  trainingReportSessions: {
+    id: number;
+    eventId: number;
+    eventDisplayId: string;
+    sessionName: string;
+  }[];
+};
 type MonitoringReview = { startDate: string; endDate: string };
 // Inclusive YYYY-MM-DD bounds; null means unbounded on that side.
 type Interval = { start: string | null; end: string | null };
@@ -174,6 +201,11 @@ function weekCell(
 
 export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[] }) {
   const [showTable, setShowTable] = useState(false);
+  const [activePage, setActivePage] = useState(1);
+  const [sortConfig, setSortConfig] = useState<{
+    sortBy: string;
+    direction: 'asc' | 'desc';
+  }>({ sortBy: toSortKey('Start date'), direction: 'asc' });
   const drawerRef = useRef(null);
   const chartRef = useRef(null);
   const capture = useMediaCapture(chartRef, TITLE);
@@ -197,18 +229,103 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
   );
   const range = dateRange(intervals, data.hours);
   const months = monthsInRange(range);
+  const filterKey = JSON.stringify(filters);
+  useEffect(() => {
+    setActivePage(1);
+  }, [data, filterKey]);
 
-  const menuItems = showTable
-    ? [{ label: 'Display graph', onClick: () => setShowTable(false) }]
-    : [
-        { label: 'Display table', onClick: () => setShowTable(true) },
-        { label: 'Save screenshot', onClick: capture },
+  const tableData = data.hours
+    .filter((row) =>
+      moment(row.startDate, ISO_DATE, true).isValid() && inIntervals(row.startDate, intervals)
+    )
+    .map((row) => {
+      const cells = [
+        { title: TABLE_HEADERS[0], value: Number(row.duration).toFixed(1) },
+        { title: TABLE_HEADERS[1], value: row.goals.join('; ') },
+        { title: TABLE_HEADERS[2], value: row.deliveryMethods.map(startCase).join('; ') },
+        {
+          title: TABLE_HEADERS[3],
+          value: row.activityReports.map((report) => report.displayId).join('; '),
+        },
+        {
+          title: TABLE_HEADERS[4],
+          value: row.trainingReportSessions
+            .map((session) =>
+              session.sessionName
+                ? `${session.eventDisplayId}: ${session.sessionName}`
+                : session.eventDisplayId
+            )
+            .join('; '),
+        },
       ];
+      return {
+        id: `tta-hours-${row.startDate}`,
+        startDate: row.startDate,
+        duration: Number(row.duration),
+        sessionDisplayIds: row.trainingReportSessions.map((session) => session.eventDisplayId).join('; '),
+        heading: moment(row.startDate, ISO_DATE).format('MM/DD/YYYY'),
+        title: moment(row.startDate, ISO_DATE).format('MM/DD/YYYY'),
+        data: cells,
+        displayData: [
+          cells[0],
+          {
+            ...cells[1],
+            value: row.goals.map((goal) => <div key={goal}>{goal}</div>),
+          },
+          cells[2],
+          {
+            ...cells[3],
+            value: row.activityReports.map((report) => (
+              <div key={report.id}>
+                <Link to={`/activity-reports/view/${report.id}`}>{report.displayId}</Link>
+              </div>
+            )),
+          },
+          {
+            ...cells[4],
+            value: row.trainingReportSessions.map((session) => (
+              <div key={session.id}>
+                <Link
+                  to={`/training-report/${session.eventDisplayId}/session/${session.id}`}
+                >
+                  {session.eventDisplayId}
+                </Link>
+              </div>
+            )),
+          },
+        ],
+      };
+    })
+    .sort((a, b) => {
+      const value = (row: typeof a) => {
+        if (sortConfig.sortBy === toSortKey('Start date')) return row.startDate;
+        if (sortConfig.sortBy === toSortKey(TABLE_HEADERS[0])) return row.duration;
+        if (sortConfig.sortBy === toSortKey(TABLE_HEADERS[4])) return row.sessionDisplayIds;
+        return row.data.find((cell) => toSortKey(cell.title) === sortConfig.sortBy)?.value || '';
+      };
+      const aValue = value(a);
+      const bValue = value(b);
+      const comparison = typeof aValue === 'number' && typeof bValue === 'number'
+        ? aValue - bValue
+        : String(aValue).localeCompare(String(bValue), undefined, { sensitivity: 'base' });
+      return sortConfig.direction === 'asc' ? comparison : -comparison;
+    });
+  const requestSort = (sortBy: string) => {
+    setSortConfig((previous) => ({
+      sortBy,
+      direction: previous.sortBy === sortBy && previous.direction === 'asc' ? 'desc' : 'asc',
+    }));
+    setActivePage(1);
+  };
+  const offset = (activePage - 1) * ROWS_PER_PAGE;
+  const { exportRows } = useWidgetExport(tableData, TABLE_HEADERS, {}, 'Start date', TITLE);
+  const menuItems = useWidgetMenuItems(showTable, setShowTable, capture, {}, exportRows);
+
 
   return (
     <>
       <Drawer title={TITLE} triggerRef={drawerRef}>
-        <p>Information about this data will be available soon.</p>
+        <ContentFromFeedByTag tagName="ttahub-tta-hours-heatmap" />
       </Drawer>
       <WidgetContainer
         title={TITLE}
@@ -228,11 +345,30 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
         loading={loading}
         error={error}
         menuItems={menuItems}
+        showPagingBottom={showTable && !loading && !error && hasHours}
+        currentPage={activePage}
+        totalCount={tableData.length}
+        offset={offset}
+        perPage={ROWS_PER_PAGE}
+        handlePageChange={setActivePage}
       >
         {error || loading ? null : !hasHours ? (
           <NoResultsFound />
         ) : showTable ? (
-          <p className="padding-3">Table view is not yet available.</p>
+          <HorizontalTableWidget
+            headers={TABLE_HEADERS}
+            data={tableData.slice(offset, offset + ROWS_PER_PAGE).map((row) => ({
+              ...row,
+              data: row.displayData,
+            }))}
+            caption={TITLE}
+            firstHeading="Start date"
+            enableSorting
+            sortConfig={sortConfig}
+            requestSort={requestSort}
+            showTotalColumn={false}
+            hideFirstColumnBorder
+          />
         ) : (
           <div ref={chartRef} className="tta-hours-chart padding-3">
             <div>
@@ -279,8 +415,7 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
                   <tbody>
                     {[1, 2, 3, 4, 5].map((week) => {
                       const cells = months.map((month) => weekCell(week, month, intervals, data));
-                      // A week with no hours is not displayed, even if a monitoring review overlaps it.
-                      if (!cells.some((cell) => cell.hasHours)) {
+                      if (week === 5 && !cells.some((cell) => cell.hasHours)) {
                         return null;
                       }
                       return (
