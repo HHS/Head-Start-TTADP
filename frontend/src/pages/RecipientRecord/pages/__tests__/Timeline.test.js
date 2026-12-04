@@ -627,6 +627,8 @@ describe('Recipient Record - TTA Timeline', () => {
       expect(screen.getByRole('status')).toHaveTextContent(
         'Preparing the timeline for printing. 50 of 52 events loaded.'
       );
+      // window.print runs before the preparing message clears, so the PDF must not show it.
+      expect(screen.getByRole('status')).toHaveClass('no-print');
       expect(screen.getByRole('button', { name: 'Print to PDF' })).toBeDisabled();
       expect(printSpy).not.toHaveBeenCalled();
 

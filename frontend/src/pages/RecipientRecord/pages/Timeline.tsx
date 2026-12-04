@@ -419,7 +419,7 @@ function TimelineContent({
               </ol>
             )}
             <div ref={sentinelRef}>
-              <p role="status" className="margin-bottom-0">
+              <p role="status" className="no-print margin-bottom-0">
                 {restoring && !error && 'Restoring timeline position…'}
                 {!restoring &&
                   preparingPrint &&
