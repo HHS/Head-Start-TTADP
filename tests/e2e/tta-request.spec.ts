@@ -480,7 +480,7 @@ test.describe('TTA request review', () => {
 
       await expect(noteEntries(page)).toHaveCount(4);
       await expectNote(noteEntries(page).nth(3), {
-        phase: 'TTA Request review - sent to COR for approval',
+        phase: 'Send to COR for approval',
         author: REVIEWER.fullName,
         role: 'Reviewer',
         note: 'Over to you',
@@ -504,7 +504,7 @@ test.describe('TTA request review', () => {
       await expect(page.getByLabel('Choose review status')).toBeVisible();
       await expect(noteEntries(page)).toHaveCount(5);
       await expectNote(noteEntries(page).nth(4), {
-        phase: 'TTA Request approval - needs action',
+        phase: 'TTA Request - needs action',
         author: BACKUP_COR.fullName,
         role: 'Approver',
         note: 'Please confirm the assigned specialist',
@@ -578,7 +578,7 @@ test.describe('TTA request review', () => {
       await expect(page.getByLabel('Choose approval status')).toHaveCount(0);
       await expect(noteEntries(page)).toHaveCount(9);
       await expectNote(noteEntries(page).nth(8), {
-        phase: 'TTA Request approval - approved',
+        phase: 'TTA Request - approved',
         author: BACKUP_COR.fullName,
         role: 'Approver',
         note: 'Approved',
