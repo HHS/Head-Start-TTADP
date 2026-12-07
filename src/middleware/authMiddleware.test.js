@@ -168,6 +168,28 @@ describe('authMiddleware', () => {
     expect(req.session.referrerPath).toBe('');
   });
 
+  it('login keeps the query string in referrerPath', async () => {
+    const req = {
+      path: '/api/login',
+      session: {},
+      headers: { referer: 'http://localhost:3000/cli/authorize?code=WDJBMJHT' },
+    };
+    const res = { redirect: jest.fn(), sendStatus: jest.fn() };
+
+    await login(req, res);
+    expect(req.session.referrerPath).toBe('/cli/authorize?code=WDJBMJHT');
+    expect(res.redirect).toHaveBeenCalled();
+  });
+
+  it('login does not throw on a malformed referrer', async () => {
+    const req = { path: '/api/login', session: {}, headers: { referer: 'not a url' } };
+    const res = { redirect: jest.fn(), sendStatus: jest.fn() };
+
+    await login(req, res);
+    expect(req.session.referrerPath).toBe('');
+    expect(res.redirect).toHaveBeenCalled();
+  });
+
   it('bypass authorization if variables are set for UAT or accessibility testing', async () => {
     // auth is bypassed if non-prod NODE_ENV and BYPASS_AUTH = 'true', needed for cucumber and axe
     const user = { ...mockUser, id: 777, hsesUserId: '777' };
