@@ -285,17 +285,11 @@ function TimelineContent({
           />
         </div>
         <div className="no-print margin-bottom-3">
-          <DrawerTriggerButton drawerTriggerRef={filterHelpDrawerRef} customClass="margin-right-3">
+          <DrawerTriggerButton drawerTriggerRef={filterHelpDrawerRef} customClass="">
             Get help using filters
           </DrawerTriggerButton>
           <Drawer title="TTA timeline filters" triggerRef={filterHelpDrawerRef}>
             <ContentFromFeedByTag tagName="ttahub-timeline-filters" />
-          </Drawer>
-          <DrawerTriggerButton drawerTriggerRef={aboutDrawerRef} customClass="">
-            About this data
-          </DrawerTriggerButton>
-          <Drawer title="About the TTA timeline" triggerRef={aboutDrawerRef}>
-            <ContentFromFeedByTag tagName="ttahub-timeline" />
           </Drawer>
         </div>
 
@@ -374,6 +368,14 @@ function TimelineContent({
                   }
                 />
               </div>
+            </div>
+            <div className="no-print margin-top-2">
+              <DrawerTriggerButton drawerTriggerRef={aboutDrawerRef} customClass="">
+                About this data
+              </DrawerTriggerButton>
+              <Drawer title="About the TTA timeline" triggerRef={aboutDrawerRef}>
+                <ContentFromFeedByTag tagName="ttahub-timeline" />
+              </Drawer>
             </div>
           </div>
 

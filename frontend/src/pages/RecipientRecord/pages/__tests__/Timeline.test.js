@@ -95,11 +95,20 @@ describe('Recipient Record - TTA Timeline', () => {
 
     expect(screen.getByRole('heading', { name: 'TTA timeline' })).toBeVisible();
     expect(screen.getByRole('button', { name: /open filters for this page/i })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'About this data' })).toBeVisible();
+    const aboutButton = screen.getByRole('button', { name: 'About this data' });
+    expect(aboutButton).toBeVisible();
+    // Sits in the widget header below the View controls, not beside the filter help link.
+    expect(
+      screen.getByLabelText('View').compareDocumentPosition(aboutButton) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(aboutButton.parentElement).toHaveClass('no-print');
     expect(screen.getByRole('button', { name: 'Get help using filters' })).toHaveClass(
-      'usa-button--unstyled',
-      'margin-right-3'
+      'usa-button--unstyled'
     );
+    expect(
+      screen.getByRole('button', { name: 'Get help using filters' }).parentElement
+    ).not.toContainElement(aboutButton);
     const sortControl = screen.getByRole('combobox', { name: 'View' });
     const checkbox = screen.getByRole('checkbox', {
       name: 'Hide multi-recipient communications',
