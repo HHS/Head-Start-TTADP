@@ -12,11 +12,15 @@ import db, {
 import { createGoal, createGrant, createRecipient, createUser, destroyGoal } from '../testUtils';
 import * as eventService from './event';
 import { createEvent, destroyEvent } from './event';
+import { removeOrphanedFiles } from './files';
 import {
   archiveSessionNeedsActionNotifications,
+  archiveSessionSubmittedNotifications,
   createNotificationForSessionSubmittedCollaborators,
   createSessionNeedsActionNotification,
   createSessionNeedsActionNotificationForCollaborators,
+  createSessionNeedsActionNotificationForPocs,
+  createSessionSubmittedNotification,
 } from './notifications/trainingReport';
 import {
   createSession,
@@ -34,17 +38,26 @@ import {
 } from './sessionReports';
 
 jest.mock('bull');
+jest.mock('./files', () => ({
+  ...jest.requireActual('./files'),
+  removeOrphanedFiles: jest.fn(),
+}));
 jest.mock('../lib/mailer', () => ({
+  trCollaboratorAdded: jest.fn(),
   trEventComplete: jest.fn(),
+  trOwnerAdded: jest.fn(),
   trPocAdded: jest.fn(),
   trSessionSubmittedToCollaborators: jest.fn(),
 }));
 jest.mock('./notifications/trainingReport', () => ({
   ...jest.requireActual('./notifications/trainingReport'),
   archiveSessionNeedsActionNotifications: jest.fn(),
+  archiveSessionSubmittedNotifications: jest.fn(),
   createNotificationForSessionSubmittedCollaborators: jest.fn(),
   createSessionNeedsActionNotification: jest.fn(),
   createSessionNeedsActionNotificationForCollaborators: jest.fn(),
+  createSessionNeedsActionNotificationForPocs: jest.fn(),
+  createSessionSubmittedNotification: jest.fn(),
 }));
 
 describe('session reports service', () => {
@@ -360,6 +373,12 @@ describe('session reports service', () => {
         expect.objectContaining({ eventId: needsActionEventId }),
         expect.objectContaining({ id: created.id, approverId: approver.id })
       );
+      // TR-4e
+      expect(createSessionNeedsActionNotificationForPocs).toHaveBeenCalledTimes(1);
+      expect(createSessionNeedsActionNotificationForPocs).toHaveBeenCalledWith(
+        expect.objectContaining({ eventId: needsActionEventId }),
+        expect.objectContaining({ id: created.id, approverId: approver.id })
+      );
       expect(archiveSessionNeedsActionNotifications).not.toHaveBeenCalled();
 
       await destroySession(created.id);
@@ -377,6 +396,32 @@ describe('session reports service', () => {
       await destroySession(created.id);
     });
 
+    it('stamps needsActionAt for the TR-22 digest on each request for changes only', async () => {
+      const created = await createSubmittedSession();
+      const before = new Date();
+
+      await requestChanges(created.id);
+      const first = await SessionReportPilot.findByPk(created.id);
+      expect(first.needsActionAt).toBeInstanceOf(Date);
+      expect(first.needsActionAt.getTime()).toBeGreaterThanOrEqual(before.getTime() - 1000);
+
+      // a save while still in needs action keeps the timestamp
+      await updateSession(created.id, {
+        eventId: needsActionEventId,
+        data: { sessionName: 'Renamed' },
+      });
+      const unchanged = await SessionReportPilot.findByPk(created.id);
+      expect(unchanged.needsActionAt.getTime()).toBe(first.needsActionAt.getTime());
+
+      // resubmitting and requesting changes again moves it forward
+      await resubmit(created.id);
+      await requestChanges(created.id);
+      const second = await SessionReportPilot.findByPk(created.id);
+      expect(second.needsActionAt.getTime()).toBeGreaterThanOrEqual(first.needsActionAt.getTime());
+
+      await destroySession(created.id);
+    });
+
     it('does not notify again while the session stays in needs action', async () => {
       const created = await createSubmittedSession();
       await requestChanges(created.id);
@@ -389,6 +434,7 @@ describe('session reports service', () => {
 
       expect(createSessionNeedsActionNotification).not.toHaveBeenCalled();
       expect(createSessionNeedsActionNotificationForCollaborators).not.toHaveBeenCalled();
+      expect(createSessionNeedsActionNotificationForPocs).not.toHaveBeenCalled();
       expect(archiveSessionNeedsActionNotifications).not.toHaveBeenCalled();
 
       await destroySession(created.id);
@@ -404,6 +450,7 @@ describe('session reports service', () => {
       await requestChanges(created.id);
       expect(createSessionNeedsActionNotification).toHaveBeenCalledTimes(2);
       expect(createSessionNeedsActionNotificationForCollaborators).toHaveBeenCalledTimes(2);
+      expect(createSessionNeedsActionNotificationForPocs).toHaveBeenCalledTimes(2);
 
       await destroySession(created.id);
     });
@@ -416,6 +463,47 @@ describe('session reports service', () => {
       await destroySession(created.id);
 
       expect(archiveSessionNeedsActionNotifications).toHaveBeenCalledWith(created.id);
+    });
+
+    it('archives the approver notification when changes are requested or the session is approved', async () => {
+      const created = await createSubmittedSession();
+
+      await requestChanges(created.id);
+      expect(archiveSessionSubmittedNotifications).toHaveBeenCalledTimes(1);
+      expect(archiveSessionSubmittedNotifications).toHaveBeenCalledWith(created.id);
+
+      await resubmit(created.id);
+      expect(archiveSessionSubmittedNotifications).toHaveBeenCalledTimes(1);
+
+      await updateSession(created.id, {
+        eventId: needsActionEventId,
+        data: { status: TRAINING_REPORT_STATUSES.COMPLETE },
+      });
+      expect(archiveSessionSubmittedNotifications).toHaveBeenCalledTimes(2);
+
+      await destroySession(created.id);
+    });
+
+    it('records when the session is resubmitted', async () => {
+      const created = await createSubmittedSession();
+      await requestChanges(created.id);
+      const before = new Date();
+
+      await resubmit(created.id);
+
+      const saved = await SessionReportPilot.findByPk(created.id);
+      expect(saved.submittedAt.getTime()).toBeGreaterThanOrEqual(before.getTime() - 1000);
+
+      await destroySession(created.id);
+    });
+
+    it('archives the approver notification when the session is deleted', async () => {
+      const created = await createSubmittedSession();
+      jest.clearAllMocks();
+
+      await destroySession(created.id);
+
+      expect(archiveSessionSubmittedNotifications).toHaveBeenCalledWith(created.id);
     });
 
     it('still saves the session when the notification fails', async () => {
@@ -492,6 +580,44 @@ describe('session reports service', () => {
         expect.objectContaining({ eventId: submitEventId, collaboratorIds }),
         expect.objectContaining({ id: created.id })
       );
+
+      await destroySession(created.id);
+    });
+
+    it('notifies the approver and records when the session is submitted for the first time', async () => {
+      const created = await createReadySession();
+
+      await updateSession(created.id, {
+        eventId: submitEventId,
+        data: { collabComplete: true },
+      });
+
+      expect(createSessionSubmittedNotification).toHaveBeenCalledTimes(1);
+      expect(createSessionSubmittedNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ eventId: submitEventId }),
+        expect.objectContaining({
+          id: created.id,
+          approverId: approver.id,
+          data: expect.objectContaining({ sessionName: 'Opening session' }),
+        })
+      );
+      const saved = await SessionReportPilot.findByPk(created.id);
+      expect(saved.submittedAt).toBeInstanceOf(Date);
+
+      await destroySession(created.id);
+    });
+
+    it('does not notify the approver or record a submission on later saves', async () => {
+      const created = await createReadySession({ collabComplete: true });
+
+      await updateSession(created.id, {
+        eventId: submitEventId,
+        data: { sessionName: 'Renamed', collabComplete: true },
+      });
+
+      expect(createSessionSubmittedNotification).not.toHaveBeenCalled();
+      const saved = await SessionReportPilot.findByPk(created.id);
+      expect(saved.submittedAt).toBeNull();
 
       await destroySession(created.id);
     });
@@ -737,8 +863,74 @@ describe('session reports service', () => {
       await destroySession(created.id);
     });
 
+    it('archives the former approver notification when facilitation resets a submitted session', async () => {
+      const created = await createSubmittedNcSession();
+      jest.clearAllMocks();
+
+      await updateSession(created.id, {
+        eventId: ncEventId,
+        data: { facilitation: 'regional_tta_staff' },
+      });
+
+      expect(archiveSessionSubmittedNotifications).toHaveBeenCalledWith(created.id);
+
+      await destroySession(created.id);
+    });
+
+    it('hands a submitted session to a new approver without resetting it', async () => {
+      const [created, newApprover] = await Promise.all([
+        createSubmittedNcSession(),
+        createUser({}),
+      ]);
+      jest.clearAllMocks();
+      const before = new Date();
+
+      const updated = await updateSession(created.id, {
+        eventId: ncEventId,
+        data: { approverId: newApprover.id },
+      });
+
+      expect(updated.submitted).toBe(true);
+      expect(updated.data).toMatchObject(completeData);
+      expect(archiveSessionSubmittedNotifications).toHaveBeenCalledWith(created.id);
+      expect(createSessionSubmittedNotification).toHaveBeenCalledTimes(1);
+      expect(createSessionSubmittedNotification).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ id: created.id, approverId: newApprover.id })
+      );
+      // the new approver's digest picks it up
+      const saved = await SessionReportPilot.findByPk(created.id);
+      expect(saved.submittedAt.getTime()).toBeGreaterThanOrEqual(before.getTime() - 1000);
+
+      await destroySession(created.id);
+      await db.User.destroy({ where: { id: newApprover.id } });
+    });
+
+    it('does not ask a new approver to review a session that needs action', async () => {
+      const [created, newApprover] = await Promise.all([
+        createSubmittedNcSession(),
+        createUser({}),
+      ]);
+      await updateSession(created.id, {
+        eventId: ncEventId,
+        data: { status: REPORT_STATUSES.NEEDS_ACTION },
+      });
+      jest.clearAllMocks();
+
+      await updateSession(created.id, {
+        eventId: ncEventId,
+        data: { approverId: newApprover.id },
+      });
+
+      expect(createSessionSubmittedNotification).not.toHaveBeenCalled();
+
+      await destroySession(created.id);
+      await db.User.destroy({ where: { id: newApprover.id } });
+    });
+
     it('keeps flags and the approver when facilitation is unchanged', async () => {
       const created = await createSubmittedNcSession();
+      jest.clearAllMocks();
 
       const updated = await updateSession(created.id, {
         eventId: ncEventId,
@@ -748,6 +940,7 @@ describe('session reports service', () => {
       expect(updated.approverId).toBe(approver.id);
       expect(updated.submitted).toBe(true);
       expect(updated.data).toMatchObject(completeData);
+      expect(archiveSessionSubmittedNotifications).not.toHaveBeenCalled();
 
       await destroySession(created.id);
     });
@@ -830,6 +1023,10 @@ describe('session reports service', () => {
 
     it('should delete files and attachments associated with the session report pilot', async () => {
       const id = 1;
+      jest.spyOn(SessionReportPilotFile, 'findAll').mockResolvedValueOnce([{ fileId: 3 }]);
+      jest
+        .spyOn(SessionReportPilotSupportingAttachment, 'findAll')
+        .mockResolvedValueOnce([{ fileId: 4 }]);
       const destroyMock = jest
         .spyOn(SessionReportPilotFile, 'destroy')
         .mockResolvedValue(undefined);
@@ -839,18 +1036,14 @@ describe('session reports service', () => {
 
       await destroySession(id);
 
-      expect(destroyMock).toHaveBeenCalledWith(
-        {
-          where: { sessionReportPilotId: id },
-        },
-        { individualHooks: true }
-      );
-      expect(destroyAttachmentMock).toHaveBeenCalledWith(
-        {
-          where: { sessionReportPilotId: id },
-        },
-        { individualHooks: true }
-      );
+      expect(destroyMock).toHaveBeenCalledWith({ where: { sessionReportPilotId: id } });
+      expect(destroyAttachmentMock).toHaveBeenCalledWith({
+        where: { sessionReportPilotId: id },
+      });
+      // Files no longer linked anywhere are cleaned up explicitly.
+      expect(removeOrphanedFiles).toHaveBeenCalledWith([3, 4]);
+      destroyMock.mockRestore();
+      destroyAttachmentMock.mockRestore();
     });
     it('should delete session', async () => {
       // Verify the session record is present
@@ -862,6 +1055,32 @@ describe('session reports service', () => {
       // Verify the session was deleted
       const session = await SessionReportPilot.findByPk(createdSession.id);
       expect(session).toBeNull();
+    });
+
+    it('refuses to delete a session on a completed Training Report', async () => {
+      const completedEvent = await createEvent({
+        ownerId: 99_889,
+        regionId: 99_889,
+        pocIds: [18],
+        collaboratorIds: [18],
+        data: { eventId: 'R01-PD-99_889', status: TRAINING_REPORT_STATUSES.IN_PROGRESS },
+      });
+      // Sessions can't be created on a completed event, so complete it afterwards.
+      const session = await createSession({ eventId: completedEvent.id, data: {} });
+      await db.EventReportPilot.update(
+        { data: { ...completedEvent.data, status: TRAINING_REPORT_STATUSES.COMPLETE } },
+        { where: { id: completedEvent.id }, hooks: false }
+      );
+
+      try {
+        await expect(destroySession(session.id)).rejects.toThrow(
+          'Cannot update session report on a completed event'
+        );
+        expect(await SessionReportPilot.findByPk(session.id)).not.toBeNull();
+      } finally {
+        await SessionReportPilot.destroy({ where: { id: session.id }, force: true, hooks: false });
+        await destroyEvent(completedEvent.id);
+      }
     });
   });
 

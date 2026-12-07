@@ -4,11 +4,17 @@ import db from '../../models';
 import Users from '../../policies/user';
 import { archiveNotificationsByEntityAndType, createNotification } from './index';
 import {
+  archiveEventImportedNotifications,
   archiveSessionNeedsActionNotifications,
+  archiveSessionSubmittedNotifications,
+  createEventImportedNotification,
+  createNotificationForNewCollaborators,
   createNotificationForNewPocs,
   createNotificationForSessionSubmittedCollaborators,
   createSessionNeedsActionNotification,
   createSessionNeedsActionNotificationForCollaborators,
+  createSessionNeedsActionNotificationForPocs,
+  createSessionSubmittedNotification,
 } from './trainingReport';
 
 jest.mock('./index', () => ({
@@ -143,6 +149,149 @@ describe('createNotificationForNewPocs', () => {
     mockCreateNotification.mockClear();
     await createNotificationForNewPocs(buildEvent(REGIONAL_PD), [3], null);
     expect(mockCreateNotification).not.toHaveBeenCalled();
+  });
+});
+
+describe('createNotificationForNewCollaborators', () => {
+  let findAllSpy: jest.SpyInstance;
+  let flagSpy: jest.SpyInstance;
+
+  const event = { id: 77, eventId: 'R01-TR-1234', ownerId: 1 };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    findAllSpy = jest
+      .spyOn(db.User, 'findAll')
+      .mockImplementation(({ where }) =>
+        Promise.resolve((where.id as number[]).map((id) => ({ id, flags: [], permissions: [] })))
+      );
+    jest.spyOn(db.User, 'findOne').mockResolvedValue({ name: 'Event Creator' } as never);
+    flagSpy = jest.spyOn(Users.prototype, 'canSeeBehindFeatureFlag').mockReturnValue(true);
+    mockRunInSavepoint.mockImplementation(async (fn) => {
+      await fn();
+    });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('notifies newly added collaborators, naming the event creator', async () => {
+    await createNotificationForNewCollaborators(event, [2], [1, 2, 3, 3]);
+
+    expect(findAllSpy).toHaveBeenCalledWith(expect.objectContaining({ where: { id: [3] } }));
+    expect(flagSpy).toHaveBeenCalledWith('actionable_notifications');
+    expect(mockCreateNotification).toHaveBeenCalledTimes(1);
+    expect(mockCreateNotification).toHaveBeenCalledWith(
+      3,
+      77,
+      NOTIFICATION_TYPES.TRAINING_REPORT_COLLABORATOR_ADDED,
+      {
+        metadata: { author: 'Event Creator', displayId: 'R01-TR-1234', id: 77 },
+        skipExisting: 'archived',
+      }
+    );
+    expect(mockRunInSavepoint).toHaveBeenCalledWith(
+      expect.any(Function),
+      'Error creating collaborator added notification for user 3 on event 77:'
+    );
+  });
+
+  it('skips users without the feature flag', async () => {
+    flagSpy.mockReturnValueOnce(false).mockReturnValueOnce(true);
+
+    await createNotificationForNewCollaborators(event, [], [3, 4]);
+
+    expect(mockCreateNotification).toHaveBeenCalledTimes(1);
+    expect(mockCreateNotification.mock.calls[0][0]).toBe(4);
+  });
+
+  it('makes no calls when there are no new collaborators', async () => {
+    await createNotificationForNewCollaborators(event, [2], [2]);
+    await createNotificationForNewCollaborators(event, null, null);
+
+    expect(findAllSpy).not.toHaveBeenCalled();
+    expect(mockCreateNotification).not.toHaveBeenCalled();
+  });
+});
+
+describe('createEventImportedNotification', () => {
+  let findOneSpy: jest.SpyInstance;
+  let flagSpy: jest.SpyInstance;
+
+  const event = { id: 77, eventId: 'R01-TR-1234', ownerId: 1 };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    findOneSpy = jest
+      .spyOn(db.User, 'findOne')
+      .mockImplementation(({ where }) =>
+        Promise.resolve({ id: where.id, flags: [], permissions: [] })
+      );
+    flagSpy = jest.spyOn(Users.prototype, 'canSeeBehindFeatureFlag').mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('notifies the Event Creator, skipping only archived notifications', async () => {
+    await createEventImportedNotification(event);
+
+    expect(findOneSpy).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 1 } }));
+    expect(flagSpy).toHaveBeenCalledWith('actionable_notifications');
+    expect(mockCreateNotification).toHaveBeenCalledWith(
+      1,
+      77,
+      NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_IMPORTED,
+      { metadata: { displayId: 'R01-TR-1234', id: 77 }, skipExisting: 'archived' }
+    );
+  });
+
+  it('does not notify an Event Creator without the feature flag', async () => {
+    flagSpy.mockReturnValue(false);
+
+    await createEventImportedNotification(event);
+
+    expect(mockCreateNotification).not.toHaveBeenCalled();
+  });
+
+  it('does not notify when the Event Creator is not found', async () => {
+    findOneSpy.mockResolvedValue(null);
+
+    await createEventImportedNotification(event);
+
+    expect(mockCreateNotification).not.toHaveBeenCalled();
+  });
+});
+
+describe('archiveEventImportedNotifications', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('archives the TR-28a type for the event', async () => {
+    const updateSpy = jest.spyOn(db.Notification, 'update').mockResolvedValue([0]);
+
+    await archiveEventImportedNotifications(77);
+
+    expect(archiveNotificationsByEntityAndType).toHaveBeenCalledWith(77, [
+      NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_IMPORTED,
+    ]);
+    expect(updateSpy).not.toHaveBeenCalled();
+    updateSpy.mockRestore();
+  });
+
+  it('clears the link when removeLink is set', async () => {
+    const updateSpy = jest.spyOn(db.Notification, 'update').mockResolvedValue([1]);
+
+    await archiveEventImportedNotifications(77, { removeLink: true });
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      { link: null },
+      { where: { entityId: 77, type: [NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_IMPORTED] } }
+    );
+    updateSpy.mockRestore();
   });
 });
 
@@ -282,13 +431,101 @@ describe('createSessionNeedsActionNotification', () => {
   });
 });
 
+describe('createSessionSubmittedNotification', () => {
+  let findOneSpy: jest.SpyInstance;
+  let flagSpy: jest.SpyInstance;
+
+  const event = { eventId: 'R01-TR-1234' };
+  const session = { id: 9, approverId: 6, data: { sessionName: 'Opening session' } };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    findOneSpy = jest
+      .spyOn(db.User, 'findOne')
+      .mockResolvedValue({ id: 6, flags: [], permissions: [] } as never);
+    flagSpy = jest.spyOn(Users.prototype, 'canSeeBehindFeatureFlag').mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('notifies the approver with a link to the session', async () => {
+    await createSessionSubmittedNotification(event, session);
+
+    expect(flagSpy).toHaveBeenCalledWith('actionable_notifications');
+    expect(mockCreateNotification).toHaveBeenCalledWith(
+      6,
+      9,
+      NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED,
+      {
+        metadata: { sessionName: 'Opening session', displayId: 'R01-TR-1234', id: 9 },
+        skipExisting: 'archived',
+      }
+    );
+  });
+
+  it('does nothing without an approver', async () => {
+    await createSessionSubmittedNotification(event, { ...session, approverId: null });
+
+    expect(findOneSpy).not.toHaveBeenCalled();
+    expect(mockCreateNotification).not.toHaveBeenCalled();
+  });
+
+  it('skips an approver who is missing or lacks the feature flag', async () => {
+    flagSpy.mockReturnValueOnce(false);
+    await createSessionSubmittedNotification(event, session);
+
+    findOneSpy.mockResolvedValueOnce(null);
+    await createSessionSubmittedNotification(event, session);
+
+    expect(mockCreateNotification).not.toHaveBeenCalled();
+  });
+});
+
+describe('archiveSessionSubmittedNotifications', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('archives the TR-3a type for the session', async () => {
+    const updateSpy = jest.spyOn(db.Notification, 'update').mockResolvedValue([0]);
+
+    await archiveSessionSubmittedNotifications(55);
+
+    expect(archiveNotificationsByEntityAndType).toHaveBeenCalledWith(55, [
+      NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED,
+    ]);
+    expect(updateSpy).not.toHaveBeenCalled();
+    updateSpy.mockRestore();
+  });
+
+  it('clears the link when removeLink is set', async () => {
+    const updateSpy = jest.spyOn(db.Notification, 'update').mockResolvedValue([1]);
+
+    await archiveSessionSubmittedNotifications(55, { removeLink: true });
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      { link: null },
+      {
+        where: {
+          entityId: 55,
+          type: [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED],
+        },
+      }
+    );
+    updateSpy.mockRestore();
+  });
+});
+
 describe('archiveSessionNeedsActionNotifications', () => {
-  it('archives the TR-4a and TR-4c types for the session', async () => {
+  it('archives the TR-4a, TR-4c and TR-4e types for the session', async () => {
     await archiveSessionNeedsActionNotifications(55);
 
     expect(archiveNotificationsByEntityAndType).toHaveBeenCalledWith(55, [
       NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION,
       NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION_COLLABORATOR,
+      NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION_POC,
     ]);
   });
 
@@ -314,6 +551,7 @@ describe('archiveSessionNeedsActionNotifications', () => {
           type: [
             NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION,
             NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION_COLLABORATOR,
+            NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION_POC,
           ],
         },
       }
@@ -407,4 +645,84 @@ describe('createSessionNeedsActionNotificationForCollaborators', () => {
       expect(mockCreateNotification).not.toHaveBeenCalled();
     }
   );
+});
+
+describe('createSessionNeedsActionNotificationForPocs', () => {
+  let findAllSpy: jest.SpyInstance;
+  let flagSpy: jest.SpyInstance;
+
+  // 1 owns the event, 2 is a collaborator, and 2 and 3 are POCs
+  const event = {
+    eventId: 'R01-TR-1234',
+    ownerId: 1,
+    collaboratorIds: [2],
+    pocIds: [1, 2, 3, 3],
+    data: { eventOrganizer: REGIONAL_PD },
+  };
+  const session = { id: 55, approverId: 9, data: { sessionName: 'Opening session' } };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    findAllSpy = jest
+      .spyOn(db.User, 'findAll')
+      .mockImplementation(({ where }) =>
+        Promise.resolve((where.id as number[]).map((id) => ({ id, flags: [], permissions: [] })))
+      );
+    jest
+      .spyOn(db.User, 'findOne')
+      .mockResolvedValue({ name: 'approver', fullName: 'Approver Person' } as never);
+    flagSpy = jest.spyOn(Users.prototype, 'canSeeBehindFeatureFlag').mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('notifies POCs who are not the owner or a collaborator, once each', async () => {
+    await createSessionNeedsActionNotificationForPocs(event, session);
+
+    expect(findAllSpy).toHaveBeenCalledWith(expect.objectContaining({ where: { id: [3] } }));
+    expect(flagSpy).toHaveBeenCalledWith('actionable_notifications');
+    expect(mockCreateNotification).toHaveBeenCalledTimes(1);
+    expect(mockCreateNotification).toHaveBeenCalledWith(
+      3,
+      55,
+      NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION_POC,
+      {
+        metadata: {
+          approver: 'Approver Person',
+          sessionName: 'Opening session',
+          displayId: 'R01-TR-1234',
+          id: 55,
+        },
+        skipExisting: 'archived',
+      }
+    );
+  });
+
+  it('does not query users when there are no other POCs', async () => {
+    await createSessionNeedsActionNotificationForPocs({ ...event, pocIds: [1, 2] }, session);
+    await createSessionNeedsActionNotificationForPocs({ ...event, pocIds: null }, session);
+
+    expect(findAllSpy).not.toHaveBeenCalled();
+    expect(mockCreateNotification).not.toHaveBeenCalled();
+  });
+
+  it('does not notify stale POCs on events without National Centers', async () => {
+    await createSessionNeedsActionNotificationForPocs(
+      { ...event, data: { eventOrganizer: 'Regional TTA Hosted Event (no National Centers)' } },
+      session
+    );
+
+    expect(findAllSpy).not.toHaveBeenCalled();
+    expect(mockCreateNotification).not.toHaveBeenCalled();
+  });
+
+  it('does not notify POCs without the feature flag', async () => {
+    flagSpy.mockReturnValue(false);
+
+    await createSessionNeedsActionNotificationForPocs(event, session);
+
+    expect(mockCreateNotification).not.toHaveBeenCalled();
+  });
 });
