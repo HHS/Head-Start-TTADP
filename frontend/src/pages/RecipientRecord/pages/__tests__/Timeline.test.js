@@ -563,9 +563,11 @@ describe('Recipient Record - TTA Timeline', () => {
       renderTimeline();
       await screen.findByText('No results found.');
 
-      expect(screen.getByRole('button', { name: 'Print to PDF' })).toHaveClass(
-        'usa-button--outline',
-        'no-print'
+      const printButton = screen.getByRole('button', { name: 'Print to PDF' });
+      expect(printButton).toHaveClass('usa-button--unstyled', 'no-print');
+      expect(printButton).not.toHaveClass('usa-button--outline');
+      expect(printButton.parentElement).toContainElement(
+        screen.getByRole('heading', { level: 2, name: 'TTA timeline' })
       );
       const summary = screen.getByTestId('timeline-print-summary');
       expect(summary).toHaveClass('print-only');

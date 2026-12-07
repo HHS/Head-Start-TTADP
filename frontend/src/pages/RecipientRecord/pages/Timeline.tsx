@@ -307,7 +307,15 @@ function TimelineContent({
           loadingLabel="Loading TTA timeline"
         >
           <div className="padding-3">
-            <h2 className="font-sans-lg margin-top-0 margin-bottom-2">TTA timeline</h2>
+            <div className="display-flex flex-align-center flex-justify flex-gap-2 margin-bottom-2">
+              <h2 className="font-sans-lg margin-0">TTA timeline</h2>
+              <PrintToPdf
+                id="print-timeline"
+                className="usa-button--unstyled width-auto margin-right-0"
+                disabled={preparingPrint || (restoring && !error)}
+                onClick={onPrint}
+              />
+            </div>
             <dl className="print-only margin-0" data-testid="timeline-print-summary">
               <div className="margin-bottom-1">
                 <dt className="display-inline text-bold">View: </dt>
@@ -366,12 +374,6 @@ function TimelineContent({
                   }
                 />
               </div>
-              <PrintToPdf
-                id="print-timeline"
-                className="usa-button--outline margin-right-0 margin-left-auto"
-                disabled={preparingPrint || (restoring && !error)}
-                onClick={onPrint}
-              />
             </div>
           </div>
 
