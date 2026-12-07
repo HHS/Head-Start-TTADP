@@ -484,6 +484,52 @@ describe('TTA hours provided over time', () => {
     expect(within(goalsCell).getByRole('tooltip')).toHaveTextContent('School readiness');
   });
 
+  it('only offers overflow tooltips and dismisses them when paging or sorting', async () => {
+    jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function width() {
+      if (this.style.visibility === 'hidden') {
+        if (this.textContent === 'In Person; Virtual') return 300;
+        return this.textContent ? 50 : 0;
+      }
+      return 100;
+    });
+    const rows = Array.from({ length: 11 }, (_, index) =>
+      hoursRow({
+        startDate: `2026-01-${String(index + 1).padStart(2, '0')}`,
+        duration: 1,
+        deliveryMethods: index === 0 ? ['in-person', 'virtual'] : index === 2 ? [] : ['virtual'],
+      })
+    );
+    fetchWidget.mockImplementation((widget) =>
+      Promise.resolve(widget === 'ttaHoursProvidedOverTime' ? rows : [])
+    );
+
+    render(<TTAHoursProvidedOverTime filters={filters} />);
+    await screen.findByLabelText('January 2026, week 1: 7.0 hours');
+    userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
+    userEvent.click(screen.getByRole('button', { name: 'Display table' }));
+    const table = screen.getByRole('table', { name: 'TTA hours provided over time' });
+    const rowFor = (date) => within(table).getByText(date).closest('tr');
+    expect(within(rowFor('01/02/2026')).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(rowFor('01/03/2026')).queryByRole('button')).not.toBeInTheDocument();
+
+    userEvent.click(within(rowFor('01/01/2026')).getByRole('button', { name: /In Person; Virtual/ }));
+    expect(within(table).getByRole('tooltip')).toHaveTextContent('In Person; Virtual');
+    userEvent.click(screen.getByRole('button', { name: /next/i }));
+    expect(within(table).queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(within(rowFor('01/11/2026')).queryByRole('button')).not.toBeInTheDocument();
+
+    userEvent.click(screen.getByRole('button', { name: /previous/i }));
+    userEvent.click(within(rowFor('01/01/2026')).getByRole('button', { name: /In Person; Virtual/ }));
+    userEvent.click(within(table).getByRole('button', {
+      name: 'TTA duration (hours). Activate to sort ascending',
+    }));
+    expect(within(table).queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(within(rowFor('01/01/2026')).getByRole('button', { name: /In Person; Virtual/ }))
+      .toBeInTheDocument();
+    expect(within(rowFor('01/02/2026')).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(rowFor('01/03/2026')).queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it.each([
     ['Start date', ['12/29/2025', '01/02/2026', '02/10/2026']],
     ['TTA duration (hours)', ['01/02/2026', '02/10/2026', '12/29/2025']],

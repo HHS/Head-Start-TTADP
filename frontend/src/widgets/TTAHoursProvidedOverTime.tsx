@@ -261,6 +261,7 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
             .join('; '),
         },
       ];
+      const tooltipKey = `${row.startDate}-${activePage}-${sortConfig.sortBy}-${sortConfig.direction}`;
       return {
         id: `tta-hours-${row.startDate}`,
         startDate: row.startDate,
@@ -273,9 +274,12 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
           cells[0],
           {
             ...cells[1],
-            value: row.goals.map((goal) => <TextTrim key={goal} text={goal} />),
+            value: row.goals.map((goal) => <TextTrim key={`${tooltipKey}-${goal}`} text={goal} />),
           },
-          { ...cells[2], tooltip: true },
+          {
+            ...cells[2],
+            value: cells[2].value ? <TextTrim key={tooltipKey} text={cells[2].value} /> : null,
+          },
           {
             ...cells[3],
             value: row.activityReports.map((report) => (
