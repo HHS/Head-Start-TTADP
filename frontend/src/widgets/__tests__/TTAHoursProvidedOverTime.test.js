@@ -333,6 +333,10 @@ describe('TTA hours provided over time', () => {
     render(<TTAHoursProvidedOverTime filters={filters} />);
 
     expect(await screen.findByLabelText('January 2026, week 5: 5.0 hours')).toBeInTheDocument();
+    for (const week of [1, 2, 3, 4, 5]) {
+      expect(screen.getByRole('rowheader', { name: `Week ${week}` }))
+        .toHaveClass('position-sticky', 'left-0', 'z-100', 'bg-white');
+    }
     for (const month of ['January', 'February']) {
       for (const week of [1, 2, 3, 4]) {
         expect(screen.getByLabelText(`${month} 2026, week ${week}: 0.0 hours`)).toBeInTheDocument();

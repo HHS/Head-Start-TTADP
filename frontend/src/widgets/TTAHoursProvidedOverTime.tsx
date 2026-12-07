@@ -424,7 +424,7 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
                         <tr key={week}>
                           <th
                             scope="row"
-                            className="width-10 text-normal text-right padding-right-05 text-no-wrap"
+                            className="width-10 text-normal text-right padding-right-05 text-no-wrap position-sticky left-0 z-100 bg-white"
                           >
                             Week {week}
                           </th>
@@ -453,7 +453,7 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
                   </tbody>
                   <tfoot aria-hidden="true" className="text-center">
                     <tr>
-                      <td />
+                      <td className="position-sticky left-0 z-100 bg-white" />
                       {months.map((month) => (
                         <td key={month.format('YYYY-MM')} className="padding-top-05">
                           {month.format('MMM YY')}
