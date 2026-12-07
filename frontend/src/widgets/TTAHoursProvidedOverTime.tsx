@@ -289,7 +289,7 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
             value: row.trainingReportSessions.map((session) => (
               <div key={session.id}>
                 <Link
-                  to={`/training-report/${session.eventDisplayId}/session/${session.id}`}
+                  to={`/training-report/view/${session.eventDisplayId}`}
                 >
                   {session.eventDisplayId}
                 </Link>
