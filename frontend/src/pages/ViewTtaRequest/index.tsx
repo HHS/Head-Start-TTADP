@@ -152,11 +152,11 @@ export default function ViewTtaRequest({
             </p>
           )}
         </div>
-        <h2 className="font-serif-xl margin-top-0 margin-bottom-1">TTA Request summary</h2>
         {/* 24px below the request's context, whichever section comes next */}
         <TtaRequestDetails
           ttaRequest={ttaRequest}
-          headingLevel={3}
+          headingLevel={2}
+          requestForTitle="Who is this request for?"
           compactEnd
           approved={isApproved}
         />

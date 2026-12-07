@@ -175,9 +175,9 @@ describe('ViewTtaRequest', () => {
     // not yet sent to a COR
     expect(screen.queryByText('Approver:')).toBeNull();
 
-    expect(screen.getByRole('heading', { level: 2, name: 'TTA Request summary' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'TTA Request summary' })).toBeNull();
     expect(
-      screen.getByRole('heading', { level: 3, name: 'Who is the request for?' })
+      screen.getByRole('heading', { level: 2, name: 'Who is this request for?' })
     ).toBeVisible();
     const grant = screen.getByText('Sample Recipient Agency - 14HP1234 - EHS');
     expect(grant).toBeVisible();
@@ -186,7 +186,7 @@ describe('ViewTtaRequest', () => {
     expect(screen.getByText('Yes')).toBeVisible();
     expect(screen.getByText('TTA Staff')).toBeVisible();
 
-    expect(screen.getByRole('heading', { level: 3, name: 'Goal and context' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 2, name: 'Goal and context' })).toBeVisible();
     const context = screen.getByText('Lorem ipsum dolor sit amet');
     expect(context).toBeVisible();
     // the template name already carries the standard, so it isn't prefixed again

@@ -24,6 +24,8 @@ interface TtaRequestDetailsProps {
   onEdit?: (() => void) | null;
   /** the section titles' heading level, so they fit the outline of the page they are on */
   headingLevel?: 2 | 3;
+  /** the first section's title, which the read-only view words as "this request" */
+  requestForTitle?: string;
   /** end 24px below the last field, for a page whose next section adds no space above it */
   compactEnd?: boolean;
   /** end at the last field, for a page whose next section sets the space above it */
@@ -42,6 +44,7 @@ export default function TtaRequestDetails({
   ttaRequest,
   onEdit = null,
   headingLevel = 2,
+  requestForTitle = 'Who is the request for?',
   compactEnd = false,
   flushEnd = false,
   approved = false,
@@ -78,7 +81,7 @@ export default function TtaRequestDetails({
   return (
     <>
       <ReadOnlyContent
-        title="Who is the request for?"
+        title={requestForTitle}
         titleHeadingLevel={headingLevel}
         titleClassName={titleClassName}
         spacing={{ section: 0, row: 3 }}

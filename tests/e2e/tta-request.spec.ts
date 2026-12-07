@@ -422,11 +422,9 @@ test.describe('TTA request review', () => {
       await expect(page.getByRole('button', { name: 'Print to PDF' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Copy URL Link' })).toHaveCount(0);
 
+      await expect(page.getByRole('heading', { name: 'TTA Request summary' })).toHaveCount(0);
       await expect(
-        page.getByRole('heading', { level: 2, name: 'TTA Request summary' })
-      ).toBeVisible();
-      await expect(
-        page.getByRole('heading', { level: 3, name: 'Who is the request for?' })
+        page.getByRole('heading', { level: 2, name: 'Who is this request for?' })
       ).toBeVisible();
 
       // each section is the list right after its heading, as the reviewer laid it out
