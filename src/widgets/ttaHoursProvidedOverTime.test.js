@@ -281,6 +281,7 @@ describe('ttaHoursProvidedOverTime', () => {
     if (!monitoringTemplate) {
       monitoringTemplate = await GoalTemplate.create({
         templateName: `(Monitoring) ${faker.lorem.sentence()}`,
+        standard: 'Monitoring',
         creationMethod: CREATION_METHOD.CURATED,
       });
       createdMonitoringTemplate = monitoringTemplate;
