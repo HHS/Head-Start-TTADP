@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "environment": "prod",
+  "tag": null,
+  "generatedAtUtc": "2026-12-07T14:18:40.310Z",
+  "inventorySha256": "bf45f1a41a18c082fdf0377bfe511e20a767d8ef95591b9fe497b9209441a7b8",
+  "enforcement": "reporting",
+  "validationErrors": [],
+  "overdueDispositions": [
+    {
+      "id": "INV-2026-0002",
+      "componentName": "tta-smarthub-maintenance-page-prod",
+      "closureTarget": "2026-11-05"
+    },
+    {
+      "id": "INV-2026-0006",
+      "componentName": "Smartsheet",
+      "closureTarget": "2026-11-05"
+    }
+  ],
+  "scopes": {
+    "repository": {
+      "summary": {
+        "matched": 8,
+        "mismatch": 0,
+        "undocumented": 0,
+        "missing": 0,
+        "suppressed": 0
+      },
+      "matched": [
+        {
+          "identity": "platformRuntime:.nvmrc",
+          "id": "platform.nodeVersion",
+          "name": ".nvmrc",
+          "observedSha256": "584f19ccde29925286e32f566a2aa06c89efb4e2eb2bb2fc9ea5d56e2d190ac4"
+        },
+        {
+          "identity": "platformRuntime:Dockerfile",
+          "id": "platform.dockerBaseImage",
+          "name": "Dockerfile",
+          "observedSha256": "efa083068df21b28da24b8bbb131a4811144e1ab39741702b3f72c7fba7f1de3"
+        },
+        {
+          "identity": "configurationArtifact:manifest.yml",
+          "id": "configuration.manifest",
+          "name": "manifest.yml",
+          "observedSha256": "4957e2125e8669b6ad4be9d28ddcc654198cda4ca29da9744c0c88cc4bb54c5c"
+        },
+        {
+          "identity": "configurationArtifact:deployment_config/prod_vars.yml",
+          "id": "configuration.deploymentConfigProd",
+          "name": "deployment_config/prod_vars.yml",
+          "observedSha256": "cc00174839bd4046e4af2351e0fc993359f4d3adde7aad17fac9bf46c7078240"
+        },
+        {
+          "identity": "configurationArtifact:deployment_config/staging_vars.yml",
+          "id": "configuration.deploymentConfigStaging",
+          "name": "deployment_config/staging_vars.yml",
+          "observedSha256": "0b01ae72ae832f921a37f95bdcef3ada1ef3239752fec8f0b0cb2dc302c8d9ef"
+        },
+        {
+          "identity": "configurationArtifact:deployment_config/dev_vars.yml",
+          "id": "configuration.deploymentConfigDev",
+          "name": "deployment_config/dev_vars.yml",
+          "observedSha256": "df0e541e6f31dda9a7d9610e0ad9c4e3e46bc4a53da40701d463130bf296548f"
+        },
+        {
+          "identity": "dependencyBoundary:yarn.lock",
+          "id": "dependency.backendLockfile",
+          "name": "yarn.lock",
+          "observedSha256": "d5105e3b5ec3530c1e9a49828fd3d7299d3d4f8048d019f167bf9d4aa397154e"
+        },
+        {
+          "identity": "dependencyBoundary:frontend/yarn.lock",
+          "id": "dependency.frontendLockfile",
+          "name": "frontend/yarn.lock",
+          "observedSha256": "9abc25c3c810d10709648596a3573af1a7de4f52fe2cb9ee2f554923f329aa22"
+        }
+      ],
+      "mismatch": [],
+      "missing": [],
+      "undocumented": [],
+      "suppressed": []
+    }
+  }
+}

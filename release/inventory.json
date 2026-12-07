@@ -640,7 +640,7 @@
         "type": "repositoryFile",
         "value": "yarn.lock"
       },
-      "sha256": "81ebef564006d23cf6079a77a4246edaae655cbb09fece584469a99d42d36346",
+      "sha256": "d5105e3b5ec3530c1e9a49828fd3d7299d3d4f8048d019f167bf9d4aa397154e",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0029-release-inventory-baseline-reconciliation.md",
@@ -658,7 +658,7 @@
         "type": "repositoryFile",
         "value": "frontend/yarn.lock"
       },
-      "sha256": "5736cfc74209b99f352d307abfb10de2a19e5c8ed7a166b410ab03f2792de188",
+      "sha256": "9abc25c3c810d10709648596a3573af1a7de4f52fe2cb9ee2f554923f329aa22",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0029-release-inventory-baseline-reconciliation.md",
