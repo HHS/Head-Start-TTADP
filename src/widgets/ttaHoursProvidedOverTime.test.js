@@ -276,7 +276,7 @@ describe('ttaHoursProvidedOverTime', () => {
     ]);
   });
 
-  it('marks monitoring goals only for Activity Reports and the scoped recipient', async () => {
+  it('marks monitoring goals only for approved Activity Reports and the scoped recipient', async () => {
     let monitoringTemplate = await GoalTemplate.findOne({ where: { standard: 'Monitoring' } });
     if (!monitoringTemplate) {
       monitoringTemplate = await GoalTemplate.create({
@@ -292,6 +292,7 @@ describe('ttaHoursProvidedOverTime', () => {
       endDate: '2026-03-01',
     }, [grant.id]);
     await makeGoal(grant.id, monitoringTemplate.id, monitoringReport.id);
+    const monitoringGoal = goals[goals.length - 1];
     await makeReport({ startDate: '2026-03-01', endDate: '2026-03-01' }, [grant.id]);
     const otherMonitoringReport = await makeReport({
       startDate: '2026-03-02',
@@ -299,6 +300,15 @@ describe('ttaHoursProvidedOverTime', () => {
     }, [grant.id, otherGrant.id]);
     await makeGoal(otherGrant.id, monitoringTemplate.id, otherMonitoringReport.id);
     await makeSession('2026-03-03', { duration: 1 }, [monitoringTemplate.id]);
+    const unapprovedReport = await makeReport({
+      startDate: '2026-03-03',
+      endDate: '2026-03-03',
+      calculatedStatus: REPORT_STATUSES.SUBMITTED,
+    }, [grant.id]);
+    activityReportGoals.push(await ActivityReportGoal.create({
+      activityReportId: unapprovedReport.id,
+      goalId: monitoringGoal.id,
+    }));
 
     const result = await ttaHoursProvidedOverTime(await getScopes(recipient.id), {});
     expect(result.filter((row) => row.startDate.startsWith('2026-03'))

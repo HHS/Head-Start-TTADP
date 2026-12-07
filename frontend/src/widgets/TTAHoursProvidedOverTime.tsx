@@ -48,7 +48,6 @@ type HoursRow = {
     sessionName: string;
   }[];
 };
-type MonitoringReview = { startDate: string; endDate: string };
 // Inclusive YYYY-MM-DD bounds; null means unbounded on that side.
 type Interval = { start: string | null; end: string | null };
 
@@ -178,7 +177,7 @@ function weekCell(
   week: number,
   month: moment.Moment,
   intervals: Interval[],
-  data: { hours: HoursRow[]; reviews: MonitoringReview[] }
+  data: { hours: HoursRow[] }
 ) {
   const first = month.clone().date((week - 1) * 7 + 1);
   const last = week === 5 ? month.clone().endOf('month') : first.clone().add(6, 'days');
@@ -196,9 +195,6 @@ function weekCell(
     hours,
     hasHours: matching.length > 0,
     monitoringGoal: matching.some((row) => row.hasMonitoringGoal),
-    monitoring: data.reviews.some((review: MonitoringReview) =>
-      ranges.some((range) => review.startDate <= range.end && review.endDate >= range.start)
-    ),
   };
 }
 
@@ -215,14 +211,8 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
   const widgetFilters = filters.filter((filter) => filter.topic !== 'startDate');
   const query = filtersToQueryString(widgetFilters);
   const { data, loading, error } = useFetch(
-    { hours: [] as HoursRow[], reviews: [] as MonitoringReview[] },
-    async () => {
-      const [hours, reviews] = await Promise.all([
-        fetchWidget('ttaHoursProvidedOverTime', query),
-        fetchWidget('ttaMonitoringReviewPeriods', query),
-      ]);
-      return { hours, reviews };
-    },
+    { hours: [] as HoursRow[] },
+    async () => ({ hours: await fetchWidget('ttaHoursProvidedOverTime', query) }),
     [query],
     'Unable to load TTA hours provided over time'
   );
@@ -392,11 +382,11 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
                     {label}
                   </span>
                 ))}
-                <span className="margin-left-2 margin-right-1">Monitoring:</span>
+                <span className="margin-left-2 margin-right-1">Monitoring goal:</span>
                 <span
                   className="tta-hours-monitoring-key width-6 height-6"
                   role="img"
-                  aria-label="Red outline indicates a monitoring review or Activity Report monitoring goal"
+                  aria-label="Red outline indicates an approved Activity Report with a monitoring goal"
                 />
               </div>
               <section
@@ -434,18 +424,13 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
                           </th>
                           {cells.map((cell) => {
                             const color = COLOR_SCALE[colorLevel(cell.hours)];
-                            const monitored = cell.hasHours && (cell.monitoring || cell.monitoringGoal);
-                            const monitoringLabel = cell.monitoring && cell.monitoringGoal
-                              ? ', monitoring review and monitoring goal'
-                              : cell.monitoring
-                                ? ', monitoring review'
-                                : cell.monitoringGoal ? ', monitoring goal' : '';
+                            const monitored = cell.monitoringGoal;
                             return (
                               <td
                                 key={cell.month.format('YYYY-MM')}
                                 className={`height-6 text-center text-bold ${monitored ? 'tta-hours-monitoring' : 'border border-base-light'}`}
                                 style={{ background: color.bg, color: color.textColor }}
-                                aria-label={`${cell.month.format('MMMM YYYY')}, week ${week}: ${cell.hours.toFixed(1)} hours${monitored ? monitoringLabel : ''}`}
+                                aria-label={`${cell.month.format('MMMM YYYY')}, week ${week}: ${cell.hours.toFixed(1)} hours${monitored ? ', monitoring goal' : ''}`}
                               >
                                 {cell.hasHours ? cell.hours.toFixed(1) : ''}
                               </td>

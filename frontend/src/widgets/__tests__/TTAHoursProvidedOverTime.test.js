@@ -46,32 +46,27 @@ describe('TTA hours provided over time', () => {
   beforeEach(() => {
     jest.spyOn(Date, 'now').mockReturnValue(new Date('2026-11-17T12:00:00Z').valueOf());
     useMediaCapture.mockReturnValue(capture);
-    fetchWidget.mockImplementation((widget) =>
-      Promise.resolve(
-        widget === 'ttaHoursProvidedOverTime'
-          ? [
-              {
-                startDate: '2026-01-02',
-                duration: 2,
-                goals: ['School readiness', 'Family engagement'],
-                deliveryMethods: ['in-person', 'virtual'],
-                activityReports: [
-                  { id: 1, displayId: 'R01-AR-1' },
-                  { id: 2, displayId: 'R01-AR-2' },
-                ],
-                trainingReportSessions: [
-                  { id: 3, eventId: 4, eventDisplayId: 'R01-TR-4', sessionName: 'Session one' },
-                  { id: 5, eventId: 4, eventDisplayId: 'R01-TR-4', sessionName: '' },
-                ],
-              },
-              { startDate: '2026-01-07', duration: 1.5 },
-              { startDate: '2025-12-29', duration: 7 },
-              { startDate: '2026-02-10', duration: 4 },
-              { startDate: '2026-03-02', duration: 6 },
-            ].map(hoursRow)
-          : [{ startDate: '2026-01-06', endDate: '2026-01-10' }]
-      )
-    );
+    fetchWidget.mockResolvedValue([
+      {
+        startDate: '2026-01-02',
+        duration: 2,
+        hasMonitoringGoal: true,
+        goals: ['School readiness', 'Family engagement'],
+        deliveryMethods: ['in-person', 'virtual'],
+        activityReports: [
+          { id: 1, displayId: 'R01-AR-1' },
+          { id: 2, displayId: 'R01-AR-2' },
+        ],
+        trainingReportSessions: [
+          { id: 3, eventId: 4, eventDisplayId: 'R01-TR-4', sessionName: 'Session one' },
+          { id: 5, eventId: 4, eventDisplayId: 'R01-TR-4', sessionName: '' },
+        ],
+      },
+      { startDate: '2026-01-07', duration: 1.5 },
+      { startDate: '2025-12-29', duration: 7 },
+      { startDate: '2026-02-10', duration: 4 },
+      { startDate: '2026-03-02', duration: 6 },
+    ].map(hoursRow));
   });
 
   afterEach(() => {
@@ -79,10 +74,10 @@ describe('TTA hours provided over time', () => {
     jest.clearAllMocks();
   });
 
-  it('aggregates hours by week and outlines overlapping monitoring periods', async () => {
+  it('aggregates hours by week and outlines weeks with a monitoring goal', async () => {
     render(<TTAHoursProvidedOverTime filters={filters} />);
     expect(
-      await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring review')
+      await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring goal')
     ).toHaveClass('tta-hours-monitoring');
     // Empty weeks remain visible without a monitoring outline.
     const blankMonitoredCell = screen.getByLabelText('January 2026, week 2: 0.0 hours');
@@ -96,7 +91,10 @@ describe('TTA hours provided over time', () => {
     expect(screen.getByRole('columnheader', { name: 'February 2026' })).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'December 2025' })).not.toBeInTheDocument();
     expect(screen.getByText('TTA duration (hours):')).toHaveClass('margin-right-1');
-    expect(screen.getByText('Monitoring:')).toHaveClass('margin-right-1');
+    expect(screen.getByText('Monitoring goal:')).toHaveClass('margin-right-1');
+    expect(screen.getByRole('img', {
+      name: 'Red outline indicates an approved Activity Report with a monitoring goal',
+    })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'TTA hours by month and week' })).toHaveClass(
       'border-top-1px',
       'border-base-light'
@@ -109,11 +107,12 @@ describe('TTA hours provided over time', () => {
       'ttaHoursProvidedOverTime',
       'region.in[]=1&recipientId.ctn[]=401'
     );
+    expect(fetchWidget).toHaveBeenCalledTimes(1);
   });
 
   it('uses the selected page date range without filtering sessions by event start date', async () => {
     render(<TTAHoursProvidedOverTime filters={filters} />);
-    await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring review');
+    await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring goal');
     expect(screen.getByLabelText('February 2026, week 2: 4.0 hours')).toBeInTheDocument();
     expect(screen.getByLabelText('February 2026, week 3: 0.0 hours')).toBeInTheDocument();
     expect(screen.queryByLabelText('December 2025, week 5: 7.0 hours')).not.toBeInTheDocument();
@@ -123,14 +122,15 @@ describe('TTA hours provided over time', () => {
     );
   });
 
-  it('outlines weeks with scoped monitoring-goal Activity Reports as well as reviews', async () => {
+  it('outlines only scoped monitoring-goal Activity Reports, not monitoring reviews or session goals', async () => {
     fetchWidget.mockImplementation((widget) =>
       Promise.resolve(widget === 'ttaHoursProvidedOverTime'
         ? [
             hoursRow({ startDate: '2026-01-03', duration: 1, hasMonitoringGoal: true }),
             hoursRow({ startDate: '2026-01-04', duration: 2, hasMonitoringGoal: false }),
-            hoursRow({ startDate: '2026-01-10', duration: 1, hasMonitoringGoal: true }),
+            hoursRow({ startDate: '2026-01-10', duration: 1, hasMonitoringGoal: false }),
             hoursRow({ startDate: '2026-01-17', duration: 2, goals: ['Monitoring'] }),
+            hoursRow({ startDate: '2026-01-22', duration: 0, hasMonitoringGoal: true }),
             hoursRow({ startDate: '2026-02-01', duration: 1 }),
           ]
         : [{ startDate: '2026-01-09', endDate: '2026-01-10' }])
@@ -139,12 +139,15 @@ describe('TTA hours provided over time', () => {
     const { rerender } = render(<TTAHoursProvidedOverTime filters={filters} />);
     expect(await screen.findByLabelText('January 2026, week 1: 3.0 hours, monitoring goal'))
       .toHaveClass('tta-hours-monitoring');
-    expect(screen.getByLabelText('January 2026, week 2: 1.0 hours, monitoring review and monitoring goal'))
-      .toHaveClass('tta-hours-monitoring');
+    expect(screen.getByLabelText('January 2026, week 2: 1.0 hours'))
+      .not.toHaveClass('tta-hours-monitoring');
     expect(screen.getByLabelText('January 2026, week 3: 2.0 hours'))
       .not.toHaveClass('tta-hours-monitoring');
+    expect(screen.getByLabelText('January 2026, week 4: 0.0 hours, monitoring goal'))
+      .toHaveClass('tta-hours-monitoring');
     expect(screen.getByLabelText('February 2026, week 1: 1.0 hours'))
       .not.toHaveClass('tta-hours-monitoring');
+    expect(fetchWidget).toHaveBeenCalledTimes(1);
 
     rerender(
       <TTAHoursProvidedOverTime
@@ -166,7 +169,7 @@ describe('TTA hours provided over time', () => {
     render(<TTAHoursProvidedOverTime filters={lowerBoundFilters} />);
 
     expect(
-      await screen.findByLabelText('January 2026, week 1: 1.5 hours, monitoring review')
+      await screen.findByLabelText('January 2026, week 1: 1.5 hours')
     ).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'March 2026' })).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'December 2025' })).not.toBeInTheDocument();
@@ -184,7 +187,7 @@ describe('TTA hours provided over time', () => {
     render(<TTAHoursProvidedOverTime filters={upperBoundFilters} />);
 
     expect(
-      await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring review')
+      await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring goal')
     ).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'December 2025' })).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'February 2026' })).not.toBeInTheDocument();
@@ -224,24 +227,20 @@ describe('TTA hours provided over time', () => {
       ],
     ],
   ])('shows empty weeks 1-4 without monitoring outlines for %s', async (_description, selectedFilters) => {
-    fetchWidget.mockImplementation((widget) =>
-      Promise.resolve(
-        widget === 'ttaHoursProvidedOverTime'
-          ? [hoursRow({ startDate: '2026-01-15', duration: 5 })]
-          : [{ startDate: '2026-01-06', endDate: '2026-01-31' }]
-      )
-    );
+    fetchWidget.mockResolvedValue([
+      hoursRow({ startDate: '2026-01-15', duration: 5, hasMonitoringGoal: true }),
+    ]);
 
     render(<TTAHoursProvidedOverTime filters={selectedFilters} />);
 
     expect(
-      await screen.findByLabelText('January 2026, week 3: 5.0 hours, monitoring review')
+      await screen.findByLabelText('January 2026, week 3: 5.0 hours, monitoring goal')
     ).toBeInTheDocument();
     expect(
-      screen.queryByLabelText('January 2026, week 1: 0.0 hours, monitoring review')
+      screen.queryByLabelText('January 2026, week 1: 0.0 hours, monitoring goal')
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByLabelText('January 2026, week 2: 0.0 hours, monitoring review')
+      screen.queryByLabelText('January 2026, week 2: 0.0 hours, monitoring goal')
     ).not.toBeInTheDocument();
     expect(screen.getByLabelText('January 2026, week 1: 0.0 hours')).not.toHaveClass(
       'tta-hours-monitoring'
@@ -259,21 +258,12 @@ describe('TTA hours provided over time', () => {
     const ranges = ['2026/01/01-2026/01/31', '2026/03/01-2026/03/31'];
 
     beforeEach(() => {
-      fetchWidget.mockImplementation((widget) =>
-        Promise.resolve(
-          widget === 'ttaHoursProvidedOverTime'
-            ? [
-                { startDate: '2026-01-02', duration: 3 },
-                { startDate: '2026-01-05', duration: 2 },
-                { startDate: '2026-02-03', duration: 4 },
-                { startDate: '2026-03-03', duration: 1 },
-              ].map(hoursRow)
-            : [
-                { startDate: '2026-02-02', endDate: '2026-02-04' },
-                { startDate: '2026-03-02', endDate: '2026-03-04' },
-              ]
-        )
-      );
+      fetchWidget.mockResolvedValue([
+        { startDate: '2026-01-02', duration: 3 },
+        { startDate: '2026-01-05', duration: 2 },
+        { startDate: '2026-02-03', duration: 4, hasMonitoringGoal: true },
+        { startDate: '2026-03-03', duration: 1, hasMonitoringGoal: true },
+      ].map(hoursRow));
     });
 
     it('combines the ranges with OR and excludes the gap between them', async () => {
@@ -284,10 +274,10 @@ describe('TTA hours provided over time', () => {
       );
 
       expect(await screen.findByLabelText('January 2026, week 1: 5.0 hours')).toBeInTheDocument();
-      expect(screen.getByLabelText('March 2026, week 1: 1.0 hours, monitoring review')).toHaveClass(
+      expect(screen.getByLabelText('March 2026, week 1: 1.0 hours, monitoring goal')).toHaveClass(
         'tta-hours-monitoring'
       );
-      // February falls between the selected ranges, so its hours and monitoring are excluded.
+      // February falls between the selected ranges, so its hours and monitoring goal are excluded.
       expect(screen.getByLabelText('February 2026, week 1: 0.0 hours')).not.toHaveClass(
         'tta-hours-monitoring'
       );
@@ -308,7 +298,7 @@ describe('TTA hours provided over time', () => {
 
       expect(await screen.findByLabelText('January 2026, week 1: 2.0 hours')).toBeInTheDocument();
       expect(
-        screen.getByLabelText('March 2026, week 1: 1.0 hours, monitoring review')
+        screen.getByLabelText('March 2026, week 1: 1.0 hours, monitoring goal')
       ).toBeInTheDocument();
       expect(screen.getByLabelText('February 2026, week 1: 0.0 hours')).toBeInTheDocument();
     });
@@ -362,7 +352,7 @@ describe('TTA hours provided over time', () => {
     render(<TTAHoursProvidedOverTime filters={selectedFilters} />);
 
     expect(await screen.findByText('No results found.')).toBeInTheDocument();
-    await waitFor(() => expect(fetchWidget).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fetchWidget).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole('columnheader', { name: /2026/ })).not.toBeInTheDocument();
   });
 
@@ -381,7 +371,7 @@ describe('TTA hours provided over time', () => {
   it('displays and exports date rows with goals, delivery methods, and report references', async () => {
     const download = jest.spyOn(utils, 'blobToCsvDownload').mockImplementation(() => {});
     render(<TTAHoursProvidedOverTime filters={filters} />);
-    await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring review');
+    await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring goal');
     userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
     userEvent.click(screen.getByRole('button', { name: 'Display table' }));
 
@@ -448,7 +438,7 @@ describe('TTA hours provided over time', () => {
     });
 
     render(<TTAHoursProvidedOverTime filters={filters} />);
-    await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring review');
+    await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring goal');
     userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
     userEvent.click(screen.getByRole('button', { name: 'Display table' }));
 
@@ -470,7 +460,7 @@ describe('TTA hours provided over time', () => {
     });
 
     render(<TTAHoursProvidedOverTime filters={filters} />);
-    await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring review');
+    await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring goal');
     userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
     userEvent.click(screen.getByRole('button', { name: 'Display table' }));
 
@@ -665,7 +655,7 @@ describe('TTA hours provided over time', () => {
 
   it('offers the drawer, screenshot, and table view', async () => {
     render(<TTAHoursProvidedOverTime filters={filters} />);
-    await waitFor(() => expect(fetchWidget).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fetchWidget).toHaveBeenCalledTimes(1));
     expect(screen.getByRole('button', { name: 'About this data' }).parentElement.parentElement)
       .toHaveClass('margin-bottom-3');
     userEvent.click(screen.getByRole('button', { name: 'About this data' }));

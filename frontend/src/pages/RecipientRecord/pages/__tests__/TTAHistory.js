@@ -82,7 +82,6 @@ describe('Recipient Record - TTA History', () => {
       []
     );
     fetchMock.get((url) => url.startsWith('/api/widgets/ttaHoursProvidedOverTime?'), []);
-    fetchMock.get((url) => url.startsWith('/api/widgets/ttaMonitoringReviewPeriods?'), []);
 
     fetchMock.get(
       '/api/feeds/item?tag=ttahub-tta-history-filters',
@@ -124,9 +123,6 @@ describe('Recipient Record - TTA History', () => {
       expect(
         fetchMock.called((url) => url.startsWith('/api/widgets/ttaHoursProvidedOverTime?'))
       ).toBe(true);
-      expect(
-        fetchMock.called((url) => url.startsWith('/api/widgets/ttaMonitoringReviewPeriods?'))
-      ).toBe(true);
     });
   });
 
@@ -138,9 +134,6 @@ describe('Recipient Record - TTA History', () => {
     ).not.toBeInTheDocument();
     expect(
       fetchMock.called((url) => url.startsWith('/api/widgets/ttaHoursProvidedOverTime?'))
-    ).toBe(false);
-    expect(
-      fetchMock.called((url) => url.startsWith('/api/widgets/ttaMonitoringReviewPeriods?'))
     ).toBe(false);
   });
 
