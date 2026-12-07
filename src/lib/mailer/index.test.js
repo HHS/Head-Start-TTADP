@@ -61,6 +61,8 @@ import {
   trOwnerAdded,
   trPocAdded,
   trSessionChangesRequested,
+  trSessionChangesRequestedToCollaborators,
+  trSessionChangesRequestedToPocs,
   trSessionCreated,
   trSessionSubmittedForApproval,
   trSessionSubmittedToCollaborators,
@@ -1041,6 +1043,50 @@ describe('mailer tests', () => {
       expect(message.text).toContain('Access this report in the TTA Hub.');
       expect(message.text).toContain('/training-report/view/R01-TR-25-2345');
     });
+    it('renders the TR event imported email (TR-28b)', async () => {
+      process.env.SEND_NOTIFICATIONS = 'true';
+      process.env.CI = '';
+      const email = await sendTrainingReportNotification(
+        {
+          data: {
+            emailTo: [mockNewCollaborator.email],
+            templatePath: 'tr_event_imported',
+            displayId: 'R01-TR-25-2345',
+            reportPath: '/training-report/R01-TR-25-2345/event-summary',
+            report: { displayId: 'R01-TR-25-2345' },
+          },
+        },
+        jsonTransport
+      );
+      const message = JSON.parse(email.message);
+      expect(message.subject).toBe('Training Report R01-TR-25-2345: Available in the TTA Hub');
+      expect(message.text).toContain('Training Report R01-TR-25-2345 is available in the Hub.');
+      expect(message.text).toContain('Submit the event details in the TTA Hub.');
+      expect(message.text).toContain('/training-report/R01-TR-25-2345/event-summary');
+    });
+    it('renders the TR collaborator added email (TR-2b)', async () => {
+      process.env.SEND_NOTIFICATIONS = 'true';
+      process.env.CI = '';
+      const email = await sendTrainingReportNotification(
+        {
+          data: {
+            emailTo: [mockNewCollaborator.email],
+            templatePath: 'tr_collaborator_added',
+            displayId: 'R01-TR-25-2345',
+            reportPath: '/training-report/view/R01-TR-25-2345',
+            report: { displayId: 'R01-TR-25-2345' },
+          },
+        },
+        jsonTransport
+      );
+      const message = JSON.parse(email.message);
+      expect(message.subject).toBe('Training Report R01-TR-25-2345: Added as Collaborator');
+      expect(message.text).toContain(
+        'You have been added as a collaborator on Training Report R01-TR-25-2345.'
+      );
+      expect(message.text).toContain('Access this report in the TTA Hub.');
+      expect(message.text).toContain('/training-report/view/R01-TR-25-2345');
+    });
     it('Tests that an email is sent', async () => {
       process.env.SEND_NOTIFICATIONS = 'true';
       process.env.CI = '';
@@ -1835,6 +1881,210 @@ describe('mailer tests', () => {
     });
   });
 
+  describe('Training report collaborator added digest', () => {
+    const trReport = { id: 98, displayId: 'R01-TR-25-1797' };
+
+    it('renders the populated digest with links to the training reports', async () => {
+      process.env.SEND_NOTIFICATIONS = 'true';
+      const email = await notifyDigest(
+        {
+          data: {
+            reports: [trReport],
+            user: mockNewCollaborator,
+            type: EMAIL_ACTIONS.TRAINING_REPORT_COLLABORATOR_ADDED_DIGEST,
+            freq: EMAIL_DIGEST_FREQ.WEEKLY,
+            subjectFreq: WEEKLY,
+          },
+        },
+        jsonTransport
+      );
+      const message = JSON.parse(email.message);
+      expect(message.subject).toBe(`TTA Hub ${WEEKLY} digest: added as an Event Collaborator`);
+      expect(message.text).toContain(
+        'You were added as an Event Collaborator on these Training Reports:'
+      );
+      expect(message.text).toContain(`* ${trReport.displayId}`);
+      expect(message.text).toContain(
+        `${process.env.TTA_SMART_HUB_URI}/training-report/view/R01-TR-25-1797`
+      );
+    });
+
+    it('renders the empty digest', async () => {
+      process.env.SEND_NOTIFICATIONS = 'true';
+      const email = await notifyDigest(
+        {
+          data: {
+            reports: [],
+            user: mockNewCollaborator,
+            type: EMAIL_ACTIONS.TRAINING_REPORT_COLLABORATOR_ADDED_DIGEST,
+            freq: EMAIL_DIGEST_FREQ.WEEKLY,
+            subjectFreq: WEEKLY,
+          },
+        },
+        jsonTransport
+      );
+      const message = JSON.parse(email.message);
+      expect(message.subject).toBe(
+        `TTA Hub ${WEEKLY} digest: no new Event Collaborator notifications`
+      );
+      expect(message.text).toContain(
+        "You haven't been added as an Event Collaborator on any Training Reports this week."
+      );
+    });
+  });
+
+  describe('Training report session submitted digest', () => {
+    const session = { id: 97, eventId: 'R01-TR-25-1798', displayId: 'Session A' };
+
+    it('renders the populated digest with links to the sessions', async () => {
+      process.env.SEND_NOTIFICATIONS = 'true';
+      const email = await notifyDigest(
+        {
+          data: {
+            reports: [session],
+            user: mockNewCollaborator,
+            type: EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED_DIGEST,
+            freq: EMAIL_DIGEST_FREQ.DAILY,
+            subjectFreq: DAILY,
+          },
+        },
+        jsonTransport
+      );
+      const message = JSON.parse(email.message);
+      expect(message.subject).toBe(`TTA Hub ${DAILY} digest: session submitted for review`);
+      expect(message.text).toContain('The following sessions were submitted for review:');
+      expect(message.text).toContain('Select the session name to view it in the Hub.');
+      expect(message.text).toContain(`* ${session.displayId}`);
+      expect(message.text).toContain(
+        `${process.env.TTA_SMART_HUB_URI}/training-report/R01-TR-25-1798/session/97`
+      );
+    });
+
+    it('renders the empty digest', async () => {
+      process.env.SEND_NOTIFICATIONS = 'true';
+      const email = await notifyDigest(
+        {
+          data: {
+            reports: [],
+            user: mockNewCollaborator,
+            type: EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED_DIGEST,
+            freq: EMAIL_DIGEST_FREQ.DAILY,
+            subjectFreq: DAILY,
+          },
+        },
+        jsonTransport
+      );
+      const message = JSON.parse(email.message);
+      expect(message.subject).toBe(`TTA Hub ${DAILY} digest: no new sessions submitted for review`);
+      expect(message.text).toContain('No sessions were submitted for your review today.');
+    });
+  });
+
+  describe('Training report session changes requested digest', () => {
+    const session = { id: 96, eventId: 'R01-TR-25-1799', displayId: 'Session B' };
+
+    it('renders the populated digest with links to the sessions', async () => {
+      process.env.SEND_NOTIFICATIONS = 'true';
+      const email = await notifyDigest(
+        {
+          data: {
+            reports: [session],
+            user: mockNewCollaborator,
+            type: EMAIL_ACTIONS.TRAINING_REPORT_SESSION_NEEDS_ACTION_DIGEST,
+            freq: EMAIL_DIGEST_FREQ.DAILY,
+            subjectFreq: DAILY,
+          },
+        },
+        jsonTransport
+      );
+      const message = JSON.parse(email.message);
+      expect(message.subject).toBe(`TTA Hub ${DAILY} digest: session changes requested`);
+      expect(message.text).toContain('Below are your report notifications for today.');
+      expect(message.text).toContain('Select the session name to view it in the Hub.');
+      expect(message.text).toContain(`* ${session.displayId}`);
+      expect(message.text).toContain(
+        `${process.env.TTA_SMART_HUB_URI}/training-report/R01-TR-25-1799/session/96`
+      );
+      expect(message.text).toContain("That's it!");
+    });
+
+    it('renders the empty digest', async () => {
+      process.env.SEND_NOTIFICATIONS = 'true';
+      const email = await notifyDigest(
+        {
+          data: {
+            reports: [],
+            user: mockNewCollaborator,
+            type: EMAIL_ACTIONS.TRAINING_REPORT_SESSION_NEEDS_ACTION_DIGEST,
+            freq: EMAIL_DIGEST_FREQ.WEEKLY,
+            subjectFreq: WEEKLY,
+          },
+        },
+        jsonTransport
+      );
+      const message = JSON.parse(email.message);
+      expect(message.subject).toBe(`TTA Hub ${WEEKLY} digest: no new session changes requested`);
+      expect(message.text).toContain('No changes were requested to any sessions this week.');
+    });
+  });
+
+  describe('Training report event imported digest', () => {
+    const imported = [
+      { id: 98, displayId: 'R01-TR-25-1796' },
+      { id: 99, displayId: 'R01-TR-25-1797' },
+    ];
+
+    it('renders the populated digest with links to the event summaries', async () => {
+      process.env.SEND_NOTIFICATIONS = 'true';
+      const email = await notifyDigest(
+        {
+          data: {
+            reports: imported,
+            user: mockNewCollaborator,
+            type: EMAIL_ACTIONS.TRAINING_REPORT_EVENT_IMPORTED_DIGEST,
+            freq: EMAIL_DIGEST_FREQ.WEEKLY,
+            subjectFreq: WEEKLY,
+          },
+        },
+        jsonTransport
+      );
+      const message = JSON.parse(email.message);
+      expect(message.subject).toBe(`TTA Hub ${WEEKLY} digest: TR's available in the TTA Hub`);
+      expect(message.text).toContain('Below are your report notifications for this week.');
+      expect(message.text).toContain('New Training Reports are available in the TTA Hub.');
+      expect(message.text).toContain('Select the link below to submit the event details:');
+      expect(message.text).not.toContain('Select the report number to view it in the Hub.');
+      imported.forEach(({ displayId }) => {
+        expect(message.text).toContain(`* ${displayId}`);
+        expect(message.text).toContain(
+          `${process.env.TTA_SMART_HUB_URI}/training-report/${displayId}/event-summary`
+        );
+      });
+      expect(message.text).toContain("That's it!");
+    });
+
+    it('renders the empty digest', async () => {
+      process.env.SEND_NOTIFICATIONS = 'true';
+      const email = await notifyDigest(
+        {
+          data: {
+            reports: [],
+            user: mockNewCollaborator,
+            type: EMAIL_ACTIONS.TRAINING_REPORT_EVENT_IMPORTED_DIGEST,
+            freq: EMAIL_DIGEST_FREQ.MONTHLY,
+            subjectFreq: MONTHLY,
+          },
+        },
+        jsonTransport
+      );
+      const message = JSON.parse(email.message);
+      expect(message.subject).toBe(`TTA Hub ${MONTHLY} digest: no new Training Reports available`);
+      expect(message.text).toContain(
+        'No new Training Reports were imported into the TTA Hub for you this month.'
+      );
+    });
+  });
+
   describe('internal helper coverage', () => {
     describe('sendIfEnabled', () => {
       it('returns null without calling the email sender when notifications are disabled', async () => {
@@ -1899,14 +2149,28 @@ describe('mailer tests', () => {
     });
 
     describe('DIGEST_CONFIG', () => {
-      it('exports an object with 8 digest configuration entries keyed by actionType', () => {
-        const entries = Object.values(DIGEST_CONFIG);
-        expect(entries).toHaveLength(8);
-        entries.forEach((config) => {
+      it('exports digest configuration entries keyed by actionType', () => {
+        const entries = Object.entries(DIGEST_CONFIG);
+        expect(entries.length).toBeGreaterThanOrEqual(11);
+        entries.forEach(([key, config]) => {
           expect(config).toHaveProperty('settingKey');
           expect(config).toHaveProperty('reportFetcher');
-          expect(config).toHaveProperty('actionType');
+          expect(config.actionType).toBe(key);
         });
+      });
+
+      it('sends the TR-28c digest to Event Creators who chose a digest for imported TRs', () => {
+        expect(DIGEST_CONFIG[EMAIL_ACTIONS.TRAINING_REPORT_EVENT_IMPORTED_DIGEST]).toEqual(
+          expect.objectContaining({
+            settingKey: EMAIL_ACTIONS.EVENT_IMPORTED_TRAINING_REPORT,
+            reportLink: expect.any(Function),
+          })
+        );
+        expect(
+          DIGEST_CONFIG[EMAIL_ACTIONS.TRAINING_REPORT_EVENT_IMPORTED_DIGEST].reportLink({
+            displayId: 'R01-TR-25-1796',
+          })
+        ).toBe('/training-report/R01-TR-25-1796/event-summary');
       });
 
       it('registers a processor for every digest config entry plus the recipient digest', () => {
@@ -1928,6 +2192,16 @@ describe('mailer tests', () => {
         expectedDigestActions.forEach((action) => {
           expect(registeredActions).toContain(action);
         });
+      });
+    });
+
+    describe('TR-22 digest config', () => {
+      it('uses the session changes requested setting and links to the session', () => {
+        const config = DIGEST_CONFIG[EMAIL_ACTIONS.TRAINING_REPORT_SESSION_NEEDS_ACTION_DIGEST];
+        expect(config.settingKey).toBe(EMAIL_ACTIONS.SESSION_CHANGES_REQUESTED_TRAINING_REPORT);
+        expect(config.reportLink({ id: 96, eventId: 'R01-TR-25-1799' })).toBe(
+          '/training-report/R01-TR-25-1799/session/96'
+        );
       });
     });
 
@@ -2709,7 +2983,10 @@ describe('mailer tests', () => {
               : { email: 'owner@test.gov' }
           )
         );
-        await trSessionChangesRequested({ ...mockEvent, ownerId: 3 }, mockNeedsActionSession);
+        await trSessionChangesRequested(
+          { ...mockEvent, ownerId: 3, data: { eventName: 'Event one' } },
+          mockNeedsActionSession
+        );
         expect(userSettingOverridesById).toHaveBeenCalledWith(
           3,
           EMAIL_ACTIONS.SESSION_CHANGES_REQUESTED_TRAINING_REPORT
@@ -2718,6 +2995,7 @@ describe('mailer tests', () => {
           EMAIL_ACTIONS.TRAINING_REPORT_SESSION_NEEDS_ACTION,
           expect.objectContaining({
             displayId: 'tr-1234',
+            eventName: 'Event one',
             sessionName: 'Session one',
             approverName: 'Approver Person',
             comments: '<p>Fix the dates</p>',
@@ -2767,67 +3045,238 @@ describe('mailer tests', () => {
       });
     });
 
+    describe('trSessionChangesRequestedToCollaborators and trSessionChangesRequestedToPocs', () => {
+      // owner 1, collaborators 2 and 3, POCs 3 (also a collaborator), 4 and 5
+      const event = {
+        id: 1,
+        ownerId: 1,
+        collaboratorIds: [1, 2, 3],
+        pocIds: [3, 4, 5],
+        eventId: 'tr-1234',
+        data: {
+          eventName: 'Event one',
+          eventOrganizer: 'Regional PD Event (with National Centers)',
+        },
+      };
+      const session = {
+        id: 7,
+        approverId: 8,
+        data: { sessionName: 'Session one', managerNotes: '<p>Fix the dates</p>' },
+      };
+      const immediately = {
+        key: EMAIL_ACTIONS.SESSION_CHANGES_REQUESTED_TRAINING_REPORT,
+        value: USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY,
+      };
+      const mockUsers = () =>
+        userById.mockImplementation((id) =>
+          Promise.resolve(
+            id === 8
+              ? { name: 'approver', fullName: 'Approver Person' }
+              : { email: `user${id}@test.gov` }
+          )
+        );
+      const emailedTo = () => notificationQueueMock.add.mock.calls.map(([, data]) => data.emailTo);
+
+      it('emails each opted-in collaborator except the owner (TR-4d)', async () => {
+        userSettingOverridesById.mockResolvedValue(immediately);
+        mockUsers();
+
+        await trSessionChangesRequestedToCollaborators(event, session);
+
+        expect(userSettingOverridesById).not.toHaveBeenCalledWith(1, expect.anything());
+        expect(emailedTo()).toEqual([['user2@test.gov'], ['user3@test.gov']]);
+        expect(notificationQueueMock.add).toHaveBeenCalledWith(
+          EMAIL_ACTIONS.TRAINING_REPORT_SESSION_NEEDS_ACTION,
+          expect.objectContaining({
+            displayId: 'tr-1234',
+            eventName: 'Event one',
+            sessionName: 'Session one',
+            approverName: 'Approver Person',
+            comments: '<p>Fix the dates</p>',
+            templatePath: 'tr_session_changes_requested',
+            reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/tr-1234/session/7`,
+          })
+        );
+      });
+
+      it('emails each opted-in POC who is not the owner or a collaborator (TR-4f)', async () => {
+        userSettingOverridesById.mockResolvedValue(immediately);
+        mockUsers();
+
+        await trSessionChangesRequestedToPocs(event, session);
+
+        expect(emailedTo()).toEqual([['user4@test.gov'], ['user5@test.gov']]);
+        expect(notificationQueueMock.add).toHaveBeenCalledWith(
+          EMAIL_ACTIONS.TRAINING_REPORT_SESSION_NEEDS_ACTION,
+          expect.objectContaining({
+            approverName: 'Approver Person',
+            eventName: 'Event one',
+            sessionName: 'Session one',
+          })
+        );
+      });
+
+      it('does not email stale POCs on events without National Centers', async () => {
+        userSettingOverridesById.mockResolvedValue(immediately);
+        mockUsers();
+
+        await trSessionChangesRequestedToPocs(
+          { ...event, data: { eventOrganizer: 'Regional TTA Hosted Event (no National Centers)' } },
+          session
+        );
+
+        expect(userSettingOverridesById).not.toHaveBeenCalled();
+        expect(notificationQueueMock.add).not.toHaveBeenCalled();
+      });
+
+      it('skips users who have not opted in to immediate emails', async () => {
+        userSettingOverridesById.mockImplementation((id) =>
+          Promise.resolve(
+            id === 4
+              ? immediately
+              : { ...immediately, value: USER_SETTINGS.EMAIL.VALUES.WEEKLY_DIGEST }
+          )
+        );
+        mockUsers();
+
+        await trSessionChangesRequestedToCollaborators(event, session);
+        await trSessionChangesRequestedToPocs(event, session);
+
+        expect(emailedTo()).toEqual([['user4@test.gov']]);
+      });
+
+      it('does not look up the approver when nobody opted in', async () => {
+        userSettingOverridesById.mockResolvedValue(undefined);
+
+        await trSessionChangesRequestedToPocs(event, session);
+
+        expect(userById).not.toHaveBeenCalled();
+        expect(notificationQueueMock.add).not.toHaveBeenCalled();
+      });
+
+      it('skips users who no longer exist and no-send addresses', async () => {
+        userSettingOverridesById.mockResolvedValue(immediately);
+        userById.mockImplementation((id) =>
+          Promise.resolve(
+            { 2: null, 3: { email: 'no-send_user3@test.gov' }, 8: { name: 'approver' } }[id]
+          )
+        );
+
+        await trSessionChangesRequestedToCollaborators(event, session);
+
+        expect(notificationQueueMock.add).not.toHaveBeenCalled();
+      });
+
+      it('handles events without collaborators or POCs', async () => {
+        await trSessionChangesRequestedToCollaborators(
+          { ...event, collaboratorIds: null },
+          session
+        );
+        await trSessionChangesRequestedToPocs({ ...event, pocIds: undefined }, session);
+
+        expect(userSettingOverridesById).not.toHaveBeenCalled();
+        expect(notificationQueueMock.add).not.toHaveBeenCalled();
+      });
+
+      it('logs errors instead of throwing', async () => {
+        userSettingOverridesById.mockRejectedValue(new Error('db down'));
+
+        await trSessionChangesRequestedToCollaborators(event, session);
+        await trSessionChangesRequestedToPocs(event, session);
+
+        expect(auditLogger.error).toHaveBeenCalledTimes(2);
+      });
+
+      it('returns early on CI', async () => {
+        process.env.CI = 'true';
+        await trSessionChangesRequestedToCollaborators(event, session);
+        await trSessionChangesRequestedToPocs(event, session);
+        expect(userSettingOverridesById).not.toHaveBeenCalled();
+      });
+    });
+
     it('trOwnerAdded returns if process.env.ci is true', async () => {
       process.env.CI = 'true';
       await trOwnerAdded();
       expect(notificationQueueMock.add).toHaveBeenCalledTimes(0);
     });
 
-    it('trOwnerAdded correctly gets added to the notificationQueue', async () => {
-      userById.mockImplementationOnce(() => Promise.resolve({ email: 'test.owner@govtest.gov' }));
-      const data = {
-        eventId: 'tr-1234',
-        emailTo: ['test.owner@govtest.gov'],
-        templatePath: 'tr_owner_added',
-        debugMessage: 'Congrats dude',
-        displayId: 'mockReport-1',
-        reportPath: '/asdf/',
-        report: {
-          id: 123,
-          displayId: 'mockReport-1',
-        },
+    describe('trOwnerAdded', () => {
+      const ownerImmediately = {
+        key: EMAIL_ACTIONS.EVENT_IMPORTED_TRAINING_REPORT,
+        value: USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY,
       };
 
-      await trOwnerAdded(
-        {
-          eventId: 'tr-1234',
-          data,
-        },
-        jsonTransport
-      );
-      expect(notificationQueueMock.add).toHaveBeenCalledWith(
-        EMAIL_ACTIONS.TRAINING_REPORT_EVENT_IMPORTED,
-        expect.objectContaining({ displayId: 'tr-1234' })
-      );
-    });
+      it('emails an opted-in Event Creator with the TR-28b template', async () => {
+        userSettingOverridesById.mockResolvedValue(ownerImmediately);
+        userById.mockImplementationOnce(() => Promise.resolve({ email: 'test.owner@govtest.gov' }));
 
-    it('trOwnerAdded correctly logs exceptions', async () => {
-      userById.mockImplementationOnce(() => Promise.resolve({ email: 'test@gov.test' }));
-      const mock = jest.spyOn(notificationQueueMock, 'add');
-      mock.mockImplementationOnce(() => {
-        throw new Error('Something is not right');
+        await trOwnerAdded({ id: 123, eventId: 'tr-1234' }, 7);
+
+        expect(userSettingOverridesById).toHaveBeenCalledWith(
+          7,
+          EMAIL_ACTIONS.EVENT_IMPORTED_TRAINING_REPORT
+        );
+        expect(notificationQueueMock.add).toHaveBeenCalledWith(
+          EMAIL_ACTIONS.TRAINING_REPORT_EVENT_IMPORTED,
+          expect.objectContaining({
+            displayId: 'tr-1234',
+            emailTo: ['test.owner@govtest.gov'],
+            templatePath: 'tr_event_imported',
+            reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/tr-1234/event-summary`,
+          })
+        );
       });
-      const data = {
-        eventId: 'tr-1234',
-        emailTo: ['test@gov.test'],
-        templatePath: 'tr_owner_added',
-        debugMessage: 'Congrats dude',
-        displayId: 'mockReport-1',
-        reportPath: '/asdf/',
-        report: {
-          id: 123,
-          displayId: 'mockReport-1',
-        },
-      };
 
-      await trOwnerAdded(
-        {
-          eventId: 'tr-1234',
-          data,
-        },
-        1
-      );
-      expect(auditLogger.error).toHaveBeenCalledWith(new Error('Something is not right'));
+      it('skips Event Creators who have not opted in to immediate emails', async () => {
+        await Promise.all(
+          [
+            USER_SETTINGS.EMAIL.VALUES.DAILY_DIGEST,
+            USER_SETTINGS.EMAIL.VALUES.WEEKLY_DIGEST,
+            USER_SETTINGS.EMAIL.VALUES.MONTHLY_DIGEST,
+            USER_SETTINGS.EMAIL.VALUES.NEVER,
+          ].map(async (value) => {
+            userSettingOverridesById.mockResolvedValueOnce({ ...ownerImmediately, value });
+            await trOwnerAdded({ id: 123, eventId: 'tr-1234' }, 7);
+          })
+        );
+        // the setting defaults to "never", so no override means no email
+        userSettingOverridesById.mockResolvedValueOnce(undefined);
+        await trOwnerAdded({ id: 123, eventId: 'tr-1234' }, 7);
+
+        expect(userById).not.toHaveBeenCalled();
+        expect(notificationQueueMock.add).not.toHaveBeenCalled();
+      });
+
+      it('logs an error when the event has no eventId', async () => {
+        await trOwnerAdded({ id: 123 }, 7);
+        expect(auditLogger.error).toHaveBeenCalledWith(
+          new Error('Missing eventId for trOwnerAdded notification on TR 123')
+        );
+        expect(notificationQueueMock.add).not.toHaveBeenCalled();
+      });
+
+      it('logs an error when the owner does not exist', async () => {
+        userSettingOverridesById.mockResolvedValue(ownerImmediately);
+        userById.mockResolvedValueOnce(null);
+        await trOwnerAdded({ id: 123, eventId: 'tr-1234' }, 7);
+        expect(auditLogger.error).toHaveBeenCalledWith(
+          new Error(
+            'Unable to notify owner 7 that TR 123 was imported, a user with that ID does not exist'
+          )
+        );
+        expect(notificationQueueMock.add).not.toHaveBeenCalled();
+      });
+
+      it('logs exceptions from the queue', async () => {
+        userSettingOverridesById.mockResolvedValue(ownerImmediately);
+        userById.mockImplementationOnce(() => Promise.resolve({ email: 'test@gov.test' }));
+        jest.spyOn(notificationQueueMock, 'add').mockImplementationOnce(() => {
+          throw new Error('Something is not right');
+        });
+        await trOwnerAdded({ id: 123, eventId: 'tr-1234' }, 7);
+        expect(auditLogger.error).toHaveBeenCalledWith(new Error('Something is not right'));
+      });
     });
 
     it('trEventComplete returns if process.env.ci is true', async () => {
@@ -2907,7 +3356,13 @@ describe('mailer tests', () => {
       expect(auditLogger.error).toHaveBeenCalledTimes(1);
     });
 
+    const collaboratorImmediately = {
+      key: EMAIL_ACTIONS.ADDED_AS_COLLABORATOR_TRAINING_REPORT,
+      value: USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY,
+    };
+
     it('trCollaboratorAdded success', async () => {
+      userSettingOverridesById.mockResolvedValue(collaboratorImmediately);
       userById.mockImplementationOnce(() => Promise.resolve({ email: 'user@user.com' }));
       await trCollaboratorAdded(
         {
@@ -2922,11 +3377,36 @@ describe('mailer tests', () => {
         EMAIL_ACTIONS.TRAINING_REPORT_COLLABORATOR_ADDED,
         expect.objectContaining({
           displayId: 'tr-1234',
-          reportPath: expect.stringContaining('/training-report/tr-1234'),
+          templatePath: 'tr_collaborator_added',
+          reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/view/tr-1234`,
         })
       );
     });
+    it('trCollaboratorAdded skips collaborators who have not opted in to immediate emails', async () => {
+      await Promise.all(
+        [
+          USER_SETTINGS.EMAIL.VALUES.DAILY_DIGEST,
+          USER_SETTINGS.EMAIL.VALUES.WEEKLY_DIGEST,
+          USER_SETTINGS.EMAIL.VALUES.MONTHLY_DIGEST,
+          USER_SETTINGS.EMAIL.VALUES.NEVER,
+        ].map(async (value) => {
+          userSettingOverridesById.mockResolvedValueOnce({ ...collaboratorImmediately, value });
+          await trCollaboratorAdded({ id: 1, eventId: 'tr-1234', data: {} }, 1);
+        })
+      );
+      userSettingOverridesById.mockResolvedValueOnce(undefined);
+      await trCollaboratorAdded({ id: 1, eventId: 'tr-1234', data: {} }, 1);
+
+      expect(userSettingOverridesById).toHaveBeenCalledWith(
+        1,
+        EMAIL_ACTIONS.ADDED_AS_COLLABORATOR_TRAINING_REPORT
+      );
+      expect(userById).not.toHaveBeenCalled();
+      expect(notificationQueueMock.add).not.toHaveBeenCalled();
+    });
+
     it('trCollaboratorAdded error', async () => {
+      userSettingOverridesById.mockResolvedValue(collaboratorImmediately);
       userById.mockImplementation(() => Promise.resolve({ email: 'user@user.com' }));
       await trCollaboratorAdded();
       expect(notificationQueueMock.add).toHaveBeenCalledTimes(0);
@@ -2934,6 +3414,7 @@ describe('mailer tests', () => {
     });
 
     it('throws an error if the collaborator is not found', async () => {
+      userSettingOverridesById.mockResolvedValue(collaboratorImmediately);
       userById.mockImplementationOnce(() => Promise.resolve(null));
       await trCollaboratorAdded(
         {
@@ -2948,6 +3429,7 @@ describe('mailer tests', () => {
     });
 
     it('logs info if emailTo is an empty array', async () => {
+      userSettingOverridesById.mockResolvedValue(collaboratorImmediately);
       userById.mockImplementationOnce(() => Promise.resolve({ email: null }));
       await trCollaboratorAdded(
         {

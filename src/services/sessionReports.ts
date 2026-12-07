@@ -11,11 +11,15 @@ import db, { sequelize } from '../models';
 import filtersToScopes from '../scopes';
 import { findEventByDbId, findEventBySmartsheetId } from './event';
 import { isSessionSubmitted } from './eventFlow';
+import { removeOrphanedFiles } from './files';
 import {
   archiveSessionNeedsActionNotifications,
+  archiveSessionSubmittedNotifications,
   createNotificationForSessionSubmittedCollaborators,
   createSessionNeedsActionNotification,
   createSessionNeedsActionNotificationForCollaborators,
+  createSessionNeedsActionNotificationForPocs,
+  createSessionSubmittedNotification,
 } from './notifications/trainingReport';
 import type { EventShape, SessionShape } from './types/event';
 import type {
@@ -173,25 +177,31 @@ export const validateFields = (request, requiredFields: string[]) => {
 };
 
 export async function destroySession(id: number): Promise<void> {
-  // Delete files.
-  await SessionReportPilotFile.destroy(
-    { where: { sessionReportPilotId: id } },
-    { individualHooks: true }
-  );
+  const where = { sessionReportPilotId: id };
+  const [sessionFiles, supportingAttachments] = await Promise.all([
+    SessionReportPilotFile.findAll({ attributes: ['fileId'], where, raw: true }),
+    SessionReportPilotSupportingAttachment.findAll({ attributes: ['fileId'], where, raw: true }),
+  ]);
 
-  // Delete supporting attachments.
-  await SessionReportPilotSupportingAttachment.destroy(
-    { where: { sessionReportPilotId: id } },
-    { individualHooks: true }
-  );
+  // Delete file links and supporting attachments, then any files nothing else uses.
+  await SessionReportPilotFile.destroy({ where });
+  await SessionReportPilotSupportingAttachment.destroy({ where });
+  await removeOrphanedFiles([...sessionFiles, ...supportingAttachments].map((f) => f.fileId));
 
   await runInSavepoint(
     () => archiveSessionNeedsActionNotifications(id),
     `Error archiving session needs action notifications for session ${id}:`
   );
 
-  // Delete session.
-  await SessionReportPilot.destroy({ where: { id } }, { individualHooks: true });
+  // deleted before approval, so the approver no longer needs to act
+  await runInSavepoint(
+    () => archiveSessionSubmittedNotifications(id),
+    `Error archiving session submitted notifications for session ${id}:`
+  );
+
+  // Delete session. individualHooks runs beforeDestroy, which refuses to delete a session
+  // on a completed Training Report; the route's transaction then rolls back the deletes above.
+  await SessionReportPilot.destroy({ where: { id }, individualHooks: true });
 }
 
 // eslint-disable-next-line max-len
@@ -406,6 +416,8 @@ export async function updateSession(
     submitterId?: number;
     startDate?: Date | null;
     endDate?: Date | null;
+    submittedAt?: Date;
+    needsActionAt?: Date;
     data: Cast;
   };
 
@@ -442,6 +454,32 @@ export async function updateSession(
     newData.hasBeenSubmitted = true;
   }
 
+  const wasNeedsAction = existingData.status === REPORT_STATUSES.NEEDS_ACTION;
+  const isNeedsAction = newData.status === REPORT_STATUSES.NEEDS_ACTION;
+  const wasComplete = existingData.status === TRAINING_REPORT_STATUSES.COMPLETE;
+  const isComplete = newData.status === TRAINING_REPORT_STATUSES.COMPLETE;
+
+  // submitted, or resubmitted after changes were requested. A session reset by a facilitation
+  // change can leave needs action before it is complete, so being submitted again counts too.
+  const isSubmission = isSubmitted && !isNeedsAction && (wasNeedsAction || !wasSubmitted);
+
+  const newApproverId = update.approverId !== undefined ? update.approverId : session.approverId;
+  const approverChanged = newApproverId !== session.approverId;
+  // an admin handed a session awaiting review to a different approver; the work is still
+  // done, so it stays submitted and the new approver is asked to review it
+  const isReassigned =
+    wasSubmitted && isSubmitted && approverChanged && !isNeedsAction && !isComplete;
+
+  if (isSubmission || isReassigned) {
+    // read by the TR-21 digest
+    update.submittedAt = new Date();
+  }
+
+  if (isNeedsAction && !wasNeedsAction) {
+    // read by the TR-22 digest
+    update.needsActionAt = new Date();
+  }
+
   update.data = cast(JSON.stringify(newData), 'jsonb');
 
   await SessionReportPilot.update(update, {
@@ -450,6 +488,17 @@ export async function updateSession(
   });
 
   if (isFirstSubmission) {
+    // TR-3a: the approver needs to review the session
+    await runInSavepoint(
+      () =>
+        createSessionSubmittedNotification(event, {
+          id,
+          approverId: newApproverId,
+          data: newData as { sessionName?: string },
+        }),
+      `Error creating session submitted approver notification for session ${id}:`
+    );
+
     await runInSavepoint(
       () =>
         createNotificationForSessionSubmittedCollaborators(event, {
@@ -464,11 +513,35 @@ export async function updateSession(
     await runAfterCommit(() => trSessionSubmittedToCollaborators(event, { id, data: newData }));
   }
 
-  const wasNeedsAction = existingData.status === REPORT_STATUSES.NEEDS_ACTION;
-  const isNeedsAction = newData.status === REPORT_STATUSES.NEEDS_ACTION;
+  // a facilitation reset or approver change can leave the status untouched, so the former
+  // approver's alert must be archived on those too
+  const isWithdrawn = wasSubmitted && (!isSubmitted || approverChanged);
+
+  if ((isNeedsAction && !wasNeedsAction) || (isComplete && !wasComplete) || isWithdrawn) {
+    // the approver approved the session, requested changes, or can no longer review it,
+    // so they no longer need to act
+    await runInSavepoint(
+      () => archiveSessionSubmittedNotifications(id),
+      `Error archiving session submitted notifications for session ${id}:`
+    );
+  }
+
+  if (isReassigned) {
+    // TR-3a for the new approver, created after the former approver's alert is archived
+    await runInSavepoint(
+      () =>
+        createSessionSubmittedNotification(event, {
+          id,
+          approverId: newApproverId,
+          data: newData as { sessionName?: string },
+        }),
+      `Error creating session submitted approver notification for session ${id}:`
+    );
+  }
 
   if (isNeedsAction && !wasNeedsAction) {
-    // the approver requested changes: TR-4a for the owner, TR-4c for collaborators
+    // the approver requested changes: TR-4a for the owner, TR-4c for collaborators, TR-4e for
+    // Regional points of contact
     const needsActionSession = {
       id,
       approverId: update.approverId !== undefined ? update.approverId : session.approverId,
@@ -482,10 +555,12 @@ export async function updateSession(
       () => createSessionNeedsActionNotificationForCollaborators(event, needsActionSession),
       `Error creating session needs action collaborator notifications for session ${id}:`
     );
-  } else if (isSubmitted && !isNeedsAction && (wasNeedsAction || !wasSubmitted)) {
-    // resubmitted, so the owner no longer needs to act. A session reset by a facilitation
-    // change can leave needs action before it is complete, so also archive once it is
-    // submitted again.
+    await runInSavepoint(
+      () => createSessionNeedsActionNotificationForPocs(event, needsActionSession),
+      `Error creating session needs action POC notifications for session ${id}:`
+    );
+  } else if (isSubmission) {
+    // resubmitted, so the owner no longer needs to act
     await runInSavepoint(
       () => archiveSessionNeedsActionNotifications(id),
       `Error archiving session needs action notifications for session ${id}:`
@@ -814,8 +889,7 @@ async function fetchSessionReports(
   // Transform rows to plain objects with goalTemplates included
   const rows = result.map((row: Model) => {
     const plain = row.get({ plain: true });
-    const otherTrainers =
-      typeof plain.otherTrainers === 'string' ? plain.otherTrainers.trim() : '';
+    const otherTrainers = typeof plain.otherTrainers === 'string' ? plain.otherTrainers.trim() : '';
     return {
       id: plain.id,
       eventId: plain.eventId,

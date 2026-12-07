@@ -5,7 +5,7 @@ import httpCodes from 'http-codes';
 import { v4 as uuidv4 } from 'uuid';
 import { FILE_STATUSES } from '../../constants';
 import handleErrors from '../../lib/apiErrorHandler';
-import { deleteFileFromS3, getSignedDownloadUrl, uploadFile } from '../../lib/s3';
+import { getSignedDownloadUrl, uploadFile } from '../../lib/s3';
 import { auditLogger, logger } from '../../logger';
 import { ActivityReport, ActivityReportObjective } from '../../models';
 import ActivityReportPolicy from '../../policies/activityReport';
@@ -16,6 +16,7 @@ import { activityReportAndRecipientsById } from '../../services/activityReports'
 import { logById } from '../../services/communicationLog';
 import { currentUserId } from '../../services/currentUser';
 import { findEventBySmartsheetId } from '../../services/event';
+import userCanDownloadFile from '../../services/fileAccess';
 import {
   createActivityReportFileMetaData,
   createActivityReportObjectiveFileMetaData,
@@ -24,17 +25,15 @@ import {
   createSessionSupportingAttachmentMetaData,
   deleteActivityReportFile,
   deleteCommunicationLogFile,
-  deleteFile,
   deleteSessionFile,
   deleteSessionSupportingAttachment,
   deleteSpecificActivityReportObjectiveFile,
-  fileHasReferences,
   getFileById,
   markFilesQueuedForScan,
   queueFilesForScan,
+  removeOrphanedFiles,
   updateStatus,
 } from '../../services/files';
-import { addDeleteFileToQueue } from '../../services/s3Queue';
 import { findSessionById } from '../../services/sessionReports';
 import { userById } from '../../services/users';
 import { onTransactionCommitted } from '../transactionWrapper';
@@ -86,44 +85,6 @@ const reportIsInAnEditableState = async (user, reportId) => {
   return authorization.reportHasEditableStatus();
 };
 
-/**
- * Deletes the file if nothing references it any more. The file is reloaded so references
- * removed earlier in this transaction aren't counted. The S3 object is only queued for
- * deletion once the transaction commits, so a rollback can't leave a File row whose S3
- * object is gone.
- */
-const removeFileIfOrphaned = async (req, fileId) => {
-  const file = await getFileById(fileId);
-  if (!file || fileHasReferences(file)) {
-    return;
-  }
-
-  await deleteFile(file.id);
-
-  const { id, key } = file;
-  onTransactionCommitted(req, async () => {
-    try {
-      await addDeleteFileToQueue(id, key);
-      return;
-    } catch (err) {
-      auditLogger.error(
-        `${logContext.namespace}:removeFileIfOrphaned Failed to queue S3 delete for file ${id}, deleting directly: ${err.message}`
-      );
-    }
-    // The File row is already gone and no job exists for Bull to retry, so delete the
-    // object directly rather than leave it orphaned in S3.
-    try {
-      await deleteFileFromS3(key);
-    } catch (err) {
-      auditLogger.alertError(
-        `${logContext.namespace}:removeFileIfOrphaned S3 object for deleted file ${id} was not removed and needs manual cleanup: ${err.message}`,
-        's3_orphaned_file',
-        err
-      );
-    }
-  });
-};
-
 // Each parent branch checks the user's access to the parent, then requires that parent to
 // link to the file. Without that link the user's access says nothing about the file, so the
 // request is refused with a 404 and nothing is unlinked or cleaned up.
@@ -145,6 +106,7 @@ const deleteHandler = async (req, res) => {
       return;
     }
 
+    let unlinked = 0;
     if (reportId) {
       if (!(await hasReportAuthorization(user, reportId))) {
         res.sendStatus(403);
@@ -164,7 +126,7 @@ const deleteHandler = async (req, res) => {
         res.status(httpCodes.NOT_FOUND).send({ error: 'File is not attached to this parent' });
         return;
       }
-      await deleteActivityReportFile(rf.id);
+      unlinked = await deleteActivityReportFile(rf.id);
     } else if (eventSessionId) {
       const session = await findSessionById(eventSessionId);
       const event = await findEventBySmartsheetId(session.eventId);
@@ -183,7 +145,7 @@ const deleteHandler = async (req, res) => {
         res.status(httpCodes.NOT_FOUND).send({ error: 'File is not attached to this parent' });
         return;
       }
-      await deleteSessionFile(sof.id);
+      unlinked = await deleteSessionFile(sof.id);
     } else if (communicationLogId) {
       const communicationLog = await logById(communicationLogId);
       const logPolicy = new CommunicationLogPolicy(user, 0, communicationLog);
@@ -200,7 +162,7 @@ const deleteHandler = async (req, res) => {
         res.status(httpCodes.NOT_FOUND).send({ error: 'File is not attached to this parent' });
         return;
       }
-      await deleteCommunicationLogFile(clf.id);
+      unlinked = await deleteCommunicationLogFile(clf.id);
     } else if (sessionAttachmentId) {
       // Session Supporting Attachments.
       const session = await findSessionById(sessionAttachmentId);
@@ -219,10 +181,16 @@ const deleteHandler = async (req, res) => {
         res.status(httpCodes.NOT_FOUND).send({ error: 'File is not attached to this parent' });
         return;
       }
-      await deleteSessionSupportingAttachment(sof.id);
+      unlinked = await deleteSessionSupportingAttachment(sof.id);
     }
 
-    await removeFileIfOrphaned(req, fileId);
+    // Delete the file if that was its last link. The S3 delete is queued only after commit.
+    // `unlinked` is 0 if another request removed the same link first.
+    if (unlinked) {
+      await removeOrphanedFiles([file.id], {
+        afterCommit: (callback) => onTransactionCommitted(req, callback),
+      });
+    }
 
     res.status(204).send();
   } catch (error) {
@@ -526,9 +494,9 @@ const uploadHandler = async (req, res) => {
         auditLogger.info(
           `${logContext.namespace}:uploadHandler Uploaded file ${originalFilename} as ${uploadedFile.Key}`
         );
-        const url = getSignedDownloadUrl(uploadedFile.Key);
         await updateStatus(metadata.id, UPLOADED);
-        fileResponse.push({ ...metadata, url });
+        // metadata.url is the file's download link, which stays valid (see downloadHandler)
+        fileResponse.push(metadata);
       } catch (err) {
         if (metadata) {
           await updateStatus(metadata.id, UPLOAD_FAILED);
@@ -591,4 +559,41 @@ async function deleteActivityReportObjectiveFile(req, res) {
   }
 }
 
-export { deleteActivityReportObjectiveFile, deleteHandler, uploadHandler };
+/**
+ * Sends the user to a freshly signed S3 link for the file, after checking they can read a
+ * record it is attached to. Pages link here instead of to a signed URL because signed URLs
+ * expire after minutes, while this link stays valid for as long as the user has access.
+ */
+const downloadHandler = async (req, res) => {
+  try {
+    const { fileId } = req.params;
+    const userId = await currentUserId(req, res);
+    const user = await userById(userId);
+
+    const file = await getFileById(fileId);
+    if (!file) {
+      res.status(httpCodes.NOT_FOUND).send({ error: 'File not found' });
+      return;
+    }
+
+    if (!(await userCanDownloadFile(user, file))) {
+      res.sendStatus(httpCodes.FORBIDDEN);
+      return;
+    }
+
+    const { url, error } = getSignedDownloadUrl(file.key);
+    if (error || !url) {
+      auditLogger.error(`${logContext.namespace}:downloadHandler no link for file ${fileId}`);
+      res.sendStatus(httpCodes.INTERNAL_SERVER_ERROR);
+      return;
+    }
+
+    // The signed link is short lived and specific to this request, so it must not be cached.
+    res.set('Cache-Control', 'no-store');
+    res.redirect(httpCodes.TEMPORARY_REDIRECT, url);
+  } catch (error) {
+    await handleErrors(req, res, error, logContext);
+  }
+};
+
+export { deleteActivityReportObjectiveFile, deleteHandler, downloadHandler, uploadHandler };

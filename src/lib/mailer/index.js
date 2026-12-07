@@ -18,8 +18,15 @@ import {
   activityReportsSubmittedWhereCreatorByDate,
   activityReportsWhereCollaboratorByDate,
 } from '../../services/activityReports';
+import { getSessionNeedsActionPocIds } from '../../services/eventFlow';
 import { monitoringReportsDeliveredInRegionByDate } from '../../services/monitoringDeliveries';
-import { trainingReportsWherePocByDate } from '../../services/trainingReportDigests';
+import {
+  trainingReportsImportedByDate,
+  trainingReportsWhereCollaboratorByDate,
+  trainingReportsWherePocByDate,
+  trainingReportsWhereSessionNeedsActionByDate,
+  trainingReportsWhereSessionSubmittedByDate,
+} from '../../services/trainingReportDigests';
 import { userSettingOverridesById, usersWithSetting } from '../../services/userSettings';
 import { userById } from '../../services/users';
 import referenceData from '../../workers/referenceData';
@@ -778,8 +785,68 @@ export const trSessionSubmittedToCollaborators = async (event, session) => {
 };
 
 /**
- * Notifies the event creator (owner) that the approver requested changes to a TR session,
- * provided they have opted in to receiving this email immediately.
+ * Whether the user opted in to receiving "session changes requested" emails immediately.
+ * Digest subscribers are covered by TRAINING_REPORT_SESSION_NEEDS_ACTION_DIGEST (TR-22).
+ * @param {number} userId
+ */
+const wantsSessionChangesRequestedNow = async (userId) => {
+  const setting = await userSettingOverridesById(
+    userId,
+    EMAIL_ACTIONS.SESSION_CHANGES_REQUESTED_TRAINING_REPORT
+  );
+  return setting?.value === USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY;
+};
+
+/**
+ * The approver's name, shown in the "session changes requested" email.
+ * @param {SessionReportShape} session
+ */
+const sessionApproverName = async (session) => {
+  if (!session.approverId) return undefined;
+  const approver = await userById(session.approverId);
+  return approver?.fullName || approver?.name;
+};
+
+/**
+ * Queues one "session changes requested" email (tr_session_changes_requested).
+ * @param {EventShape} event
+ * @param {SessionReportShape} session
+ * @param {{ email: string }} recipient
+ * @param {string | undefined} approverName
+ */
+const queueSessionChangesRequested = (event, session, recipient, approverName) => {
+  const { eventId } = event;
+  const emailTo = filterAndDeduplicateEmails([recipient.email]);
+
+  if (emailTo.length === 0) {
+    logger.info(
+      `Did not send tr session changes requested notification for ${eventId} preferences are not set or marked as "no-send"`
+    );
+    return null;
+  }
+
+  const data = {
+    displayId: eventId,
+    eventName: event.data?.eventName,
+    sessionName: session.data.sessionName,
+    approverName,
+    comments: session.data.managerNotes,
+    reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/${eventId}/session/${session.id}`,
+    emailTo,
+    debugMessage: `MAILER: Notifying ${recipient.email} that changes were requested on session ${session.id} for TR ${event.id}`,
+    templatePath: 'tr_session_changes_requested',
+    report: {
+      displayId: eventId,
+    },
+    ...referenceData(),
+  };
+
+  return notificationQueue.add(EMAIL_ACTIONS.TRAINING_REPORT_SESSION_NEEDS_ACTION, data);
+};
+
+/**
+ * Notifies the event creator (owner) that the approver requested changes to a TR session
+ * (TR-4b), provided they have opted in to receiving this email immediately.
  *
  * @param {EventShape} event
  * @param {SessionReportShape} session
@@ -787,17 +854,13 @@ export const trSessionSubmittedToCollaborators = async (event, session) => {
 export const trSessionChangesRequested = async (event, session) => {
   if (process.env.CI) return;
   try {
-    const { ownerId, eventId } = event;
+    const { ownerId } = event;
 
-    const setting = await userSettingOverridesById(
-      ownerId,
-      EMAIL_ACTIONS.SESSION_CHANGES_REQUESTED_TRAINING_REPORT
-    );
-    if (!setting || setting.value !== USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY) return;
+    if (!(await wantsSessionChangesRequestedNow(ownerId))) return;
 
-    const [owner, approver] = await Promise.all([
+    const [owner, approverName] = await Promise.all([
       userById(ownerId, true),
-      session.approverId ? userById(session.approverId) : null,
+      sessionApproverName(session),
     ]);
     if (!owner) {
       throw new Error(
@@ -805,31 +868,75 @@ export const trSessionChangesRequested = async (event, session) => {
       );
     }
 
-    const emailTo = filterAndDeduplicateEmails([owner.email]);
+    await queueSessionChangesRequested(event, session, owner, approverName);
+  } catch (err) {
+    auditLogger.error(err);
+  }
+};
 
-    if (emailTo.length === 0) {
-      logger.info(
-        `Did not send tr session changes requested notification for ${eventId} preferences are not set or marked as "no-send"`
-      );
-      return;
-    }
+/**
+ * Emails each of the given users who opted in to receiving "session changes requested" emails
+ * immediately. Users who no longer exist are skipped.
+ *
+ * @param {EventShape} event
+ * @param {SessionReportShape} session
+ * @param {number[]} userIds
+ */
+const trSessionChangesRequestedToUsers = async (event, session, userIds) => {
+  const optedIn = (
+    await Promise.all(
+      userIds.map(async (userId) =>
+        (await wantsSessionChangesRequestedNow(userId)) ? userId : null
+      )
+    )
+  ).filter(Boolean);
 
-    const data = {
-      displayId: eventId,
-      sessionName: session.data.sessionName,
-      approverName: approver?.fullName || approver?.name,
-      comments: session.data.managerNotes,
-      reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/${eventId}/session/${session.id}`,
-      emailTo,
-      debugMessage: `MAILER: Notifying ${owner.email} that changes were requested on session ${session.id} for TR ${event.id}`,
-      templatePath: 'tr_session_changes_requested',
-      report: {
-        displayId: eventId,
-      },
-      ...referenceData(),
-    };
+  if (!optedIn.length) return;
 
-    await notificationQueue.add(EMAIL_ACTIONS.TRAINING_REPORT_SESSION_NEEDS_ACTION, data);
+  const approverName = await sessionApproverName(session);
+
+  await Promise.all(
+    optedIn.map(async (userId) => {
+      const user = await userById(userId, true);
+      if (!user) return null;
+      return queueSessionChangesRequested(event, session, user, approverName);
+    })
+  );
+};
+
+/**
+ * Notifies each Event Collaborator (except the owner, who gets TR-4b) that the approver
+ * requested changes to a TR session (TR-4d), provided they have opted in to receiving this
+ * email immediately.
+ *
+ * @param {EventShape} event
+ * @param {SessionReportShape} session
+ */
+export const trSessionChangesRequestedToCollaborators = async (event, session) => {
+  if (process.env.CI) return;
+  try {
+    const collaboratorIds = [...new Set(event.collaboratorIds ?? [])].filter(
+      (collaboratorId) => collaboratorId !== event.ownerId
+    );
+    await trSessionChangesRequestedToUsers(event, session, collaboratorIds);
+  } catch (err) {
+    auditLogger.error(err);
+  }
+};
+
+/**
+ * Notifies each Regional point of contact that the approver requested changes to a TR session
+ * (TR-4f), provided they have opted in to receiving this email immediately. Only Regional PD
+ * events with National Centers have POCs, and POCs who are also the owner or a collaborator are
+ * skipped, since they get TR-4b or TR-4d (see `getSessionNeedsActionPocIds`).
+ *
+ * @param {EventShape} event
+ * @param {SessionReportShape} session
+ */
+export const trSessionChangesRequestedToPocs = async (event, session) => {
+  if (process.env.CI) return;
+  try {
+    await trSessionChangesRequestedToUsers(event, session, getSessionNeedsActionPocIds(event));
   } catch (err) {
     auditLogger.error(err);
   }
@@ -843,6 +950,13 @@ export const trSessionChangesRequested = async (event, session) => {
 export const trCollaboratorAdded = async (report, newCollaboratorId) => {
   if (process.env.CI) return;
   try {
+    // Digest subscribers are covered by TRAINING_REPORT_COLLABORATOR_ADDED_DIGEST.
+    const setting = await userSettingOverridesById(
+      newCollaboratorId,
+      EMAIL_ACTIONS.ADDED_AS_COLLABORATOR_TRAINING_REPORT
+    );
+    if (!setting || setting.value !== USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY) return;
+
     const collaborator = await userById(newCollaboratorId, true);
     if (!collaborator) {
       throw new Error(
@@ -852,7 +966,7 @@ export const trCollaboratorAdded = async (report, newCollaboratorId) => {
 
     const { eventId } = report;
     const eId = eventId;
-    const reportPath = `${process.env.TTA_SMART_HUB_URI}/training-report/${eId}`;
+    const reportPath = `${process.env.TTA_SMART_HUB_URI}/training-report/view/${eId}`;
 
     const emailTo = filterAndDeduplicateEmails([collaborator.email]);
 
@@ -935,30 +1049,52 @@ export const trPocAdded = async (event, newPocIds) => {
 };
 
 /**
+ * Notifies the Event Creator (owner) that a new Training Report was imported into the TTA Hub
+ * (TR-28b), provided they have opted in to receiving this email immediately. Digest
+ * subscribers are covered by TRAINING_REPORT_EVENT_IMPORTED_DIGEST (TR-28c).
  *
- * @param {db.models.EventReportPilot.dataValues} report
- * @param {number} newCollaboratorId
+ * @param {{ id: number, eventId: string }} report
+ * @param {number} ownerId
  */
 export const trOwnerAdded = async (report, ownerId) => {
   if (process.env.CI) return;
   try {
-    const owner = await userById(ownerId, true);
-
     const { eventId } = report;
     if (!eventId) {
       throw new Error(
         `Missing eventId for trOwnerAdded notification on TR ${report?.id || 'unknown'}`
       );
     }
-    const eId = eventId;
-    const reportPath = `${process.env.TTA_SMART_HUB_URI}/training-report/${eId}`;
+
+    const setting = await userSettingOverridesById(
+      ownerId,
+      EMAIL_ACTIONS.EVENT_IMPORTED_TRAINING_REPORT
+    );
+    if (!setting || setting.value !== USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY) return;
+
+    const owner = await userById(ownerId, true);
+    if (!owner) {
+      throw new Error(
+        `Unable to notify owner ${ownerId} that TR ${report.id} was imported, a user with that ID does not exist`
+      );
+    }
+
+    const emailTo = filterAndDeduplicateEmails([owner.email]);
+    if (emailTo.length === 0) {
+      logger.info(
+        `Did not send tr event imported notification for ${eventId} preferences are not set or marked as "no-send"`
+      );
+      return;
+    }
+
+    const reportPath = `${process.env.TTA_SMART_HUB_URI}/training-report/${eventId}/event-summary`;
     const data = {
       displayId: eventId,
       reportPath,
       report: {
         displayId: eventId,
       },
-      emailTo: [owner.email],
+      emailTo,
       debugMessage: `MAILER: Notifying ${owner.email} that they were added as an owner to TR ${report.id}`,
       templatePath: 'tr_event_imported',
       ...referenceData(),
@@ -1040,6 +1176,8 @@ export const changesRequestedNotification = (
 // Digest reports link to the AR by id unless the DIGEST_CONFIG entry gives a reportLink
 const activityReportDigestLink = (report) => `/activity-reports/${report.id}`;
 const trainingReportDigestLink = (report) => `/training-report/view/${report.displayId}`;
+const sessionDigestLink = (session) => `/training-report/${session.eventId}/session/${session.id}`;
+const eventSummaryDigestLink = (report) => `/training-report/${report.displayId}/event-summary`;
 const monitoringDigestLink = (report) =>
   `/recipient-tta-records/${report.id}/region/${report.regionId}/monitoring`;
 
@@ -1087,6 +1225,37 @@ export const DIGEST_CONFIG = {
     actionType: EMAIL_ACTIONS.TRAINING_REPORT_POC_ADDED_DIGEST,
     logKey: 'TrainingReportPocAddedDigest',
     reportLink: trainingReportDigestLink,
+  },
+  [EMAIL_ACTIONS.TRAINING_REPORT_COLLABORATOR_ADDED_DIGEST]: {
+    settingKey: EMAIL_ACTIONS.ADDED_AS_COLLABORATOR_TRAINING_REPORT,
+    reportFetcher: trainingReportsWhereCollaboratorByDate,
+    actionType: EMAIL_ACTIONS.TRAINING_REPORT_COLLABORATOR_ADDED_DIGEST,
+    logKey: 'TrainingReportCollaboratorAddedDigest',
+    reportLink: trainingReportDigestLink,
+  },
+  [EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED_DIGEST]: {
+    settingKey: EMAIL_ACTIONS.SESSION_REVIEW_REQUESTED_TRAINING_REPORT,
+    reportFetcher: trainingReportsWhereSessionSubmittedByDate,
+    actionType: EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED_DIGEST,
+    logKey: 'TrainingReportSessionSubmittedDigest',
+    reportLink: sessionDigestLink,
+  },
+  // TR-22: sessions with changes requested on TRs the user created, collaborates on or is a
+  // Regional point of contact for, each linking to the session form
+  [EMAIL_ACTIONS.TRAINING_REPORT_SESSION_NEEDS_ACTION_DIGEST]: {
+    settingKey: EMAIL_ACTIONS.SESSION_CHANGES_REQUESTED_TRAINING_REPORT,
+    reportFetcher: trainingReportsWhereSessionNeedsActionByDate,
+    actionType: EMAIL_ACTIONS.TRAINING_REPORT_SESSION_NEEDS_ACTION_DIGEST,
+    logKey: 'TrainingReportSessionNeedsActionDigest',
+    reportLink: sessionDigestLink,
+  },
+  // TR-28c: Training Reports imported where the user is the Event Creator
+  [EMAIL_ACTIONS.TRAINING_REPORT_EVENT_IMPORTED_DIGEST]: {
+    settingKey: EMAIL_ACTIONS.EVENT_IMPORTED_TRAINING_REPORT,
+    reportFetcher: trainingReportsImportedByDate,
+    actionType: EMAIL_ACTIONS.TRAINING_REPORT_EVENT_IMPORTED_DIGEST,
+    logKey: 'TrainingReportEventImportedDigest',
+    reportLink: eventSummaryDigestLink,
   },
   // Misc-6a (TTAHUB-6062): `reports` are recipients with new monitoring reports in the
   // user's home region, each linking to the recipient's monitoring tab. Not sent when empty.

@@ -1,7 +1,7 @@
 style
   include ../email.css
 p Hello,
-p #{approverName} requested changes to Training Report #{displayId} session #{sessionName}.
+p #{approverName} requested changes to Training Report #{displayId}: #{eventName}: #{sessionName}.
 if comments
   p #{approverName} provided the following comments:
   blockquote !{comments}

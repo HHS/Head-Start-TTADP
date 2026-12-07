@@ -1,11 +1,21 @@
+import { REPORT_STATUSES, TRAINING_REPORT_STATUSES } from '@ttahub/common';
 import { Op } from 'sequelize';
 import db from '../models';
-import { REGIONAL_PD_WITH_NATIONAL_CENTERS } from './eventFlow';
+import { isSessionSubmitted, REGIONAL_PD_WITH_NATIONAL_CENTERS } from './eventFlow';
+import type { EventShape, SessionShape } from './types/event';
 
-const { EventReportPilot, sequelize } = db;
+const { EventReportPilot, SessionReportPilot, sequelize } = db;
 
 export interface TrainingReportDigestRow {
   id: number;
+  displayId: string;
+}
+
+export interface SessionDigestRow {
+  id: number;
+  /** The parent Training Report's display id, e.g. R01-TR-25-1234 */
+  eventId: string;
+  /** The session name, shown as the digest link text */
   displayId: string;
 }
 
@@ -76,4 +86,169 @@ export async function trainingReportsWherePocByDate(
     order: [['id', 'ASC']],
     raw: true,
   });
+}
+
+/**
+ * Training Reports the user was added to as an Event Collaborator within the interval (TR-20).
+ * The owner is skipped, and the user must still be a collaborator.
+ * @param userId The collaborator's user id.
+ * @param date A trusted interval expression from `frequencyToInterval`.
+ */
+export async function trainingReportsWhereCollaboratorByDate(
+  userId: number | string,
+  date: string
+): Promise<TrainingReportDigestRow[]> {
+  const id = toUserId(userId);
+  if (id === null) {
+    return [];
+  }
+
+  return EventReportPilot.findAll({
+    attributes: ['id', ['eventId', 'displayId']],
+    where: {
+      collaboratorIds: { [Op.contains]: [id] },
+      ownerId: { [Op.ne]: id },
+      id: { [Op.in]: eventsWhereUserAddedSince('collaboratorIds', id, date) },
+    },
+    order: [['id', 'ASC']],
+    raw: true,
+  });
+}
+
+/**
+ * Training Reports imported into the TTA Hub within the interval where the user is the Event
+ * Creator (TR-28c). Suspended events are skipped, since the alert is archived on suspension, as
+ * are completed events, since the digest links to the event summary form, which can't edit them.
+ * @param userId The Event Creator's user id.
+ * @param date A trusted interval expression from `frequencyToInterval`.
+ */
+export async function trainingReportsImportedByDate(
+  userId: number | string,
+  date: string
+): Promise<TrainingReportDigestRow[]> {
+  const id = toUserId(userId);
+  if (id === null) {
+    return [];
+  }
+
+  return EventReportPilot.findAll({
+    attributes: ['id', ['eventId', 'displayId']],
+    where: {
+      ownerId: id,
+      createdAt: { [Op.gt]: sequelize.literal(date) },
+      [Op.or]: [
+        { data: { status: null } },
+        {
+          data: {
+            status: {
+              [Op.notIn]: [TRAINING_REPORT_STATUSES.SUSPENDED, TRAINING_REPORT_STATUSES.COMPLETE],
+            },
+          },
+        },
+      ],
+    },
+    order: [['id', 'ASC']],
+    raw: true,
+  });
+}
+
+/**
+ * Sessions submitted or resubmitted to the user for approval within the interval (TR-21).
+ * Sessions the user has since approved or requested changes on are skipped, as are sessions
+ * since reassigned to another approver or no longer submitted (e.g. reset by a facilitation
+ * change), since `submittedAt` survives those.
+ * @param userId The approver's user id.
+ * @param date A trusted interval expression from `frequencyToInterval`.
+ */
+export async function trainingReportsWhereSessionSubmittedByDate(
+  userId: number | string,
+  date: string
+): Promise<SessionDigestRow[]> {
+  const id = toUserId(userId);
+  if (id === null) {
+    return [];
+  }
+
+  const sessions = await SessionReportPilot.findAll({
+    attributes: ['id', 'eventId', 'approverId', 'data'],
+    include: [{ model: EventReportPilot, as: 'event', attributes: ['eventId', 'data'] }],
+    where: {
+      approverId: id,
+      submittedAt: { [Op.gt]: sequelize.literal(date) },
+      [Op.or]: [
+        { data: { status: null } },
+        {
+          data: {
+            status: {
+              [Op.notIn]: [TRAINING_REPORT_STATUSES.COMPLETE, REPORT_STATUSES.NEEDS_ACTION],
+            },
+          },
+        },
+      ],
+    },
+    order: [['id', 'ASC']],
+  });
+
+  return sessions
+    .map((session) => session.get({ plain: true }))
+    .filter((session) => isSessionSubmitted(session.event as EventShape, session as SessionShape))
+    .map((session) => ({
+      id: session.id,
+      eventId: session.event.eventId,
+      displayId: session.data?.sessionName || `Session ${session.id}`,
+    }));
+}
+
+/**
+ * Sessions the approver requested changes on within the interval, on Training Reports where the
+ * user is the Event Creator, an Event Collaborator or a Regional point of contact (TR-22).
+ * Sessions since resubmitted, approved or reset no longer need action and are skipped, since
+ * `needsActionAt` survives those.
+ * @param userId The creator's, collaborator's or POC's user id.
+ * @param date A trusted interval expression from `frequencyToInterval`.
+ */
+export async function trainingReportsWhereSessionNeedsActionByDate(
+  userId: number | string,
+  date: string
+): Promise<SessionDigestRow[]> {
+  const id = toUserId(userId);
+  if (id === null) {
+    return [];
+  }
+
+  const sessions = await SessionReportPilot.findAll({
+    attributes: ['id', 'eventId', 'data'],
+    include: [
+      {
+        model: EventReportPilot,
+        as: 'event',
+        attributes: ['eventId'],
+        required: true,
+        where: {
+          [Op.or]: [
+            { ownerId: id },
+            { collaboratorIds: { [Op.contains]: [id] } },
+            // only Regional PD events with National Centers have POCs (TR-4e/f)
+            {
+              pocIds: { [Op.contains]: [id] },
+              data: { eventOrganizer: REGIONAL_PD_WITH_NATIONAL_CENTERS },
+            },
+          ],
+        },
+      },
+    ],
+    where: {
+      needsActionAt: { [Op.gt]: sequelize.literal(date) },
+      data: { status: REPORT_STATUSES.NEEDS_ACTION },
+    },
+    order: [['id', 'ASC']],
+  });
+
+  return sessions
+    .map((session) => session.get({ plain: true }))
+    .map((session) => ({
+      id: session.id,
+      eventId: session.event.eventId,
+      displayId: session.data?.sessionName || `Session ${session.id}`,
+    }));
 }

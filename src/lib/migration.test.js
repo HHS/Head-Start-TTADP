@@ -5,6 +5,7 @@ const {
   replaceValueInArray,
   replaceValueInJSONBArray,
   updateUsersFlagsEnum,
+  removeUsersFlags,
   dropAndRecreateEnum,
   updateSequence,
   addValuesToEnumIfTheyDontExist,
@@ -240,6 +241,19 @@ describe('migration', () => {
         transaction,
       });
       expect(queryInterface.sequelize.query).toHaveBeenCalledTimes(3); // Only the EXISTS check
+    });
+  });
+
+  describe('removeUsersFlags', () => {
+    afterEach(() => {
+      jest.clearAllMocks();
+    });
+
+    // The SQL itself is exercised against the real database in src/services/users.test.js.
+    it('does nothing when no flags are given', async () => {
+      const result = await removeUsersFlags(queryInterface, transaction, []);
+      expect(result).toBeNull();
+      expect(queryInterface.sequelize.query).not.toHaveBeenCalled();
     });
   });
 

@@ -292,6 +292,38 @@ const NOTIFICATION_CONFIGURATION = {
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenAddedAsPocTrainingReport',
   },
+  [NOTIFICATION_TYPES.TRAINING_REPORT_COLLABORATOR_ADDED]: {
+    textFn: ({ author }) => `${author} added you as a Collaborator on their Training Report.`,
+    actionable: false,
+    linkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    linkText: () => 'View TR',
+    archiveLabel: () => 'View TR',
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenAddedAsCollaboratorTrainingReport',
+  },
+  // TR-28a: the Event Creator needs to submit the event details of an imported Training Report
+  [NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_IMPORTED]: {
+    textFn: () => 'A Training Report is available in the TTA Hub.',
+    actionable: true,
+    linkFn: ({ displayId }) => `/training-report/${displayId}/event-summary`,
+    linkText: () => 'Take action',
+    archiveLabel: () => 'View TR',
+    // the event details may be submitted, or the event suspended or deleted
+    archiveLinkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenEventImportedTrainingReport',
+  },
+  [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED]: {
+    textFn: ({ sessionName }) => `Session: ${sessionName} submitted for approval.`,
+    actionable: true,
+    linkFn: ({ displayId, id }) => `/training-report/${displayId}/session/${id}/review`,
+    linkText: () => 'Take action',
+    archiveLabel: () => 'View TR',
+    // the session it pointed at may have been deleted
+    archiveLinkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenSessionReviewRequestedTrainingReport',
+  },
   [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED_COLLABORATOR]: {
     textFn: ({ sessionName }) => `Session: ${sessionName} submitted for approval.`,
     actionable: false,
@@ -313,6 +345,19 @@ const NOTIFICATION_CONFIGURATION = {
     settingsKey: 'inAppWhenSessionChangesRequestedTrainingReport',
   },
   [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION_COLLABORATOR]: {
+    textFn: ({ approver, sessionName }) =>
+      `${approver} has requested changes to session ${sessionName}.`,
+    actionable: true,
+    linkFn: ({ displayId, id }) => `/training-report/${displayId}/session/${id}/review`,
+    linkText: () => 'Take action',
+    archiveLabel: () => 'View TR',
+    // the session it pointed at may have been deleted
+    archiveLinkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenSessionChangesRequestedTrainingReport',
+  },
+  // TR-4e: the Regional point of contact selects the approver, so they act on the changes too
+  [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION_POC]: {
     textFn: ({ approver, sessionName }) =>
       `${approver} has requested changes to session ${sessionName}.`,
     actionable: true,
@@ -391,6 +436,8 @@ const EMAIL_ACTIONS = {
   TRAINING_REPORT_POC_ADDED_DIGEST: 'trainingReportPocAddedDigest',
   TRAINING_REPORT_COLLABORATOR_ADDED_DIGEST: 'trainingReportCollaboratorAddedDigest',
   TRAINING_REPORT_SESSION_SUBMITTED_DIGEST: 'trainingReportSessionSubmittedDigest',
+  TRAINING_REPORT_EVENT_IMPORTED_DIGEST: 'trainingReportEventImportedDigest',
+  TRAINING_REPORT_SESSION_NEEDS_ACTION_DIGEST: 'trainingReportSessionNeedsActionDigest',
   COLLABORATOR_REPORT_SUBMITTED_FOR_REVIEW: 'emailWhenCollaboratorReportSubmittedForReview',
   COLLABORATOR_REPORT_SUBMITTED_FOR_REVIEW_DIGEST: 'collaboratorReportSubmittedForReviewDigest',
   CREATOR_REPORT_SUBMITTED_FOR_REVIEW: 'emailWhenCreatorReportSubmittedForReview',
@@ -409,6 +456,7 @@ const EMAIL_ACTIONS = {
     'emailWhenSessionSubmittedCollaboratorTrainingReport',
   SESSION_REVIEW_REQUESTED_TRAINING_REPORT: 'emailWhenSessionReviewRequestedTrainingReport',
   SESSION_CHANGES_REQUESTED_TRAINING_REPORT: 'emailWhenSessionChangesRequestedTrainingReport',
+  EVENT_IMPORTED_TRAINING_REPORT: 'emailWhenEventImportedTrainingReport',
   SESSION_DETAILS_20_DAYS_CREATOR_COLLABORATOR: 'emailWhenSessionDetails20DaysCreatorCollaborator',
   SESSION_DETAILS_20_DAYS_POC: 'emailWhenSessionDetails20DaysPoc',
   NO_SESSIONS_CREATOR_COLLABORATOR: 'emailWhenNoSessionsCreatorCollaborator',
@@ -451,6 +499,7 @@ const IN_APP_NOTIFICATION_SETTING_KEYS = [
   'inAppWhenSessionSubmittedCollaboratorTrainingReport',
   'inAppWhenSessionReviewRequestedTrainingReport',
   'inAppWhenSessionChangesRequestedTrainingReport',
+  'inAppWhenEventImportedTrainingReport',
   'inAppWhenSessionDetails20DaysCreatorCollaborator',
   'inAppWhenSessionDetails20DaysPoc',
   'inAppWhenNoSessionsCreatorCollaborator',
@@ -548,11 +597,14 @@ const MAINTENANCE_TYPE = {
   IMPORT_PROCESS: 'IMPORT_PROCESS',
 };
 
+// Adding a flag needs no migration. When removing one, add a migration that calls
+// removeUsersFlags (src/lib/migration.js) so existing users don't fail model validation.
 const FEATURE_FLAGS = [
   'quality_assurance_dashboard',
   'actionable_notifications',
   'tta_timeline',
   'recipient_tta_request',
+  'tta_hours_provided_over_time',
 ];
 
 const MAINTENANCE_CATEGORY = {
@@ -561,7 +613,15 @@ const MAINTENANCE_CATEGORY = {
   IMPORT: 'IMPORT',
 };
 
-const GOAL_CREATED_VIA = ['imported', 'activityReport', 'rtr', 'admin', 'monitoring', 'merge'];
+const GOAL_CREATED_VIA = [
+  'imported',
+  'activityReport',
+  'rtr',
+  'admin',
+  'monitoring',
+  'merge',
+  'ttaRequest',
+];
 
 const FEI_PROD_GOAL_TEMPLATE_ID = 19017;
 const CLASS_MONITORING_PROD_GOAL_TEMPLATE_ID = 18172;
@@ -599,7 +659,11 @@ const VALIDATION_ALERT_SEVERITY = {
   CRITICAL: 'critical',
 };
 
+// Path HSES redirects back to after login; must match the registered redirect URI.
+const OAUTH2_CALLBACK_PATH = '/oauth2-client/login/oauth2/code/';
+
 module.exports = {
+  OAUTH2_CALLBACK_PATH,
   AR_GRANT_END_DATE_GRACE_DAYS,
   FEI_PROD_GOAL_TEMPLATE_ID,
   CLASS_MONITORING_PROD_GOAL_TEMPLATE_ID,
