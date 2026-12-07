@@ -415,12 +415,9 @@ describe('TTA hours provided over time', () => {
     );
     const sessionLinks = within(table).getAllByRole('link', { name: 'R01-TR-4' });
     expect(sessionLinks).toHaveLength(2);
-    expect(sessionLinks[0]).toHaveAttribute(
-      'href', '/training-report/R01-TR-4/session/3'
-    );
-    expect(sessionLinks[1]).toHaveAttribute(
-      'href', '/training-report/R01-TR-4/session/5'
-    );
+    sessionLinks.forEach((link) => {
+      expect(link).toHaveAttribute('href', '/training-report/view/R01-TR-4');
+    });
     expect(within(table).getAllByRole('link')).toHaveLength(4);
     expect(within(table).queryByText('12/29/2025')).not.toBeInTheDocument();
     expect(within(table).queryByText('03/02/2026')).not.toBeInTheDocument();
