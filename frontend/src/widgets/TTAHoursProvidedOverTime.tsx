@@ -6,6 +6,7 @@ import ContentFromFeedByTag from '../components/ContentFromFeedByTag';
 import Drawer from '../components/Drawer';
 import DrawerTriggerButton from '../components/DrawerTriggerButton';
 import NoResultsFound from '../components/NoResultsFound';
+import TextTrim from '../components/TextTrim';
 import WidgetContainer from '../components/WidgetContainer';
 import WidgetContainerSubtitle from '../components/WidgetContainer/WidgetContainerSubtitle';
 import fetchWidget from '../fetchers/Widgets';
@@ -36,6 +37,7 @@ type Filter = { topic: string; condition: string; query: string | number | strin
 type HoursRow = {
   startDate: string;
   duration: number;
+  hasMonitoringGoal?: boolean;
   goals: string[];
   deliveryMethods: string[];
   activityReports: { id: number; displayId: string }[];
@@ -193,6 +195,7 @@ function weekCell(
     month,
     hours,
     hasHours: matching.length > 0,
+    monitoringGoal: matching.some((row) => row.hasMonitoringGoal),
     monitoring: data.reviews.some((review: MonitoringReview) =>
       ranges.some((range) => review.startDate <= range.end && review.endDate >= range.start)
     ),
@@ -270,9 +273,9 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
           cells[0],
           {
             ...cells[1],
-            value: row.goals.map((goal) => <div key={goal}>{goal}</div>),
+            value: row.goals.map((goal) => <TextTrim key={goal} text={goal} />),
           },
-          cells[2],
+          { ...cells[2], tooltip: true },
           {
             ...cells[3],
             value: row.activityReports.map((report) => (
@@ -329,7 +332,7 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
       <WidgetContainer
         title={TITLE}
         subtitle={
-          <div className="margin-bottom-2">
+          <div className="margin-bottom-3">
             <WidgetContainerSubtitle>
               Number of hours spent on TTA activity for a given date, based on AR start date or TR
               session start date
@@ -389,7 +392,7 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
                 <span
                   className="tta-hours-monitoring-key width-6 height-6"
                   role="img"
-                  aria-label="Red outline indicates monitoring"
+                  aria-label="Red outline indicates a monitoring review or Activity Report monitoring goal"
                 />
               </div>
               <section
@@ -427,13 +430,18 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
                           </th>
                           {cells.map((cell) => {
                             const color = COLOR_SCALE[colorLevel(cell.hours)];
-                            const monitored = cell.hasHours && cell.monitoring;
+                            const monitored = cell.hasHours && (cell.monitoring || cell.monitoringGoal);
+                            const monitoringLabel = cell.monitoring && cell.monitoringGoal
+                              ? ', monitoring review and monitoring goal'
+                              : cell.monitoring
+                                ? ', monitoring review'
+                                : cell.monitoringGoal ? ', monitoring goal' : '';
                             return (
                               <td
                                 key={cell.month.format('YYYY-MM')}
                                 className={`height-6 text-center text-bold ${monitored ? 'tta-hours-monitoring' : 'border border-base-light'}`}
                                 style={{ background: color.bg, color: color.textColor }}
-                                aria-label={`${cell.month.format('MMMM YYYY')}, week ${week}: ${cell.hours.toFixed(1)} hours${monitored ? ', monitoring review' : ''}`}
+                                aria-label={`${cell.month.format('MMMM YYYY')}, week ${week}: ${cell.hours.toFixed(1)} hours${monitored ? monitoringLabel : ''}`}
                               >
                                 {cell.hasHours ? cell.hours.toFixed(1) : ''}
                               </td>

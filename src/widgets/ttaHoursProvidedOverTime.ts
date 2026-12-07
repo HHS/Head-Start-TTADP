@@ -28,6 +28,7 @@ export interface ITTAHoursOverTimeRow {
   deliveryMethods: string[];
   activityReports: ITTAHoursActivityReportRef[];
   trainingReportSessions: ITTAHoursSessionRef[];
+  hasMonitoringGoal: boolean;
 }
 
 interface IRowAccumulator {
@@ -37,6 +38,7 @@ interface IRowAccumulator {
   deliveryMethods: Set<string>;
   activityReports: ITTAHoursActivityReportRef[];
   trainingReportSessions: ITTAHoursSessionRef[];
+  hasMonitoringGoal: boolean;
 }
 
 interface IActivityReportForHours {
@@ -80,6 +82,7 @@ function getRow(rows: Map<string, IRowAccumulator>, startDate: string): IRowAccu
       deliveryMethods: new Set(),
       activityReports: [],
       trainingReportSessions: [],
+      hasMonitoringGoal: false,
     };
     rows.set(startDate, row);
   }
@@ -142,7 +145,11 @@ async function addActivityReports(
   ) as IActivityReportGoalRow[];
 
   const goalsByReport = new Map<number, string[]>();
+  const monitoringReports = new Set<number>();
   reportGoals.forEach((rg) => {
+    if (rg.goal?.goalTemplate?.standard === 'Monitoring') {
+      monitoringReports.add(rg.activityReportId);
+    }
     const label = rg.goal?.goalTemplate?.standard || rg.name || rg.goal?.name;
     if (!label) return;
     const list = goalsByReport.get(rg.activityReportId) || [];
@@ -159,6 +166,7 @@ async function addActivityReports(
       row.goals.add(g);
     });
     row.activityReports.push({ id: report.id, displayId: report.displayId });
+    row.hasMonitoringGoal ||= monitoringReports.has(report.id);
   });
 }
 
@@ -273,5 +281,6 @@ export default async function ttaHoursProvidedOverTime(
       deliveryMethods: [...row.deliveryMethods].sort(),
       activityReports: row.activityReports,
       trainingReportSessions: row.trainingReportSessions.sort((a, b) => a.id - b.id),
+      hasMonitoringGoal: row.hasMonitoringGoal,
     }));
 }

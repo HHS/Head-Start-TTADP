@@ -123,6 +123,41 @@ describe('TTA hours provided over time', () => {
     );
   });
 
+  it('outlines weeks with scoped monitoring-goal Activity Reports as well as reviews', async () => {
+    fetchWidget.mockImplementation((widget) =>
+      Promise.resolve(widget === 'ttaHoursProvidedOverTime'
+        ? [
+            hoursRow({ startDate: '2026-01-03', duration: 1, hasMonitoringGoal: true }),
+            hoursRow({ startDate: '2026-01-04', duration: 2, hasMonitoringGoal: false }),
+            hoursRow({ startDate: '2026-01-10', duration: 1, hasMonitoringGoal: true }),
+            hoursRow({ startDate: '2026-01-17', duration: 2, goals: ['Monitoring'] }),
+            hoursRow({ startDate: '2026-02-01', duration: 1 }),
+          ]
+        : [{ startDate: '2026-01-09', endDate: '2026-01-10' }])
+    );
+
+    const { rerender } = render(<TTAHoursProvidedOverTime filters={filters} />);
+    expect(await screen.findByLabelText('January 2026, week 1: 3.0 hours, monitoring goal'))
+      .toHaveClass('tta-hours-monitoring');
+    expect(screen.getByLabelText('January 2026, week 2: 1.0 hours, monitoring review and monitoring goal'))
+      .toHaveClass('tta-hours-monitoring');
+    expect(screen.getByLabelText('January 2026, week 3: 2.0 hours'))
+      .not.toHaveClass('tta-hours-monitoring');
+    expect(screen.getByLabelText('February 2026, week 1: 1.0 hours'))
+      .not.toHaveClass('tta-hours-monitoring');
+
+    rerender(
+      <TTAHoursProvidedOverTime
+        filters={[
+          { topic: 'startDate', condition: 'is within', query: '01/04/2026-02/15/2026' },
+          ...filters.slice(1),
+        ]}
+      />
+    );
+    expect(screen.getByLabelText('January 2026, week 1: 2.0 hours'))
+      .not.toHaveClass('tta-hours-monitoring');
+  });
+
   it('uses an on-or-after filter as an inclusive lower bound', async () => {
     const lowerBoundFilters = [
       { topic: 'startDate', condition: 'is on or after', query: '01/07/2026' },
@@ -364,10 +399,10 @@ describe('TTA hours provided over time', () => {
     expect(within(table).getByText('2.0')).toBeInTheDocument();
     expect(within(table).getByText('1.5')).toBeInTheDocument();
     expect(within(table).getByText('4.0')).toBeInTheDocument();
-    const goalsCell = within(table).getByText('School readiness').closest('td');
-    expect(within(goalsCell).getByText('School readiness').tagName).toBe('DIV');
-    expect(within(goalsCell).getByText('Family engagement').tagName).toBe('DIV');
-    expect(within(table).getByText('In Person; Virtual')).toBeInTheDocument();
+    const goalsCell = within(table).getByText('School readiness', { selector: 'span' }).closest('td');
+    expect(within(goalsCell).getByText('School readiness', { selector: 'span' })).toBeVisible();
+    expect(within(goalsCell).getByText('Family engagement', { selector: 'span' })).toBeVisible();
+    expect(within(table).getByText('In Person; Virtual', { selector: 'span' })).toBeVisible();
     expect(within(table).getByRole('link', { name: 'R01-AR-1' })).toHaveAttribute(
       'href', '/activity-reports/view/1'
     );
@@ -401,6 +436,51 @@ describe('TTA hours provided over time', () => {
         '02/10/2026,4.0,,,,',
       ].join('\n')
     );
+  });
+
+  it('reveals the full delivery method when the table cell overflows', async () => {
+    jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function width() {
+      if (this.closest('td[data-label="Delivery method"]')) {
+        return this.style.visibility === 'hidden' ? 300 : 100;
+      }
+      return 100;
+    });
+
+    render(<TTAHoursProvidedOverTime filters={filters} />);
+    await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring review');
+    userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
+    userEvent.click(screen.getByRole('button', { name: 'Display table' }));
+
+    const table = screen.getByRole('table', { name: 'TTA hours provided over time' });
+    const tooltipButton = within(table).getByRole('button', { name: /In Person; Virtual/ });
+    expect(tooltipButton.querySelector('.smart-hub--ellipsis')).toBeInTheDocument();
+    userEvent.click(tooltipButton);
+    expect(within(table).getByRole('tooltip')).toHaveTextContent('In Person; Virtual');
+  });
+
+  it('reveals each overflowing goal separately while keeping shorter goals on their own line', async () => {
+    jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function width() {
+      if (
+        this.closest('td[data-label="Goals"]')
+        && this.style.visibility === 'hidden'
+        && this.textContent === 'School readiness'
+      ) return 300;
+      return 100;
+    });
+
+    render(<TTAHoursProvidedOverTime filters={filters} />);
+    await screen.findByLabelText('January 2026, week 1: 3.5 hours, monitoring review');
+    userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
+    userEvent.click(screen.getByRole('button', { name: 'Display table' }));
+
+    const table = screen.getByRole('table', { name: 'TTA hours provided over time' });
+    const tooltipButton = within(table).getByRole('button', { name: /School readiness/ });
+    const goalsCell = tooltipButton.closest('td');
+    expect(tooltipButton.querySelector('.smart-hub--ellipsis')).toBeInTheDocument();
+    expect(within(goalsCell).getByText('Family engagement', { selector: 'span' })).toBeVisible();
+    expect(within(goalsCell).queryByRole('button', { name: /Family engagement/ })).not.toBeInTheDocument();
+    userEvent.click(tooltipButton);
+    expect(within(goalsCell).getByRole('tooltip')).toHaveTextContent('School readiness');
   });
 
   it.each([
@@ -539,6 +619,8 @@ describe('TTA hours provided over time', () => {
   it('offers the drawer, screenshot, and table view', async () => {
     render(<TTAHoursProvidedOverTime filters={filters} />);
     await waitFor(() => expect(fetchWidget).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('button', { name: 'About this data' }).parentElement.parentElement)
+      .toHaveClass('margin-bottom-3');
     userEvent.click(screen.getByRole('button', { name: 'About this data' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('ttahub-tta-hours-heatmap')).toBeInTheDocument();
