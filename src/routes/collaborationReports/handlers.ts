@@ -4,6 +4,11 @@ import type { Request, Response } from 'express';
 import { BAD_REQUEST, FORBIDDEN, NO_CONTENT, NOT_FOUND } from 'http-codes';
 import { USER_SETTINGS } from '../../constants';
 import handleErrors from '../../lib/apiErrorHandler';
+import {
+  COLLAB_REPORT_EDITABLE_FIELDS,
+  CREATE_ONLY_REPORT_FIELDS,
+  pickEditableFields,
+} from '../../lib/editableReportFields';
 import { collaboratorAssignedNotification } from '../../lib/mailer';
 import { collabReportToCsvRecord } from '../../lib/transform';
 import db from '../../models';
@@ -236,8 +241,7 @@ export async function downloadReports(req: Request, res: Response) {
 
 export async function saveReport(req: Request, res: Response) {
   try {
-    // Make sure there's a new report to save
-    const newReport = req.body;
+    const newReport = pickEditableFields(req.body, COLLAB_REPORT_EDITABLE_FIELDS);
     if (!newReport) {
       res.sendStatus(BAD_REQUEST);
       return;
@@ -262,9 +266,6 @@ export async function saveReport(req: Request, res: Response) {
 
     // Record who's making the change
     newReport.lastUpdatedById = userId;
-
-    // Don't allow regionId to be changed after creation
-    delete newReport.regionId;
 
     // Merge the updated report with the old
     const savedReport = await createOrUpdateReport(
@@ -417,13 +418,18 @@ export async function reviewReport(req: Request, res: Response) {
 
 export async function createReport(req: Request, res: Response) {
   try {
-    const newReport = req.body;
+    const newReport = pickEditableFields(req.body, [
+      ...COLLAB_REPORT_EDITABLE_FIELDS,
+      ...CREATE_ONLY_REPORT_FIELDS,
+    ]);
     if (!newReport) {
       res.sendStatus(BAD_REQUEST);
       return;
     }
     const userId = await currentUserId(req, res);
     newReport.submissionStatus = REPORT_STATUSES.DRAFT;
+    // No model hook sets this for collaboration reports, and the client value is dropped
+    newReport.calculatedStatus = REPORT_STATUSES.DRAFT;
     newReport.userId = userId;
     newReport.lastUpdatedById = userId;
     const user = await userById(userId);

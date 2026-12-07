@@ -16,11 +16,12 @@ export const parseValue = (value: string): string | number => {
   return parsedValue;
 };
 
-export interface UseWidgetPaging {
+export interface UseWidgetPaging<R extends WidgetSortableRow = WidgetSortableRow> {
   offset: number;
   activePage: number;
   handlePageChange: (pageNumber: number) => void;
   requestSort: (sortBy: string, direction?: SortDirection) => void;
+  sortRows: (rows: R[], sortBy: string, direction: SortDirection) => R[];
   exportRows: (exportType?: 'selected' | 'all') => void;
   sortConfig: WidgetSortConfig;
   setSortConfig: Dispatch<SetStateAction<WidgetSortConfig>>;
@@ -44,8 +45,8 @@ export default function useWidgetPaging<R extends WidgetSortableRow>(
   exportName?: string,
   exportDataName: string | null = null,
   keyColumns: string[] = []
-): UseWidgetPaging {
-  const { sortConfig, setSortConfig, requestSort } = useWidgetSorting(
+): UseWidgetPaging<R> {
+  const { sortConfig, setSortConfig, requestSort, sortRows } = useWidgetSorting(
     localStorageKey,
     defaultSortConfig,
     dataToUse,
@@ -114,6 +115,7 @@ export default function useWidgetPaging<R extends WidgetSortableRow>(
     activePage,
     handlePageChange,
     requestSort: sort,
+    sortRows,
     exportRows,
     sortConfig,
     setSortConfig,

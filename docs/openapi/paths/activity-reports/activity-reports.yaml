@@ -34,7 +34,7 @@ post:
     - activity-reports
   summary: Create a new activity report
   requestBody:
-    description: A new activity report
+    description: Editable report fields and regionId. The server assigns the author and draft status; client-supplied ownership, status, and approval timestamps are ignored.
     required: true
     content:
       application/json:
