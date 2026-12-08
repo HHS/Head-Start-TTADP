@@ -12,6 +12,13 @@ get:
         items:
           type: integer
       description: Regions to list; limited to the regions the user can read
+    - in: query
+      name: region.nin[]
+      schema:
+        type: array
+        items:
+          type: integer
+      description: Regions to leave out
   responses:
     '200':
       description: The approved TTA requests
@@ -26,3 +33,5 @@ get:
                 type: array
                 items:
                   $ref: '../../index.yaml#/components/schemas/ttaRequestListItem'
+    '400':
+      description: A region that is not a positive integer

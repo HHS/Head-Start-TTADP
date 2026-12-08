@@ -1,4 +1,5 @@
 import { TTA_REQUEST_STATUSES } from '@ttahub/common';
+
 import moment from 'moment';
 import React, { useCallback, useContext, useMemo } from 'react';
 import { DATE_DISPLAY_FORMAT } from '../../Constants';
@@ -11,35 +12,9 @@ import UserContext from '../../UserContext';
 import AddTtaRequestButton from '../AddTtaRequestButton';
 import TtaRequestsTable, { recipientRecordUrl, type TtaRequestsTableRow } from './index';
 import ttaRequestStatusLabel from './statusLabel';
+import type { TtaRequestListItem, TtaRequestListResponse } from './types';
 
-/** a request as the TTA request list endpoints return it */
-export interface ActiveTtaRequest {
-  id: number;
-  displayId: string;
-  regionId: number;
-  recipientId: number | null;
-  status: string;
-  createdAt: string;
-  creator: { id: number; name: string };
-  reviewer: { id: number; name: string } | null;
-  recipient: { id: number; name: string } | null;
-  goalTemplate: { id: number; templateName: string; standard: string | null } | null;
-  grants: { id: number; stateCode: string | null }[];
-  /** the COR the reviewer sent the request to, once they have */
-  approvers?: {
-    id: number;
-    userId: number;
-    status: string | null;
-    user: { id: number; name: string } | null;
-  }[];
-}
-
-interface ActiveTtaRequestsResponse {
-  count: number;
-  rows: ActiveTtaRequest[];
-}
-
-const NO_REQUESTS: ActiveTtaRequestsResponse = { count: 0, rows: [] };
+const NO_REQUESTS: TtaRequestListResponse = { count: 0, rows: [] };
 
 // a value a request doesn't have (yet) is left blank, which the table shows as a dash
 const BLANK = '';
@@ -132,7 +107,7 @@ const DEFAULT_SORT_CONFIG: WidgetSortConfig = {
 };
 
 // a draft may not have a recipient yet, so it has nothing to link to
-const recipientCell = (request: ActiveTtaRequest) =>
+const recipientCell = (request: TtaRequestListItem) =>
   request.recipient
     ? {
         title: COLUMNS.RECIPIENT,
@@ -144,7 +119,7 @@ const recipientCell = (request: ActiveTtaRequest) =>
     : { title: COLUMNS.RECIPIENT, value: BLANK };
 
 // the states the request's grants are in
-const stateCodes = (request: ActiveTtaRequest) =>
+const stateCodes = (request: TtaRequestListItem) =>
   [...new Set(request.grants.map((grant) => grant.stateCode).filter(Boolean))].join(', ');
 
 /*
@@ -152,11 +127,11 @@ const stateCodes = (request: ActiveTtaRequest) =>
   back for changes to them as its creator, or to any admin - in its form; any other request's
   id opens it read only, which is where its reviewer reviews it. The status reads as the status
   matrix has it for the viewing user (see statusLabel). The recipient name opens that
-  recipient's record. Assigned staff only exist once a request has been approved, so until
-  then they are blank.
+  recipient's record. The reviewer assigns staff when sending the request on to the COR, so
+  until then they are blank.
 */
 const toTableRow = (
-  request: ActiveTtaRequest,
+  request: TtaRequestListItem,
   requestUrl: (requestId: number) => string,
   viewUrl: (requestId: number) => string,
   showRecipientColumns: boolean,
@@ -190,7 +165,10 @@ const toTableRow = (
       ...(showRecipientColumns ? [{ title: COLUMNS.STATE, value: stateCodes(request) }] : []),
       { title: COLUMNS.REVIEWER, value: request.reviewer?.name ?? BLANK },
       { title: COLUMNS.APPROVER, value: request.approvers?.[0]?.user?.name ?? BLANK },
-      { title: COLUMNS.ASSIGNED_STAFF, value: BLANK },
+      {
+        title: COLUMNS.ASSIGNED_STAFF,
+        value: (request.assignedStaff ?? []).map(({ name }) => name).join(', '),
+      },
       /*
         only what the user can act on is clickable: what they can edit takes them back into
         the request's form, and what awaits their action takes them to where they review it
@@ -250,7 +228,7 @@ export default function ActiveTtaRequestsTable({
 
   // across recipients the page's filters pick the regions; a recipient's tab is its own
   const fetcher = useCallback(
-    (): Promise<ActiveTtaRequestsResponse> =>
+    (): Promise<TtaRequestListResponse> =>
       showRecipientColumns
         ? getTtaRequests(filters)
         : getTtaRequestsByRecipient(regionId, recipientId),

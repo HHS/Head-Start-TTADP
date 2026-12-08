@@ -189,6 +189,12 @@ describe('TTA request handlers', () => {
       expect(getTtaRequestsService).toHaveBeenCalledWith(SCOPED, CREATOR_ID, null, 'approved');
       expect(json).toHaveBeenCalledWith(LIST);
     });
+
+    it('hands unexpected errors to handleErrors', async () => {
+      (getTtaRequestsService as jest.Mock).mockRejectedValue(new Error('boom'));
+      await getApprovedTtaRequests(req as Request, res as Response);
+      expect(handleErrors).toHaveBeenCalled();
+    });
   });
 
   describe('getApprovedTtaRequestsByRecipient', () => {
@@ -212,6 +218,12 @@ describe('TTA request handlers', () => {
       await getApprovedTtaRequestsByRecipient(req as Request, res as Response);
       expect(sendStatus).toHaveBeenCalledWith(403);
       expect(getTtaRequestsService).not.toHaveBeenCalled();
+    });
+
+    it('hands unexpected errors to handleErrors', async () => {
+      (getTtaRequestsService as jest.Mock).mockRejectedValue(new Error('boom'));
+      await getApprovedTtaRequestsByRecipient(req as Request, res as Response);
+      expect(handleErrors).toHaveBeenCalled();
     });
   });
 

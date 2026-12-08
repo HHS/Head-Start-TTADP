@@ -526,29 +526,51 @@ describe('ttaRequests service', () => {
     let otherRecipientDraft;
     let someoneElsesDraft;
     let someoneElsesSubmitted;
+    // approved a day apart, newest for the other recipient
+    let approvedEarlier;
+    let approvedLater;
 
     beforeAll(async () => {
-      [ownDraft, otherRecipientDraft, someoneElsesDraft, someoneElsesSubmitted] = await Promise.all(
-        [
-          createTtaRequest(
-            {
-              regionId: 1,
-              recipientId: recipient.id,
-              grantIds: [grantOne.id],
-              goalTemplateId: goalTemplate.id,
-              reviewerId: reviewer.id,
-            },
-            creator.id
-          ),
-          createTtaRequest({ regionId: 1, recipientId: otherRecipient.id }, creator.id),
-          createTtaRequest({ regionId: 1, recipientId: recipient.id }, reviewer.id),
-          createTtaRequest({ regionId: 1, recipientId: recipient.id }, reviewer.id),
-        ]
-      );
-      await TtaRequest.update(
-        { status: TTA_REQUEST_STATUSES.SUBMITTED, submittedAt: new Date() },
-        { where: { id: someoneElsesSubmitted.id } }
-      );
+      [
+        ownDraft,
+        otherRecipientDraft,
+        someoneElsesDraft,
+        someoneElsesSubmitted,
+        approvedEarlier,
+        approvedLater,
+      ] = await Promise.all([
+        createTtaRequest(
+          {
+            regionId: 1,
+            recipientId: recipient.id,
+            grantIds: [grantOne.id],
+            goalTemplateId: goalTemplate.id,
+            reviewerId: reviewer.id,
+          },
+          creator.id
+        ),
+        createTtaRequest({ regionId: 1, recipientId: otherRecipient.id }, creator.id),
+        createTtaRequest({ regionId: 1, recipientId: recipient.id }, reviewer.id),
+        createTtaRequest({ regionId: 1, recipientId: recipient.id }, reviewer.id),
+        createTtaRequest({ regionId: 1, recipientId: recipient.id }, creator.id),
+        createTtaRequest({ regionId: 1, recipientId: otherRecipient.id }, creator.id),
+      ]);
+      const now = new Date();
+      const dayBefore = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+      await Promise.all([
+        TtaRequest.update(
+          { status: TTA_REQUEST_STATUSES.SUBMITTED, submittedAt: now },
+          { where: { id: someoneElsesSubmitted.id } }
+        ),
+        TtaRequest.update(
+          { status: TTA_REQUEST_STATUSES.APPROVED, approvedAt: dayBefore },
+          { where: { id: approvedEarlier.id } }
+        ),
+        TtaRequest.update(
+          { status: TTA_REQUEST_STATUSES.APPROVED, approvedAt: now },
+          { where: { id: approvedLater.id } }
+        ),
+      ]);
     });
 
     afterAll(async () => {
@@ -597,6 +619,61 @@ describe('ttaRequests service', () => {
 
     it('lists nothing outside the filtered regions', async () => {
       const { rows } = await getTtaRequests(await scopesFor({ 'region.in': [2] }), creator.id);
+      expect(rows.map((row) => row.id)).not.toContain(ownDraft.id);
+    });
+
+    it('lists a draft with no staff assigned yet', async () => {
+      const { rows } = await getTtaRequests(await scopesFor({ 'region.in': [1] }), creator.id);
+      expect(rows.find((r) => r.id === ownDraft.id).toJSON().assignedStaff).toEqual([]);
+    });
+
+    it('lists the newest requests first', async () => {
+      const { rows } = await getTtaRequests(await scopesFor({ 'region.in': [1] }), creator.id);
+      const created = rows.map((row) => new Date(row.createdAt).getTime());
+      expect(created).toEqual([...created].sort((a, b) => b - a));
+    });
+
+    it('leaves approved requests off the active list', async () => {
+      const { rows } = await getTtaRequests(await scopesFor({ 'region.in': [1] }), creator.id);
+      const ids = rows.map((row) => row.id);
+      expect(ids).not.toContain(approvedEarlier.id);
+      expect(ids).not.toContain(approvedLater.id);
+    });
+
+    it('lists approved requests newest approval first, and none that are still active', async () => {
+      const { rows } = await getTtaRequests(
+        await scopesFor({ 'region.in': [1] }),
+        creator.id,
+        null,
+        'approved'
+      );
+      const ids = rows.map((row) => row.id);
+
+      expect(ids).not.toContain(ownDraft.id);
+      expect(ids).not.toContain(someoneElsesSubmitted.id);
+      expect(ids.indexOf(approvedLater.id)).toBeLessThan(ids.indexOf(approvedEarlier.id));
+      const approvedAt = rows.map((row) => new Date(row.approvedAt).getTime());
+      expect(approvedAt).toEqual([...approvedAt].sort((a, b) => b - a));
+    });
+
+    it("lists only one recipient's approved requests", async () => {
+      const { rows } = await getTtaRequests(
+        await scopesFor({ 'region.in': [1] }),
+        creator.id,
+        recipient.id,
+        'approved'
+      );
+      const ids = rows.map((row) => row.id);
+
+      expect(ids).toContain(approvedEarlier.id);
+      expect(ids).not.toContain(approvedLater.id);
+    });
+
+    it('lists nothing in a region left out', async () => {
+      const { rows } = await getTtaRequests(
+        await scopesFor({ 'region.in': [1, 2], 'region.nin': [1] }),
+        creator.id
+      );
       expect(rows.map((row) => row.id)).not.toContain(ownDraft.id);
     });
   });
@@ -1176,6 +1253,24 @@ describe('ttaRequests service', () => {
           user: expect.objectContaining({ id: backupCor.id, name: backupCor.name }),
         }),
       ]);
+    });
+
+    it('lists the staff assigned to a request awaiting approval', async () => {
+      const submitted = await submittedRequest();
+      await reviewTtaRequest(
+        submitted,
+        { ...assigned, status: APPROVER_STATUSES.APPROVED, approverId: backupCor.id },
+        reviewer.id
+      );
+
+      const { ttaRequest: scopes } = await filtersToScopes(
+        { 'region.in': ['1'] },
+        { userId: reviewer.id }
+      );
+      const { rows } = await getTtaRequests(scopes, reviewer.id);
+      const listed = rows.find((row) => row.id === submitted.id)?.toJSON();
+
+      expect(listed?.assignedStaff).toEqual([{ id: staffMember.id, name: staffMember.name }]);
     });
 
     it('lists requests sent back for changes', async () => {
