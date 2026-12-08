@@ -2,6 +2,7 @@ import { TTA_REQUEST_STATUSES } from '@ttahub/common';
 import moment from 'moment';
 import React from 'react';
 import { DATE_DISPLAY_FORMAT } from '../../Constants';
+import ReadOnlyContent from '../../components/ReadOnlyContent';
 import type { TtaRequestResponse } from '../TtaRequestForm/types';
 
 // the reviewer has sent the request on to the COR, and so submitted their review; once the COR
@@ -26,33 +27,45 @@ export default function TtaRequestAssignmentSummary({
   flushTop = false,
 }: TtaRequestAssignmentSummaryProps): React.ReactElement {
   const hasAssignedStaff = !!ttaRequest.assignedStaff?.length;
-  // styled as TtaRequestDetails' H2s ("Goal and context")
-  const headingClassName = (isFirst: boolean) =>
-    `font-serif-xl ${flushTop && isFirst ? 'margin-top-0' : 'margin-top-4'} margin-bottom-2`;
+  // laid out as TtaRequestDetails' sections, ending 24px below the last field
+  const sectionClassName = (isFirst: boolean) =>
+    `${flushTop && isFirst ? 'margin-top-0' : 'margin-top-4'} ttahub-read-only-content-section-container__compact-end`;
+  const spacing = { title: 2, section: 0, row: 3 };
 
   return (
     <>
       {hasAssignedStaff && (
-        <>
-          <h2 className={headingClassName(true)}>TTA assignment</h2>
-          <dl className="margin-top-0 margin-bottom-3">
-            <dt className="text-bold">Assigned specialist</dt>
-            {ttaRequest.assignedStaff.map((staff) => (
-              <dd key={staff.id} className="margin-0">
-                {staff.fullName ?? staff.name}
-              </dd>
-            ))}
-          </dl>
-        </>
+        <ReadOnlyContent
+          title="TTA assignment"
+          className={sectionClassName(true)}
+          titleHeadingLevel={2}
+          titleClassName="font-serif-xl"
+          spacing={spacing}
+          sections={[
+            {
+              data: {
+                // one specialist per line, without the bullets an array would get
+                'Assigned specialist': (
+                  <>
+                    {ttaRequest.assignedStaff.map((staff) => (
+                      <div key={staff.id}>{staff.fullName ?? staff.name}</div>
+                    ))}
+                  </>
+                ),
+              },
+            },
+          ]}
+        />
       )}
       {SENT_TO_COR.includes(ttaRequest.status) && (
-        <>
-          <h2 className={headingClassName(!hasAssignedStaff)}>Review and submit</h2>
-          <dl className="margin-top-0 margin-bottom-3">
-            <dt className="text-bold">Date submitted</dt>
-            <dd className="margin-0">{formatDate(ttaRequest.submittedAt)}</dd>
-          </dl>
-        </>
+        <ReadOnlyContent
+          title="Review and submit"
+          className={sectionClassName(!hasAssignedStaff)}
+          titleHeadingLevel={2}
+          titleClassName="font-serif-xl"
+          spacing={spacing}
+          sections={[{ data: { 'Date submitted': formatDate(ttaRequest.submittedAt) } }]}
+        />
       )}
     </>
   );
