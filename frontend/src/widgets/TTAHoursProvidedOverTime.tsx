@@ -232,6 +232,11 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
       moment(row.startDate, ISO_DATE, true).isValid() && inIntervals(row.startDate, intervals)
     )
     .map((row) => {
+      const sessionLabels = row.trainingReportSessions.map((session) =>
+        session.sessionName
+          ? `${session.eventDisplayId}: ${session.sessionName}`
+          : session.eventDisplayId
+      );
       const cells = [
         { title: TABLE_HEADERS[0], value: Number(row.duration).toFixed(1) },
         { title: TABLE_HEADERS[1], value: row.goals.join('; ') },
@@ -242,13 +247,7 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
         },
         {
           title: TABLE_HEADERS[4],
-          value: row.trainingReportSessions
-            .map((session) =>
-              session.sessionName
-                ? `${session.eventDisplayId}: ${session.sessionName}`
-                : session.eventDisplayId
-            )
-            .join('; '),
+          value: sessionLabels.join('; '),
         },
       ];
       const tooltipKey = `${row.startDate}-${activePage}-${sortConfig.sortBy}-${sortConfig.direction}`;
@@ -280,12 +279,12 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
           },
           {
             ...cells[4],
-            value: row.trainingReportSessions.map((session) => (
+            value: row.trainingReportSessions.map((session, index) => (
               <div key={session.id}>
                 <Link
                   to={`/training-report/view/${session.eventDisplayId}`}
                 >
-                  {session.eventDisplayId}
+                  {sessionLabels[index]}
                 </Link>
               </div>
             )),

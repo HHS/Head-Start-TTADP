@@ -403,8 +403,10 @@ describe('TTA hours provided over time', () => {
     expect(within(table).getByRole('link', { name: 'R01-AR-2' })).toHaveAttribute(
       'href', '/activity-reports/view/2'
     );
-    const sessionLinks = within(table).getAllByRole('link', { name: 'R01-TR-4' });
-    expect(sessionLinks).toHaveLength(2);
+    const sessionLinks = [
+      within(table).getByRole('link', { name: 'R01-TR-4: Session one' }),
+      within(table).getByRole('link', { name: 'R01-TR-4' }),
+    ];
     sessionLinks.forEach((link) => {
       expect(link).toHaveAttribute('href', '/training-report/view/R01-TR-4');
     });
