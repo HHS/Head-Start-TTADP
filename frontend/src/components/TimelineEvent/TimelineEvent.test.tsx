@@ -112,6 +112,14 @@ describe('TimelineEvent', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
+  it('keeps each event on one printed page and hides the details toggle in print', () => {
+    renderEvent();
+    expect(screen.getByRole('article')).toHaveClass('no-break-within');
+    expect(
+      screen.getByRole('button', { name: /View details for Email communication/ })
+    ).toHaveClass('no-print');
+  });
+
   it('toggles with Enter and Space, exposes state and keeps focus on the button', () => {
     renderEvent();
     userEvent.tab();

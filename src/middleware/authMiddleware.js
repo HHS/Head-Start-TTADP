@@ -4,6 +4,7 @@ import { URL } from 'node:url';
 import {} from 'dotenv/config';
 import * as openidClient from 'openid-client';
 import handleErrors from '../lib/apiErrorHandler';
+import getSafeReferrerPath from '../lib/safeReferrerPath';
 import { auditLogger, hashForLogging } from '../logger';
 import { validateUserAuthForAccess } from '../services/accessValidation';
 import { currentUserId } from '../services/currentUser';
@@ -86,8 +87,7 @@ async function getOidcClient() {
 }
 
 export async function login(req, res) {
-  const referrer = req.headers.referer;
-  req.session.referrerPath = referrer ? new URL(referrer).pathname : '';
+  req.session.referrerPath = getSafeReferrerPath(req.headers.referer);
 
   try {
     const client = await getOidcClient();
