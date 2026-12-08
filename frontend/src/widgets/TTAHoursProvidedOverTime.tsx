@@ -207,6 +207,8 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
   }>({ sortBy: toSortKey('Start date'), direction: 'asc' });
   const drawerRef = useRef(null);
   const chartRef = useRef(null);
+  const widgetRef = useRef<HTMLDivElement>(null);
+  const scrollOnPageChange = useRef(false);
   const capture = useMediaCapture(chartRef, TITLE);
   const widgetFilters = filters.filter((filter) => filter.topic !== 'startDate');
   const query = filtersToQueryString(widgetFilters);
@@ -226,6 +228,12 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
   useEffect(() => {
     setActivePage(1);
   }, [data, filterKey]);
+  useEffect(() => {
+    if (scrollOnPageChange.current) {
+      widgetRef.current?.querySelector('.tta-hours-widget h2')?.scrollIntoView({ block: 'start' });
+      scrollOnPageChange.current = false;
+    }
+  }, [activePage]);
 
   const tableData = data.hours
     .filter((row) =>
@@ -318,7 +326,7 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
   const menuItems = useWidgetMenuItems(showTable, setShowTable, capture, {}, exportRows);
 
   return (
-    <>
+    <div ref={widgetRef}>
       <Drawer title={TITLE} triggerRef={drawerRef}>
         <ContentFromFeedByTag tagName="ttahub-tta-hours-heatmap" />
       </Drawer>
@@ -346,7 +354,12 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
         totalCount={tableData.length}
         offset={offset}
         perPage={ROWS_PER_PAGE}
-        handlePageChange={setActivePage}
+        handlePageChange={(page: number) => {
+          if (page !== activePage) {
+            scrollOnPageChange.current = true;
+            setActivePage(page);
+          }
+        }}
       >
         {error || loading ? null : !hasHours ? (
           <NoResultsFound />
@@ -456,6 +469,6 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
           </div>
         )}
       </WidgetContainer>
-    </>
+    </div>
   );
 }

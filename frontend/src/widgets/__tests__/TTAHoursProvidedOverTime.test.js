@@ -42,6 +42,25 @@ const readBlob = (blob) => new Promise((resolve) => {
 
 describe('TTA hours provided over time', () => {
   const capture = jest.fn();
+  const scrollIntoViewDescriptor = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype, 'scrollIntoView'
+  );
+
+  beforeAll(() => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: jest.fn(),
+      writable: true,
+    });
+  });
+
+  afterAll(() => {
+    if (scrollIntoViewDescriptor) {
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scrollIntoViewDescriptor);
+    } else {
+      delete HTMLElement.prototype.scrollIntoView;
+    }
+  });
 
   beforeEach(() => {
     jest.spyOn(Date, 'now').mockReturnValue(new Date('2026-11-17T12:00:00Z').valueOf());
@@ -603,6 +622,9 @@ describe('TTA hours provided over time', () => {
     const download = jest.spyOn(utils, 'blobToCsvDownload').mockImplementation(() => {});
     const { rerender } = render(<TTAHoursProvidedOverTime filters={filters} />);
     await screen.findByLabelText('January 2026, week 1: 7.0 hours');
+    const heading = screen.getByRole('heading', { name: 'TTA hours provided over time' });
+    const scrollToHeading = jest.fn();
+    heading.scrollIntoView = scrollToHeading;
     expect(screen.queryByTestId('pagination-card')).not.toBeInTheDocument();
     userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
     userEvent.click(screen.getByRole('button', { name: 'Display table' }));
@@ -611,13 +633,17 @@ describe('TTA hours provided over time', () => {
     expect(within(table).getByText('01/01/2026')).toBeInTheDocument();
     expect(within(table).getByText('01/10/2026')).toBeInTheDocument();
     expect(within(table).queryByText('01/11/2026')).not.toBeInTheDocument();
+    expect(scrollToHeading).not.toHaveBeenCalled();
 
     userEvent.click(screen.getByRole('button', { name: /next/i }));
+    expect(scrollToHeading).toHaveBeenCalledTimes(1);
+    expect(scrollToHeading).toHaveBeenLastCalledWith({ block: 'start' });
     expect(within(table).getAllByRole('row')).toHaveLength(11);
     expect(within(table).getByText('01/11/2026')).toBeInTheDocument();
     expect(within(table).getByText('01/20/2026')).toBeInTheDocument();
     expect(within(table).queryByText('01/01/2026')).not.toBeInTheDocument();
     userEvent.click(screen.getByRole('button', { name: /next/i }));
+    expect(scrollToHeading).toHaveBeenCalledTimes(2);
     expect(within(table).getAllByRole('row')).toHaveLength(2);
     expect(within(table).getByText('01/21/2026')).toBeInTheDocument();
 
@@ -653,6 +679,7 @@ describe('TTA hours provided over time', () => {
     expect(within(table).getByText('01/01/2026')).toBeInTheDocument();
     expect(within(table).getByText('01/05/2026')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /next/i })).not.toBeInTheDocument();
+    expect(scrollToHeading).toHaveBeenCalledTimes(2);
   });
 
   it('offers the drawer, screenshot, and table view', async () => {
