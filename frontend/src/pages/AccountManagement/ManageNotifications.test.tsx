@@ -465,6 +465,41 @@ describe('ManageNotifications', () => {
     });
   });
 
+  it('keeps saved event imported settings through an unchanged save', async () => {
+    fetchMock.get('/api/settings', [
+      ...settings,
+      { key: 'emailWhenEventImportedTrainingReport', value: 'this week' },
+      { key: 'inAppWhenEventImportedTrainingReport', value: false },
+    ]);
+    fetchMock.put('/api/settings', 204);
+
+    const { container } = renderManageNotifications();
+
+    await waitFor(() => {
+      expect(
+        container.querySelector('input[name="inAppWhenEventImportedTrainingReport"]')
+      ).not.toBeChecked();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save preferences' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Your preferences have been saved.')).toBeInTheDocument();
+    });
+
+    const lastCall = fetchMock.lastCall('/api/settings');
+    const payload = JSON.parse(String(lastCall?.[1]?.body));
+
+    expect(payload).toContainEqual({
+      key: 'emailWhenEventImportedTrainingReport',
+      value: 'this week',
+    });
+    expect(payload).toContainEqual({
+      key: 'inAppWhenEventImportedTrainingReport',
+      value: false,
+    });
+  });
+
   it('shows an error alert when updating settings fails', async () => {
     fetchMock.get('/api/settings', settings);
     fetchMock.put('/api/settings', { throws: new Error('Unable to save preferences') });
