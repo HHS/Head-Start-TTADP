@@ -43,8 +43,8 @@ const NOTES = [
 describe('TTA request notes', () => {
   describe('toNotesSummary', () => {
     it.each([
-      ['needs_action', 'TTA Request approval - needs action'],
-      ['approved', 'TTA Request approval - approved'],
+      ['needs_action', 'TTA Request - needs action'],
+      ['approved', 'TTA Request - approved'],
     ])('shows the COR acting on the request with %s', (action, phase) => {
       const [entry] = toNotesSummary([
         {
@@ -71,7 +71,7 @@ describe('TTA request notes', () => {
         },
       ]);
       expect(entry).toMatchObject({
-        phase: 'TTA Request review - sent to COR for approval',
+        phase: 'Send to COR for approval',
         role: 'Reviewer',
         note: 'Over to you',
       });
