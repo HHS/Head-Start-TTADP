@@ -283,7 +283,7 @@
     "js-beautify/glob": "^14.0.6",
     "basic-ftp": "^6.2.4",
     "filelist/minimatch": "^11.0.10",
-    "glob/minimatch": "^11.0.10",
+    "glob@npm:14/minimatch": "^11.0.10",
     "nodemon/minimatch": "^11.0.10",
     "test-exclude/minimatch": "^11.0.10",
     "test-exclude/glob": "^14.0.6",
