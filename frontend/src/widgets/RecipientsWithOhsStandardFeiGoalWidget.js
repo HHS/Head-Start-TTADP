@@ -31,7 +31,7 @@ function RecipientsWithOhsStandardFeiGoalWidget({
   const titleDrawerRef = useRef(null);
   const subtitleDrawerLinkRef = useRef(null);
 
-  const { offset, activePage, handlePageChange, requestSort, exportRows, sortConfig } =
+  const { offset, activePage, handlePageChange, requestSort, exportRows, sortConfig, sortRows } =
     useWidgetPaging(
       pageData ? pageData.headers : [],
       'recipientsWithOhsStandardFeiGoal',
@@ -45,19 +45,25 @@ function RecipientsWithOhsStandardFeiGoalWidget({
       checkBoxes,
       'RecipientsWithOhsStandardFeiGoal',
       setRecipientsPerPage,
-      ['Recipient', 'Goal_number', 'Goal_status', 'Root_cause'],
+      ['name', 'Goal_number', 'Goal_status', 'Root_cause'],
       ['Goal_created_on'],
       'recipientsWithOhsStandardFeiGoal.csv',
       null,
       ['Goal_status']
     );
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only new page data should reset the rows; the current sort is read, not watched, so sorting does not refill them
   useEffect(() => {
     try {
       // Set local data.
       setLocalLoading(true);
       const recipientToUse = pageData ? pageData.RecipientsWithOhsStandardFeiGoal : [];
-      setRecipientDataToUse(recipientToUse);
+      // Keep new rows in the order the sort header shows.
+      setRecipientDataToUse(
+        sortConfig.sortBy
+          ? sortRows(recipientToUse, sortConfig.sortBy, sortConfig.direction)
+          : recipientToUse
+      );
       setRecipientCount(recipientToUse.length);
     } finally {
       setLocalLoading(false);
@@ -136,6 +142,7 @@ function RecipientsWithOhsStandardFeiGoalWidget({
           headers={pageData ? pageData.headers : []}
           data={recipientsPerPage || []}
           firstHeading="Recipient"
+          firstHeadingSortKey="name"
           enableSorting
           sortConfig={sortConfig}
           requestSort={requestSort}
