@@ -63,8 +63,8 @@ export default function TextTrim({ text, position, hideUnderline }) {
           position: 'absolute',
           visibility: 'hidden',
           whiteSpace: 'nowrap',
-          left: '-9999px',
           top: 0,
+          left: '-9999px',
         }}
       >
         {text}
