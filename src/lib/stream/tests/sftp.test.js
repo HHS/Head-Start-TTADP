@@ -283,6 +283,16 @@ describe('SftpClient', () => {
         expect(config.hostVerifier).toBe(hostVerifier);
         expect(config.hostHash).toBe('md5');
       });
+
+      it('should hash the host key for a caller-supplied hostVerifier by default', async () => {
+        const hostVerifier = jest.fn(() => true);
+        const { hostKeySha256, ...withoutPin } = connectionSettings;
+        sftpClient = new SftpClient({ ...withoutPin, hostVerifier });
+        await expect(sftpClient.connect()).resolves.toBeUndefined();
+        const config = connectConfig();
+        expect(config.hostVerifier).toBe(hostVerifier);
+        expect(config.hostHash).toBe('sha256');
+      });
     });
 
     it('should reject on connection error', async () => {

@@ -14,6 +14,8 @@ interface ConnectConfig {
   // Expected SHA256 fingerprint of the server's host key. Accepts the `ssh-keygen -l`
   // form (`SHA256:<base64>`), bare base64, or 64 hex characters.
   hostKeySha256?: string;
+  // Hash algorithm ssh2 applies to the host key before calling hostVerifier. Defaults to
+  // 'sha256' so the verifier always receives a hex digest string, never a raw Buffer.
   hostHash?: string;
   hostVerifier?: (hashedKey: string, callback: (response) => void) => boolean;
 }
@@ -228,7 +230,7 @@ class SftpClient {
         // takes precedence; otherwise the host key must match the pinned SHA256 fingerprint.
         let verification: Pick<ConnectConfig, 'hostHash' | 'hostVerifier'>;
         if (typeof hostVerifier === 'function') {
-          verification = { hostHash, hostVerifier };
+          verification = { hostHash: hostHash ?? 'sha256', hostVerifier };
         } else {
           const expected = parseSha256Fingerprint(hostKeySha256);
           if (!expected) {
