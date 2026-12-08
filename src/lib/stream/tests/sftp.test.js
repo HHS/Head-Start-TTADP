@@ -203,24 +203,48 @@ describe('SftpClient', () => {
         return mockClient.connect.mock.calls[0][0];
       };
 
+      // Mimic ssh2's handshake: the server presents its host key during connect(), and the
+      // client only becomes ready if hostVerifier accepts it. A rejected key emits 'error'
+      // (ssh2 reports "Host denied (verification failed)") and never emits 'ready'.
+      const simulateHandshake = (presentedKeyHex) => {
+        const handlers = {};
+        mockClient.on.mockImplementation((event, callback) => {
+          handlers[event] = callback;
+          return mockClient;
+        });
+        mockClient.connect.mockImplementation((config) => {
+          if (config.hostVerifier(presentedKeyHex)) {
+            handlers.ready();
+          } else {
+            handlers.error(new Error('Host denied (verification failed)'));
+          }
+        });
+      };
+
       it('should connect when the host key matches the pinned fingerprint', async () => {
+        simulateHandshake(serverHostKeyHex);
         await expect(sftpClient.connect()).resolves.toBeUndefined();
+        expect(sftpClient.isConnected()).toBe(true);
         const config = connectConfig();
         expect(config.hostHash).toBe('sha256');
         expect(config.hostKeySha256).toBeUndefined();
-        expect(config.hostVerifier(serverHostKeyHex)).toBe(true);
         expect(auditLogger.error).not.toHaveBeenCalled();
       });
 
       it('should refuse a host key that does not match the pinned fingerprint', async () => {
-        await sftpClient.connect();
-        const config = connectConfig();
-        expect(config.hostVerifier(otherHostKeyHex)).toBe(false);
-        expect(config.hostVerifier('')).toBe(false);
-        expect(config.hostVerifier(undefined)).toBe(false);
+        simulateHandshake(otherHostKeyHex);
+        await expect(sftpClient.connect()).rejects.toThrow('Host denied (verification failed)');
+        expect(sftpClient.isConnected()).toBe(false);
         expect(auditLogger.error).toHaveBeenCalledWith(
           expect.stringContaining('SFTP host key verification failed for example.com')
         );
+      });
+
+      it('should reject empty or missing presented keys', async () => {
+        await sftpClient.connect();
+        const config = connectConfig();
+        expect(config.hostVerifier('')).toBe(false);
+        expect(config.hostVerifier(undefined)).toBe(false);
       });
 
       it('should accept a pinned fingerprint given as hex', async () => {
