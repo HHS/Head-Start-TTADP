@@ -1,3 +1,4 @@
+import useResizeObserver from '@react-hook/resize-observer';
 import PropTypes from 'prop-types';
 import React, { useEffect, useRef, useState } from 'react';
 import Tooltip from './Tooltip';
@@ -5,35 +6,34 @@ import Tooltip from './Tooltip';
 export default function TextTrim({ text, position, hideUnderline }) {
   const [isTruncated, setIsTruncated] = useState(false);
   const [containerWidth, setContainerWidth] = useState(0);
-  const visibleTextRef = useRef(null);
   const hiddenTextRef = useRef(null);
   const containerRef = useRef(null);
 
+  const checkTruncation = () => {
+    if (hiddenTextRef.current && containerRef.current) {
+      const hiddenWidth = hiddenTextRef.current.offsetWidth;
+      const computedStyle = window.getComputedStyle(containerRef.current);
+      const paddingLeft = parseFloat(computedStyle.paddingLeft) || 0;
+      const paddingRight = parseFloat(computedStyle.paddingRight) || 0;
+      const availableWidth = containerRef.current.offsetWidth - (paddingLeft + paddingRight);
+
+      setContainerWidth(availableWidth);
+      setIsTruncated(Boolean(text) && hiddenWidth > availableWidth);
+    }
+  };
+
+  useResizeObserver(containerRef, checkTruncation);
+  useResizeObserver(hiddenTextRef, checkTruncation);
+
   useEffect(() => {
-    const checkTruncation = () => {
-      if (hiddenTextRef.current && visibleTextRef.current && containerRef.current) {
-        const hiddenWidth = hiddenTextRef.current.offsetWidth;
-        const visibleWidth = visibleTextRef.current.offsetWidth;
-
-        // Calculate available width accounting for padding
-        const computedStyle = window.getComputedStyle(containerRef.current);
-        const paddingLeft = parseInt(computedStyle.paddingLeft, 10);
-        const paddingRight = parseInt(computedStyle.paddingRight, 10);
-        const availableWidth = containerRef.current.offsetWidth - (paddingLeft + paddingRight);
-
-        setContainerWidth(availableWidth);
-        setIsTruncated(hiddenWidth > visibleWidth);
-      }
-    };
-
     checkTruncation();
     window.addEventListener('resize', checkTruncation);
     return () => window.removeEventListener('resize', checkTruncation);
   }, [text]);
 
-  if (isTruncated) {
-    return (
-      <div ref={containerRef} style={{ position: 'relative' }}>
+  return (
+    <div ref={containerRef} style={{ position: 'relative' }}>
+      {isTruncated && text ? (
         <Tooltip
           displayText={text}
           tooltipText={text}
@@ -43,41 +43,22 @@ export default function TextTrim({ text, position, hideUnderline }) {
           position={position}
           hideUnderline={hideUnderline}
         />
-        {/* Hidden element for comparison */}
-        <div
-          ref={hiddenTextRef}
-          aria-hidden="true"
+      ) : (
+        <span
           style={{
-            position: 'absolute',
-            visibility: 'hidden',
+            display: 'block',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
-            top: 0,
-            left: '-9999px',
+            lineHeight: 1.7,
           }}
         >
           {text}
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div ref={containerRef} style={{ position: 'relative' }}>
-      <span
-        ref={visibleTextRef}
-        style={{
-          display: 'block',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-          lineHeight: 1.7,
-        }}
-      >
-        {text}
-      </span>
-      {/* Hidden element for comparison */}
+        </span>
+      )}
       <div
         ref={hiddenTextRef}
+        aria-hidden="true"
         style={{
           position: 'absolute',
           visibility: 'hidden',

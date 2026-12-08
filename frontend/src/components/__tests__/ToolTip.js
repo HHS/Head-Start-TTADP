@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import React from 'react';
 import Tooltip from '../Tooltip';
 
@@ -46,5 +47,13 @@ describe('Tooltip', () => {
     await expect(
       document.querySelector('.smart-hub-tooltip__underlined-text')
     ).not.toBeInTheDocument();
+  });
+
+  it('dismisses an open tooltip with Escape', () => {
+    renderTooltip('label', true, 'click to reveal', 'Full text', false);
+    userEvent.click(screen.getByRole('button', { name: /label/ }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Full text');
+    userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 });

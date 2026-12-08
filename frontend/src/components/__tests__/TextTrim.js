@@ -1,13 +1,19 @@
 import '@testing-library/jest-dom';
+import useResizeObserver from '@react-hook/resize-observer';
 import { act, render, screen } from '@testing-library/react';
 import React from 'react';
 import TextTrim from '../TextTrim';
 
+jest.mock('@react-hook/resize-observer', () => jest.fn());
+
 describe('TextTrim', () => {
-  const mockGetComputedStyle = () => ({
-    paddingLeft: '10px',
-    paddingRight: '10px',
-  });
+  const originalGetComputedStyle = window.getComputedStyle;
+  const mockGetComputedStyle = (element) => {
+    const style = originalGetComputedStyle(element);
+    style.setProperty('padding-left', '10px');
+    style.setProperty('padding-right', '10px');
+    return style;
+  };
 
   beforeAll(() => {
     window.getComputedStyle = mockGetComputedStyle;
@@ -24,6 +30,7 @@ describe('TextTrim', () => {
   });
 
   afterAll(() => {
+    window.getComputedStyle = originalGetComputedStyle;
     jest.clearAllMocks();
   });
 
@@ -40,7 +47,7 @@ describe('TextTrim', () => {
     Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
       configurable: true,
       get() {
-        if (this.className && this.className.includes('text-trim-tooltip')) return 50;
+        if (this.style.visibility === 'hidden') return 50;
         return 100;
       },
     });
@@ -77,7 +84,9 @@ describe('TextTrim', () => {
 
   it('updates truncation on window resize', async () => {
     // Initially mock text as fitting
-    jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(() => 100);
+    jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function mock() {
+      return this.style.visibility === 'hidden' ? 50 : 100;
+    });
 
     renderTextTrim('Resizable text');
 
@@ -114,6 +123,46 @@ describe('TextTrim', () => {
     expect(screen.getByTestId('tooltip')).toBeInTheDocument();
   });
 
+  it('remeasures changed text after a tooltip has appeared, including empty text', () => {
+    jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function mock() {
+      if (this.style.visibility === 'hidden') {
+        return this.textContent === 'Long text' ? 150 : 50;
+      }
+      return 100;
+    });
+
+    const { rerender } = render(<TextTrim text="Long text" />);
+    expect(screen.getByRole('button', { name: /Long text/ })).toBeInTheDocument();
+
+    rerender(<TextTrim text="Short" />);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByText('Short', { selector: 'span' })).toBeVisible();
+
+    rerender(<TextTrim text="Long text" />);
+    expect(screen.getByRole('button', { name: /Long text/ })).toBeInTheDocument();
+    rerender(<TextTrim text="" />);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('remeasures when the container changes width without a window resize', () => {
+    let containerWidth = 100;
+    jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function mock() {
+      return this.style.visibility === 'hidden' ? 70 : containerWidth;
+    });
+    const { container } = render(<TextTrim text="Resizable text" />);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+
+    containerWidth = 80;
+    const observer = useResizeObserver.mock.calls
+      .filter(([ref]) => ref.current === container.firstChild).at(-1)[1];
+    act(() => observer());
+    expect(screen.getByRole('button', { name: /Resizable text/ })).toBeInTheDocument();
+
+    containerWidth = 100;
+    act(() => observer());
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('cleans up resize event listener on unmount', () => {
     const removeEventListenerSpy = jest.spyOn(window, 'removeEventListener');
     const { unmount } = render(<TextTrim text="Test cleanup" />);
@@ -124,9 +173,6 @@ describe('TextTrim', () => {
   });
 
   it('does not crash when refs are null at checkTruncation time', () => {
-    // Covers the false branch of `if (hiddenTextRef.current && visibleTextRef.current && containerRef.current)`
-    // jsdom returns refs as null when elements are not in the layout engine;
-    // simply rendering without throwing is sufficient to cover the branch.
     expect(() => render(<TextTrim text="" />)).not.toThrow();
   });
 });

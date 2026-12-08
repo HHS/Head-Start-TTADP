@@ -1,5 +1,6 @@
 import { faker } from '@faker-js/faker';
 import { REPORT_STATUSES, TRAINING_REPORT_STATUSES } from '@ttahub/common';
+import { CREATION_METHOD } from '../constants';
 import fakerUnique from '../fakerUnique';
 import {
   ActivityRecipient,
@@ -39,6 +40,7 @@ describe('ttaHoursProvidedOverTime', () => {
   const sessionGoalTemplates = [];
   let event;
   const extraEventIds = [];
+  let createdMonitoringTemplate;
 
   let arInPerson;
   let arMultiRecipient;
@@ -212,6 +214,9 @@ describe('ttaHoursProvidedOverTime', () => {
       force: true,
     });
     await Goal.destroy({ where: { id: goals.map((g) => g.id) }, force: true });
+    if (createdMonitoringTemplate) {
+      await createdMonitoringTemplate.destroy({ force: true });
+    }
     await ActivityRecipient.destroy({
       where: { id: activityRecipients.map((a) => a.id) },
       force: true,
@@ -236,6 +241,7 @@ describe('ttaHoursProvidedOverTime', () => {
       {
         startDate: '2025-10-01',
         duration: 4.5,
+        hasMonitoringGoal: false,
         goals: ['ERSEA', 'Teaching Practices'],
         deliveryMethods: ['hybrid', 'in-person', 'virtual'],
         activityReports: [
@@ -254,6 +260,7 @@ describe('ttaHoursProvidedOverTime', () => {
       {
         startDate: '2025-11-15',
         duration: 2.96,
+        hasMonitoringGoal: false,
         goals: [],
         deliveryMethods: ['virtual'],
         activityReports: [],
@@ -267,6 +274,50 @@ describe('ttaHoursProvidedOverTime', () => {
         ],
       },
     ]);
+  });
+
+  it('marks monitoring goals only for approved Activity Reports and the scoped recipient', async () => {
+    let monitoringTemplate = await GoalTemplate.findOne({ where: { standard: 'Monitoring' } });
+    if (!monitoringTemplate) {
+      monitoringTemplate = await GoalTemplate.create({
+        templateName: `(Monitoring) ${faker.lorem.sentence()}`,
+        standard: 'Monitoring',
+        creationMethod: CREATION_METHOD.CURATED,
+      });
+      createdMonitoringTemplate = monitoringTemplate;
+    }
+
+    const monitoringReport = await makeReport({
+      startDate: '2026-03-01',
+      endDate: '2026-03-01',
+    }, [grant.id]);
+    await makeGoal(grant.id, monitoringTemplate.id, monitoringReport.id);
+    const monitoringGoal = goals[goals.length - 1];
+    await makeReport({ startDate: '2026-03-01', endDate: '2026-03-01' }, [grant.id]);
+    const otherMonitoringReport = await makeReport({
+      startDate: '2026-03-02',
+      endDate: '2026-03-02',
+    }, [grant.id, otherGrant.id]);
+    await makeGoal(otherGrant.id, monitoringTemplate.id, otherMonitoringReport.id);
+    await makeSession('2026-03-03', { duration: 1 }, [monitoringTemplate.id]);
+    const unapprovedReport = await makeReport({
+      startDate: '2026-03-03',
+      endDate: '2026-03-03',
+      calculatedStatus: REPORT_STATUSES.SUBMITTED,
+    }, [grant.id]);
+    activityReportGoals.push(await ActivityReportGoal.create({
+      activityReportId: unapprovedReport.id,
+      goalId: monitoringGoal.id,
+    }));
+
+    const result = await ttaHoursProvidedOverTime(await getScopes(recipient.id), {});
+    expect(result.filter((row) => row.startDate.startsWith('2026-03'))
+      .map(({ startDate, hasMonitoringGoal }) => ({ startDate, hasMonitoringGoal })))
+      .toEqual([
+        { startDate: '2026-03-01', hasMonitoringGoal: true },
+        { startDate: '2026-03-02', hasMonitoringGoal: false },
+        { startDate: '2026-03-03', hasMonitoringGoal: false },
+      ]);
   });
 
   it('applies "Date ended" to session end dates and preserves AR end-date filtering', async () => {
