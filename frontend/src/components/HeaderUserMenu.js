@@ -193,8 +193,7 @@ function HeaderUserMenu({
                     className="usa-nav__link"
                     href={href}
                     onClick={fn}
-                    // Keep the referrer: logout records the current page so the next login can return to it.
-                    rel="noopener"
+                    rel="noopener noreferrer"
                   >
                     <span>{label}</span>
                     {badge}

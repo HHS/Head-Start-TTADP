@@ -1,5 +1,5 @@
 diff --git a/lib/install.js b/lib/install.js
-index 3580cdd003b210dd1a93baa759c7cddb05e8c79d..f7eb8f2cf3c06d4bfd6a1d9f1b0d6c1e3a4b5c6d 100644
+index 3580cdd003b210dd1a93baa759c7cddb05e8c79d..f7eb8f2cf33ccd5999deb109ff2d98c0cf99b9a2 100644
 --- a/lib/install.js
 +++ b/lib/install.js
 @@ -5,7 +5,7 @@ const os = require('os')

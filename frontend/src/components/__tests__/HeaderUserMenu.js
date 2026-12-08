@@ -119,8 +119,6 @@ describe('HeaderUserMenu', () => {
         expect(logoutLink).toHaveAttribute('href', '/api/logout-oidc');
 
         expect(logoutLink).toHaveAttribute('rel', expect.stringContaining('noopener'));
-        // The referrer tells the server which page to return to after the next login.
-        expect(logoutLink.getAttribute('rel')).not.toContain('noreferrer');
         expect(logoutLink).not.toHaveAttribute('data-router-link');
       });
     });

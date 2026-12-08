@@ -86,60 +86,8 @@ async function getOidcClient() {
   return cachedClient;
 }
 
-// Logging out destroys the session and lands on /logout, which is never a return path. This
-// cookie carries the page the user logged out from so the next login can return there.
-export const POST_LOGOUT_RETURN_COOKIE = 'postLogoutReturnPath';
-const POST_LOGOUT_RETURN_MAX_AGE_MS = 60 * 60 * 1000;
-
-function postLogoutReturnCookieOptions() {
-  return {
-    path: '/api/login',
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-  };
-}
-
-function readCookie(req, name) {
-  const header = req.headers?.cookie;
-  if (typeof header !== 'string') {
-    return '';
-  }
-  const pair = header
-    .split(';')
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${name}=`));
-  if (!pair) {
-    return '';
-  }
-  const value = pair.slice(name.length + 1);
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    // Still report the cookie as present so login clears it; validation rejects the value.
-    return value;
-  }
-}
-
-/**
- * Returns the validated page the user logged out from, or '' if there is none.
- * The cookie value is re-checked because the browser could send anything.
- */
-function getPostLogoutReturnPath(storedPath) {
-  if (!storedPath.startsWith('/')) {
-    return '';
-  }
-  return getSafeReferrerPath(`${process.env.TTA_SMART_HUB_URI}${storedPath}`);
-}
-
 export async function login(req, res) {
-  const storedReturnPath = readCookie(req, POST_LOGOUT_RETURN_COOKIE);
-  const postLogoutReturnPath = getPostLogoutReturnPath(storedReturnPath);
-  if (storedReturnPath) {
-    res.clearCookie(POST_LOGOUT_RETURN_COOKIE, postLogoutReturnCookieOptions());
-  }
-  // Prefer the page login started from; fall back to the page the user logged out from.
-  req.session.referrerPath = getSafeReferrerPath(req.headers?.referer) || postLogoutReturnPath;
+  req.session.referrerPath = getSafeReferrerPath(req.headers.referer);
 
   try {
     const client = await getOidcClient();
@@ -395,14 +343,6 @@ function destroyLocalSession(req, res) {
  * @param {*} res - response
  */
 export async function logoutOidc(req, res) {
-  const returnPath = getSafeReferrerPath(req.headers?.referer);
-  if (returnPath) {
-    res.cookie(POST_LOGOUT_RETURN_COOKIE, returnPath, {
-      ...postLogoutReturnCookieOptions(),
-      maxAge: POST_LOGOUT_RETURN_MAX_AGE_MS,
-    });
-  }
-
   try {
     const client = await getOidcClient();
     // grab id_token before we wipe the session
