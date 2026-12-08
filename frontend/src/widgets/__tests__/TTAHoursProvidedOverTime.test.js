@@ -64,6 +64,7 @@ describe('TTA hours provided over time', () => {
 
   beforeEach(() => {
     jest.spyOn(Date, 'now').mockReturnValue(new Date('2026-11-17T12:00:00Z').valueOf());
+    jest.spyOn(window, 'scrollBy').mockImplementation(() => {});
     useMediaCapture.mockReturnValue(capture);
     fetchWidget.mockResolvedValue([
       {
@@ -678,6 +679,37 @@ describe('TTA hours provided over time', () => {
     expect(within(table).getByText('01/05/2026')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /next/i })).not.toBeInTheDocument();
     expect(scrollToHeading).toHaveBeenCalledTimes(2);
+  });
+
+  it('scrolls below the header and recipient tabs for next, numbered and previous pages', async () => {
+    const rows = Array.from({ length: 21 }, (_, index) =>
+      hoursRow({ startDate: `2026-01-${String(index + 1).padStart(2, '0')}`, duration: 1 })
+    );
+    fetchWidget.mockResolvedValue(rows);
+    render(
+      <>
+        <header className="smart-hub-header" />
+        <div className="ttahub-tabs-nav"><nav aria-label="Recipient tabs" /></div>
+        <TTAHoursProvidedOverTime filters={filters} />
+      </>
+    );
+    const header = document.querySelector('.smart-hub-header');
+    const tabs = document.querySelector('.ttahub-tabs-nav');
+    jest.spyOn(header, 'getBoundingClientRect').mockReturnValue({ bottom: 73 });
+    const tabsBounds = jest.spyOn(tabs, 'getBoundingClientRect').mockReturnValue({ bottom: 140 });
+    await screen.findByLabelText('January 2026, week 1: 7.0 hours');
+    userEvent.click(screen.getByRole('button', { name: /Open Actions for TTA hours/i }));
+    userEvent.click(screen.getByRole('button', { name: 'Display table' }));
+    expect(window.scrollBy).not.toHaveBeenCalled();
+
+    userEvent.click(screen.getByRole('button', { name: /next/i }));
+    expect(window.scrollBy).toHaveBeenLastCalledWith({ top: -156 });
+    tabsBounds.mockReturnValue({ bottom: 190 });
+    userEvent.click(screen.getByRole('button', { name: 'Page 3' }));
+    expect(window.scrollBy).toHaveBeenLastCalledWith({ top: -206 });
+    userEvent.click(screen.getByRole('button', { name: /previous/i }));
+    expect(window.scrollBy).toHaveBeenCalledTimes(3);
+    expect(window.scrollBy).toHaveBeenLastCalledWith({ top: -206 });
   });
 
   it('offers the drawer, screenshot, and table view', async () => {

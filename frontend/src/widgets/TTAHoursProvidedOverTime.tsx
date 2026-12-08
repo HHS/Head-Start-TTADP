@@ -230,7 +230,20 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
   }, [data, filterKey]);
   useEffect(() => {
     if (scrollOnPageChange.current) {
-      widgetRef.current?.querySelector('.tta-hours-widget h2')?.scrollIntoView({ block: 'start' });
+      const heading = widgetRef.current?.querySelector('.tta-hours-widget h2');
+      if (heading) {
+        heading.scrollIntoView({ block: 'start' });
+        const header = document.querySelector('.smart-hub-header');
+        const tabs = document
+          .querySelector('nav[aria-label="Recipient tabs"]')
+          ?.closest('.ttahub-tabs-nav');
+        const offset = Math.max(
+          0,
+          header?.getBoundingClientRect().bottom || 0,
+          tabs?.getBoundingClientRect().bottom || 0
+        );
+        window.scrollBy({ top: -offset - 16 });
+      }
       scrollOnPageChange.current = false;
     }
   }, [activePage]);
