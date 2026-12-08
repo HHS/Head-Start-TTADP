@@ -10840,7 +10840,7 @@ __metadata:
 
 "node-gyp@patch:node-gyp@npm%3A13.1.0#~/.yarn/patches/node-gyp-npm-13.1.0-f9d5b0b5a3.patch":
   version: 13.1.0
-  resolution: "node-gyp@patch:node-gyp@npm%3A13.1.0#~/.yarn/patches/node-gyp-npm-13.1.0-f9d5b0b5a3.patch::version=13.1.0&hash=7b7a49"
+  resolution: "node-gyp@patch:node-gyp@npm%3A13.1.0#~/.yarn/patches/node-gyp-npm-13.1.0-f9d5b0b5a3.patch::version=13.1.0&hash=c95f01"
   dependencies:
     env-paths: "npm:^2.2.0"
     exponential-backoff: "npm:^3.1.1"
@@ -10854,7 +10854,7 @@ __metadata:
     which: "npm:^7.0.0"
   bin:
     node-gyp: bin/node-gyp.js
-  checksum: 10c0/a288b41f8f6a02e6d6dd07c379b4de648600dd05d9b850bf501f56527bccef73c9c155f770d7a2de2f4c27a8e966a0043552f79a01a571a1096f00516ba99f7f
+  checksum: 10c0/3aa60b83b783a2c454b165236f0f18131661b5cc6fe27da26f2fb89caf63bc704e79eeb5c808327db01c312fd59e12b363d544ff78f07b5b67141daade02d28f
   languageName: node
   linkType: hard
 
