@@ -181,6 +181,95 @@ describe('authMiddleware', () => {
     expect(res.redirect).toHaveBeenCalled();
   });
 
+  describe('return path across logout', () => {
+    const returnCookie = (value) => `other=1; postLogoutReturnPath=${encodeURIComponent(value)}`;
+
+    it('logoutOidc stores the page the user logged out from', async () => {
+      const req = {
+        headers: { referer: 'http://localhost:3000/activity-reports?region.in[]=1' },
+        session: { destroy: jest.fn((cb) => cb?.()) },
+      };
+      const res = { redirect: jest.fn(), clearCookie: jest.fn(), cookie: jest.fn() };
+
+      await logoutOidc(req, res);
+
+      expect(res.cookie).toHaveBeenCalledWith(
+        'postLogoutReturnPath',
+        '/activity-reports?region.in[]=1',
+        expect.objectContaining({ path: '/api/login', httpOnly: true, sameSite: 'lax' })
+      );
+    });
+
+    it('logoutOidc does not store an unsafe referrer', async () => {
+      const req = {
+        headers: { referer: 'https://evil.example/activity-reports' },
+        session: { destroy: jest.fn((cb) => cb?.()) },
+      };
+      const res = { redirect: jest.fn(), clearCookie: jest.fn(), cookie: jest.fn() };
+
+      await logoutOidc(req, res);
+
+      expect(res.cookie).not.toHaveBeenCalled();
+    });
+
+    it('login from /logout returns to the page the user logged out from', async () => {
+      const req = {
+        path: '/api/login',
+        session: {},
+        headers: {
+          referer: 'http://localhost:3000/logout',
+          cookie: returnCookie('/activity-reports?region.in[]=1'),
+        },
+      };
+      const res = { redirect: jest.fn(), clearCookie: jest.fn() };
+
+      await login(req, res);
+
+      expect(req.session.referrerPath).toBe('/activity-reports?region.in[]=1');
+      expect(res.clearCookie).toHaveBeenCalledWith(
+        'postLogoutReturnPath',
+        expect.objectContaining({ path: '/api/login' })
+      );
+    });
+
+    it('login prefers a valid referrer over the stored logout page', async () => {
+      const req = {
+        path: '/api/login',
+        session: {},
+        headers: {
+          referer: 'http://localhost:3000/recipient-tta-records',
+          cookie: returnCookie('/activity-reports'),
+        },
+      };
+      const res = { redirect: jest.fn(), clearCookie: jest.fn() };
+
+      await login(req, res);
+
+      expect(req.session.referrerPath).toBe('/recipient-tta-records');
+      expect(res.clearCookie).toHaveBeenCalled();
+    });
+
+    it.each(['//evil.example', '/logout', 'https://evil.example/x', '%E0%A4%A'])(
+      'login ignores an unsafe stored logout page (%s)',
+      async (value) => {
+        const req = {
+          path: '/api/login',
+          session: {},
+          headers: {
+            referer: 'http://localhost:3000/logout',
+            cookie: `postLogoutReturnPath=${value}`,
+          },
+        };
+        const res = { redirect: jest.fn(), clearCookie: jest.fn() };
+
+        await login(req, res);
+
+        expect(req.session.referrerPath).toBe('');
+        expect(res.clearCookie).toHaveBeenCalled();
+      }
+    );
+  });
+
   it('login does not throw on a malformed referrer', async () => {
     const req = { path: '/api/login', session: {}, headers: { referer: 'not a url' } };
     const res = { redirect: jest.fn(), sendStatus: jest.fn() };
