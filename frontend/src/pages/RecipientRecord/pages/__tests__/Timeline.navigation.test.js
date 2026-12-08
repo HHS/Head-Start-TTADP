@@ -947,6 +947,25 @@ describe('timeline navigation restoration', () => {
     ]);
   });
 
+  it('lets Print retry again after a print retry of a failed restore also fails', async () => {
+    const print = jest.spyOn(window, 'print').mockImplementation(() => {});
+    getRecipientTimeline
+      .mockResolvedValueOnce(pageAt(100))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('still offline'));
+    renderTimeline(historyAt({ timelineView: view, timelinePosition: position }));
+    await screen.findByRole('alert');
+    const printButton = screen.getByRole('button', { name: 'Print to PDF' });
+    expect(printButton).toBeEnabled();
+
+    await act(async () => userEvent.click(printButton));
+
+    await waitFor(() => expect(getRecipientTimeline).toHaveBeenCalledTimes(3));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load the TTA timeline.');
+    expect(screen.getByRole('button', { name: 'Print to PDF' })).toBeEnabled();
+    expect(print).not.toHaveBeenCalled();
+  });
+
   it('stops at the new end and falls back to the saved scroll if the anchor was deleted', async () => {
     getRecipientTimeline.mockResolvedValueOnce({ count: 10, events: batch(1, 10) });
     renderTimeline(historyAt({ timelineView: view, timelinePosition: position }));
