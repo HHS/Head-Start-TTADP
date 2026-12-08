@@ -26,8 +26,9 @@ export default function TtaRequestAssignmentSummary({
   flushTop = false,
 }: TtaRequestAssignmentSummaryProps): React.ReactElement {
   const hasAssignedStaff = !!ttaRequest.assignedStaff?.length;
+  // styled as TtaRequestDetails' H2s ("Goal and context")
   const headingClassName = (isFirst: boolean) =>
-    `${flushTop && isFirst ? 'margin-top-0' : 'margin-top-4'} margin-bottom-3`;
+    `font-serif-xl ${flushTop && isFirst ? 'margin-top-0' : 'margin-top-4'} margin-bottom-2`;
 
   return (
     <>
