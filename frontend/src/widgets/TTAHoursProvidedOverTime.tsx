@@ -323,6 +323,7 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
         <ContentFromFeedByTag tagName="ttahub-tta-hours-heatmap" />
       </Drawer>
       <WidgetContainer
+        className="tta-hours-widget"
         title={TITLE}
         subtitle={
           <div className="margin-bottom-3">
