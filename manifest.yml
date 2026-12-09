@@ -39,6 +39,9 @@ applications:
       # the browser downloads that test-only packages (puppeteer, chromedriver) run at install time.
       PUPPETEER_SKIP_DOWNLOAD: "true"
       CHROMEDRIVER_SKIP_DOWNLOAD: "true"
+      # Yarn sizes its worker pool to the cell's CPU count and unpacks packages in parallel, which
+      # ran staging out of memory on a 2GB app. Two workers install within 2GB.
+      YARN_TASK_POOL_CONCURRENCY: "2"
       REACT_APP_GTM_AUTH: ((REACT_APP_GTM_AUTH))
       REACT_APP_GTM_ENABLED: ((REACT_APP_GTM_ENABLED))
       REACT_APP_GTM_ID: ((REACT_APP_GTM_ID))

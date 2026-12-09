@@ -15,4 +15,6 @@ applications:
   env:
     PUPPETEER_SKIP_DOWNLOAD: "true"
     CHROMEDRIVER_SKIP_DOWNLOAD: "true"
+    # Limit Yarn's parallel unpacking so staging stays within memory (see manifest.yml).
+    YARN_TASK_POOL_CONCURRENCY: "2"
   services: ((bound_services))
