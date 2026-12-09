@@ -5,8 +5,12 @@ const USER_DATA_EVENT = 'userData';
 
 export default function useGaUserData(user) {
   useEffect(() => {
-    // we need a user to pass user data
-    if (!user || !user.homeRegionId || !user.roles) {
+    // we need a user with valid roles to pass user data; skip the event otherwise
+    if (!user?.homeRegionId || !Array.isArray(user.roles)) {
+      return;
+    }
+
+    if (!user.roles.every((role) => role && typeof role.fullName === 'string')) {
       return;
     }
 

@@ -97,6 +97,20 @@ describe('Filter analytics events', () => {
     expect(lastEvent()).toMatchObject({ event: 'filter_pill_remove', topic: 'region' });
   });
 
+  it('does not send a pill topic that is not a configured filter', async () => {
+    renderFilterPanel([
+      ...FILTERS,
+      { id: 'filter-3', topic: 'Secret Recipient Name', condition: 'is', query: 'x' },
+    ]);
+
+    userEvent.click(
+      await screen.findByRole('button', { name: /this button removes the filter: .* is x/i })
+    );
+
+    expect(lastEvent()).toMatchObject({ event: 'filter_pill_remove', topic: undefined });
+    expect(JSON.stringify(window.dataLayer)).not.toContain('Secret Recipient Name');
+  });
+
   it('does not break filters when GTM is not loaded', async () => {
     delete window.dataLayer;
     renderFilterPanel();
