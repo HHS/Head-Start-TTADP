@@ -55,6 +55,7 @@ describe('getNotificationSubscriptions', () => {
     const res = await call({
       notification: 'WhenReportApproval',
       'region.in': '3',
+      'role.in': ['4', '7'],
       'name.ctn': 'smith',
       'changedOnly.in': 'true',
       'email.in': ['immediately', 'this week'],
@@ -67,6 +68,7 @@ describe('getNotificationSubscriptions', () => {
     expect(filtersToScopes).toHaveBeenCalledWith(
       {
         'region.in': ['3'],
+        'role.in': ['4', '7'],
         'name.ctn': ['smith'],
         'changedOnly.in': ['true'],
         'email.in': ['immediately', 'this week'],
@@ -89,6 +91,7 @@ describe('getNotificationSubscriptions', () => {
     await call({
       notification: 'WhenReportApproval',
       'region.in': '',
+      'role.in': '',
       'name.ctn': '',
       'email.in': '',
       'inApp.in': '',
@@ -114,6 +117,8 @@ describe('getNotificationSubscriptions', () => {
     [{ notification: 'WhenReportApproval', 'region.in': '1 OR 1=1' }, 'Invalid region.in'],
     [{ notification: 'WhenReportApproval', 'region.in': '0' }, 'Invalid region.in'],
     [{ notification: 'WhenReportApproval', 'region.in': ['1', 'x'] }, 'Invalid region.in'],
+    [{ notification: 'WhenReportApproval', 'role.in': '1 OR 1=1' }, 'Invalid role.in'],
+    [{ notification: 'WhenReportApproval', 'role.in': ['2', '0'] }, 'Invalid role.in'],
     [{ notification: 'WhenReportApproval', 'name.ctn': { a: 'b' } }, 'Invalid name.ctn'],
     [{ notification: 'WhenReportApproval', 'changedOnly.in': 'yes' }, 'Invalid changedOnly.in'],
     [{ notification: 'WhenReportApproval', all: 'yes' }, 'Invalid all'],

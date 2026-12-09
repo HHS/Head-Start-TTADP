@@ -155,6 +155,7 @@ export const getNotificationSubscriptions = async (
   notification,
   {
     regions = [],
+    roles = [],
     name = '',
     changedOnly = false,
     emailFrequencies = [],
@@ -167,6 +168,9 @@ export const getNotificationSubscriptions = async (
   const params = new URLSearchParams({ notification });
   regions.forEach((region) => {
     params.append('region.in', String(region));
+  });
+  roles.forEach((role) => {
+    params.append('role.in', String(role));
   });
   emailFrequencies.forEach((frequency) => {
     params.append('email.in', frequency);

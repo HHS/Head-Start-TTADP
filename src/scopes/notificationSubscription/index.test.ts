@@ -7,7 +7,7 @@ import {
 } from '../../services/notificationSubscriptions';
 import filtersToScopes from '../index';
 
-const { Permission, User, UserSettingOverrides, UserSettings } = db;
+const { Permission, Role, User, UserRole, UserSettingOverrides, UserSettings } = db;
 
 const NAME = 'zzNotificationSubscriptionScopesTest';
 const DEFAULTS_ID = 98771; // no overrides: email "never" (default), in-app on (default)
@@ -27,7 +27,12 @@ const query = async (notification: string, filters: Record<string, string[]>) =>
 
 const ids = (result: { users: { id: number }[] }) => result.users.map((u) => u.id);
 
+// two existing roles, assigned in beforeAll
+let roleA: number;
+let roleB: number;
+
 const cleanup = async () => {
+  await UserRole.destroy({ where: { userId: IDS } });
   await UserSettingOverrides.destroy({ where: { userId: IDS } });
   await Permission.destroy({ where: { userId: IDS } });
   await User.destroy({ where: { id: IDS } });
@@ -66,6 +71,13 @@ describe('notificationSubscription scopes', () => {
     const [emailSetting, inAppSetting] = await Promise.all([
       UserSettings.findOne({ where: { key: 'emailWhenReportApproval' } }),
       UserSettings.findOne({ where: { key: 'inAppWhenReportApproval' } }),
+    ]);
+
+    const roles = await Role.findAll({ attributes: ['id'], order: [['id', 'ASC']], limit: 2 });
+    [roleA, roleB] = roles.map((r) => r.id);
+    await UserRole.bulkCreate([
+      { userId: DEFAULTS_ID, roleId: roleA },
+      { userId: EMAIL_ONLY_ID, roleId: roleB },
     ]);
 
     await UserSettingOverrides.bulkCreate([
@@ -127,6 +139,19 @@ describe('notificationSubscription scopes', () => {
       'region.in': ['1', '2'],
     });
     expect(ids(both)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID]);
+  });
+
+  it('filters by role with role.in, matching any of the given roles', async () => {
+    const byRole = (roleIds: number[]) =>
+      query('WhenReportApproval', { 'name.ctn': [NAME], 'role.in': roleIds.map(String) });
+
+    expect(ids(await byRole([roleA]))).toEqual([DEFAULTS_ID]);
+    expect(ids(await byRole([roleB]))).toEqual([EMAIL_ONLY_ID]);
+    expect(ids(await byRole([roleA, roleB]))).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID]);
+
+    // invalid ids match no one instead of being ignored
+    const invalid = await query('WhenReportApproval', { 'name.ctn': [NAME], 'role.in': ['x'] });
+    expect(invalid.count).toBe(0);
   });
 
   it('filters by effective email frequency with email.in, counting defaults', async () => {

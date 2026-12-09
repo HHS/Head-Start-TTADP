@@ -24,6 +24,16 @@ get:
         items:
           type: integer
     - in: query
+      name: role.in
+      required: false
+      description: Role id; repeat to match users with any of several roles
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          type: integer
+    - in: query
       name: name.ctn
       required: false
       description: Case-insensitive search on name, email or HSES username
@@ -108,6 +118,11 @@ get:
                     homeRegionId:
                       type: integer
                       nullable: true
+                    roles:
+                      type: array
+                      description: Role abbreviations, sorted (e.g. ECS, GS)
+                      items:
+                        type: string
                     emailFrequency:
                       type: string
                       nullable: true
@@ -120,4 +135,4 @@ get:
                     inAppIsDefault:
                       type: boolean
     400:
-      description: Invalid notification, region, email, inApp, name, changedOnly, all, offset or limit
+      description: Invalid notification, region, role, email, inApp, name, changedOnly, all, offset or limit

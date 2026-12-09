@@ -15,7 +15,7 @@ import transactionWrapper from '../transactionWrapper';
 const namespace = 'ADMIN:NOTIFICATION-SUBSCRIPTIONS';
 
 // the filters this endpoint accepts, as topic.condition keys for filtersToScopes
-const FILTER_KEYS = ['region.in', 'name.ctn', 'changedOnly.in', 'email.in', 'inApp.in'];
+const FILTER_KEYS = ['region.in', 'role.in', 'name.ctn', 'changedOnly.in', 'email.in', 'inApp.in'];
 
 /** a query param's values as a list of non-empty strings, or null if any isn't a string */
 const queryValues = (value: unknown): string[] | null => {
@@ -43,7 +43,7 @@ const parseInteger = (value: unknown, fallback: number, min: number, max = Infin
 /**
  * Lists active users signed up for one notification (email and/or in-app).
  * Query params: notification (required, e.g. "WhenReportApproval"), the filters
- * region.in (repeatable home region id), name.ctn (search on name, email or HSES username),
+ * region.in (repeatable home region id), role.in (repeatable role id), name.ctn (search on name, email or HSES username),
  * changedOnly.in ("true" to only include users who changed the setting from its default),
  * email.in (repeatable email frequency, e.g. "immediately"), inApp.in ("true" or "false"),
  * offset and limit (paging; limit defaults to 10, max 100), all ("true" to return every match,
@@ -73,6 +73,7 @@ export async function getNotificationSubscriptions(req: Request, res: Response) 
 
     const isValid = {
       'region.in': (v: string) => Number.isInteger(Number(v)) && Number(v) >= 1,
+      'role.in': (v: string) => Number.isInteger(Number(v)) && Number(v) >= 1,
       'changedOnly.in': (v: string) => v === 'true' || v === 'false',
       'email.in': (v: string) => EMAIL_FREQUENCIES.includes(v),
       'inApp.in': (v: string) => v === 'true' || v === 'false',

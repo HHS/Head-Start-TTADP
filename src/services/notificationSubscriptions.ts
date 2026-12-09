@@ -8,7 +8,7 @@ import {
   type NotificationSubscriptionScopeOptions,
 } from '../scopes/notificationSubscription/utils';
 
-const { User, UserSettingOverrides, UserSettings } = db;
+const { Role, User, UserRole, UserSettingOverrides, UserSettings } = db;
 const { SITE_ACCESS } = SCOPES;
 
 const EMAIL_PREFIX = 'email';
@@ -42,6 +42,8 @@ export interface NotificationSubscriber {
   name: string;
   email: string;
   homeRegionId: number | null;
+  // role abbreviations, e.g. ['ECS', 'GS']
+  roles: string[];
   // email frequency, or null when the notification has no email channel
   emailFrequency: string | null;
   emailIsDefault: boolean;
@@ -140,10 +142,26 @@ export async function notificationSubscriptions({
     return { ...empty, count };
   }
 
-  const overrides = await UserSettingOverrides.findAll({
-    attributes: ['userId', 'userSettingId', 'value'],
-    where: { userId: rows.map((u) => u.id), userSettingId: settingIds },
-  });
+  const userIds = rows.map((u) => u.id);
+
+  const [overrides, userRoles] = await Promise.all([
+    UserSettingOverrides.findAll({
+      attributes: ['userId', 'userSettingId', 'value'],
+      where: { userId: userIds, userSettingId: settingIds },
+    }),
+    UserRole.findAll({
+      attributes: ['userId'],
+      where: { userId: userIds },
+      include: [{ model: Role, as: 'role', attributes: ['name'] }],
+    }),
+  ]);
+
+  const rolesByUser = new Map<number, string[]>();
+  for (const userRole of userRoles) {
+    const names = rolesByUser.get(userRole.userId) ?? [];
+    names.push(userRole.role.name);
+    rolesByUser.set(userRole.userId, names);
+  }
 
   // index once so full exports (no limit) stay linear in the number of users
   const overrideKey = (userId: number, settingId: number) => `${userId}:${settingId}`;
@@ -173,6 +191,7 @@ export async function notificationSubscriptions({
       name: user.name,
       email: user.email,
       homeRegionId: user.homeRegionId,
+      roles: (rolesByUser.get(user.id) ?? []).sort(),
       emailFrequency,
       emailIsDefault: !emailOverride,
       inApp,

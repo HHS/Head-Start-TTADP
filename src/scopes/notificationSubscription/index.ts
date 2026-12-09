@@ -4,11 +4,15 @@ import { withEmailFrequency } from './email';
 import { withInApp } from './inApp';
 import { withName } from './name';
 import { withHomeRegion } from './region';
+import { withRoles } from './role';
 import type { NotificationSubscriptionScopeOptions } from './utils';
 
 export const topicToQuery = {
   region: {
     in: (query: string[]) => withHomeRegion(query),
+  },
+  role: {
+    in: (query: string[]) => withRoles(query),
   },
   name: {
     ctn: (query: string[]) => withName(query),

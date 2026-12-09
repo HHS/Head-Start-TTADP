@@ -22,9 +22,21 @@ const readBlob = (blob) =>
 
 const baseUrl = '/api/admin/notification-subscriptions';
 
+const rolesUrl = '/api/admin/roles';
+
+const ROLES = [
+  { id: 3, name: 'ECS', fullName: 'Early Childhood Specialist', deletedAt: null },
+  { id: 7, name: 'GS', fullName: 'Grantee Specialist', deletedAt: null },
+  { id: 9, name: 'OLD', fullName: 'Retired Role', deletedAt: '2024-01-01T00:00:00.000Z' },
+];
+
+// requests for the table, leaving out the roles request
+const subscriptionCalls = () => fetchMock.calls(`begin:${baseUrl}`);
+
 const url = ({
   notification = 'WhenReportSubmittedForReview',
   regions = [],
+  roles = [],
   emailFrequencies = [],
   inApp = '',
   name = '',
@@ -34,6 +46,9 @@ const url = ({
   const params = new URLSearchParams({ notification });
   regions.forEach((r) => {
     params.append('region.in', r);
+  });
+  roles.forEach((r) => {
+    params.append('role.in', r);
   });
   emailFrequencies.forEach((e) => {
     params.append('email.in', e);
@@ -56,6 +71,7 @@ const ada = {
   email: 'ada@test.gov',
   hsesUsername: 'ada.l',
   homeRegionId: 1,
+  roles: [],
   emailFrequency: 'never',
   emailIsDefault: true,
   inApp: true,
@@ -68,6 +84,7 @@ const grace = {
   email: 'grace@test.gov',
   hsesUsername: 'grace.h',
   homeRegionId: 2,
+  roles: ['ECS', 'GS'],
   emailFrequency: 'this week',
   emailIsDefault: false,
   inApp: false,
@@ -89,6 +106,7 @@ const openFilters = () =>
 const applyFilters = () => userEvent.click(screen.getByRole('button', { name: /apply filters/i }));
 
 describe('NotificationSubscriptions', () => {
+  beforeEach(() => fetchMock.get(rolesUrl, ROLES));
   afterEach(() => fetchMock.restore());
 
   it('lists every notification setting from the shared constants', () => {
@@ -120,7 +138,7 @@ describe('NotificationSubscriptions', () => {
     await userEvent.click(checkbox);
 
     // the checkbox waits for apply too
-    expect(fetchMock.calls()).toHaveLength(1);
+    expect(subscriptionCalls()).toHaveLength(1);
     await applyFilters();
 
     expect(await screen.findByText('2 users')).toBeInTheDocument();
@@ -146,9 +164,9 @@ describe('NotificationSubscriptions', () => {
     expect(fileName).toBe('notification-subscriptions-WhenReportSubmittedForReview.csv');
     expect(await readBlob(blob)).toBe(
       [
-        'Name,Email address,Home region,Email,In-app',
-        'Ada Lovelace,ada@test.gov,1,Off (default),On (default)',
-        'Grace Hopper,grace@test.gov,2,Weekly digest,Off',
+        'Name,Email address,Home region,Roles,Email,In-app',
+        'Ada Lovelace,ada@test.gov,1,,Off (default),On (default)',
+        'Grace Hopper,grace@test.gov,2,"ECS, GS",Weekly digest,Off',
       ].join('\n')
     );
   });
@@ -197,6 +215,34 @@ describe('NotificationSubscriptions', () => {
     expect(fetchMock.called(url({ emailFrequencies: ['immediately', 'this week'] }))).toBe(true);
   });
 
+  it("filters by role and shows each user's roles", async () => {
+    fetchMock.get(url(), respond([ada, grace]));
+    fetchMock.get(url({ roles: ['3', '7'] }), respond([grace]));
+
+    render(<NotificationSubscriptions />);
+    await screen.findByText('2 users');
+    const graceRow = screen.getByRole('row', { name: /Grace Hopper/ });
+    expect(within(graceRow).getByText('ECS, GS')).toBeInTheDocument();
+
+    await openFilters();
+    // deleted roles aren't offered
+    selectEvent.openMenu(screen.getByLabelText('Role'));
+    expect(screen.queryByText('Retired Role')).not.toBeInTheDocument();
+    await selectEvent.select(screen.getByLabelText('Role'), [
+      'Early Childhood Specialist',
+      'Grantee Specialist',
+    ]);
+    await applyFilters();
+
+    expect(await screen.findByText('1 user')).toBeInTheDocument();
+    const rolePill = screen.getByRole('button', {
+      name: /removes the filter: Role is Early Childhood Specialist, Grantee Specialist/i,
+    });
+
+    await userEvent.click(rolePill);
+    expect(await screen.findByText('2 users')).toBeInTheDocument();
+  });
+
   it('filters by Central Office', async () => {
     fetchMock.get(url(), respond([grace]));
     fetchMock.get(url({ regions: ['14'] }), respond([{ ...grace, homeRegionId: 14 }]));
@@ -235,7 +281,7 @@ describe('NotificationSubscriptions', () => {
     await userEvent.type(screen.getByLabelText('User name, email or HSES username'), ' grace ');
 
     // nothing is requested until the filters are applied
-    expect(fetchMock.calls()).toHaveLength(1);
+    expect(subscriptionCalls()).toHaveLength(1);
     await applyFilters();
 
     expect(
@@ -282,7 +328,7 @@ describe('NotificationSubscriptions', () => {
 
     await openFilters();
     expect(screen.getByLabelText('Notification')).toHaveValue('WhenReportSubmittedForReview');
-    expect(fetchMock.calls()).toHaveLength(1);
+    expect(subscriptionCalls()).toHaveLength(1);
   });
 
   it('requests each page from the server and only pages below the table', async () => {

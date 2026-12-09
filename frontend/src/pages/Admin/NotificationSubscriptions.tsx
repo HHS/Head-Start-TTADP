@@ -7,7 +7,7 @@ import FilterPanelContainer from '../../components/filter/FilterPanelContainer';
 import FilterPills from '../../components/filter/FilterPills';
 import FilterSelect from '../../components/filter/FilterSelect';
 import WidgetContainer from '../../components/WidgetContainer';
-import { getNotificationSubscriptions } from '../../fetchers/Admin';
+import { getNotificationSubscriptions, getRoles } from '../../fetchers/Admin';
 import useFetch from '../../hooks/useFetch';
 import { widgetRowsToCsv } from '../../hooks/useWidgetExport';
 import { blobToCsvDownload } from '../../utils';
@@ -188,6 +188,7 @@ type Subscriber = {
   name: string;
   email: string;
   homeRegionId: number | null;
+  roles: string[];
   emailFrequency: string | null;
   emailIsDefault: boolean;
   inApp: boolean | null;
@@ -214,7 +215,7 @@ const DEFAULT_TAG = (
   <Tag className="bg-base-lighter text-ink text-no-uppercase margin-left-0">Default</Tag>
 );
 
-const TABLE_HEADERS = ['Email address', 'Home region', 'Email', 'In-app'];
+const TABLE_HEADERS = ['Email address', 'Home region', 'Roles', 'Email', 'In-app'];
 
 const regionLabel = (region: string | number) =>
   Number(region) === CENTRAL_OFFICE ? 'Central Office' : `Region ${region}`;
@@ -232,6 +233,7 @@ const IN_APP_LABELS: Record<string, string> = { true: 'On', false: 'Off' };
 
 const NOTIFICATION_ID = 'notification-subscriptions-notification';
 const REGION_ID = 'notification-subscriptions-region';
+const ROLE_ID = 'notification-subscriptions-role';
 const EMAIL_ID = 'notification-subscriptions-email';
 const IN_APP_ID = 'notification-subscriptions-in-app';
 const NAME_ID = 'notification-subscriptions-name';
@@ -255,9 +257,14 @@ const NOTIFICATION_LABELS: Record<string, string> = Object.fromEntries(
   NOTIFICATION_GROUPS.flatMap((group) => group.items.map((item) => [item.id, item.label]))
 );
 
+type Role = { id: number; fullName: string; deletedAt: string | null };
+type Option = { value: string; label: string };
+
 type Filters = {
   notification: string;
   regions: string[];
+  // role ids
+  roles: string[];
   // effective email frequencies to match (any of)
   emailFrequencies: string[];
   // '' for any, otherwise 'true' or 'false'
@@ -286,6 +293,11 @@ const toRows = ({ users, hasEmail, hasInApp }: SubscriptionsResponse) =>
           value: user.homeRegionId ? String(user.homeRegionId) : null,
           isDefault: false,
         },
+        {
+          title: 'Roles',
+          value: user.roles?.length ? user.roles.join(', ') : null,
+          isDefault: false,
+        },
         { title: 'Email', value: emailValue, isDefault: !!emailValue && user.emailIsDefault },
         { title: 'In-app', value: inAppValue, isDefault: !!inAppValue && user.inAppIsDefault },
       ],
@@ -298,19 +310,17 @@ type PillFilter = { id: keyof Filters; topic: string; condition: string; query: 
 // already the table title
 const PILL_CONFIG = [
   { id: 'regions', display: 'Home region', displayQuery: (q: string) => q },
+  { id: 'roles', display: 'Role', displayQuery: (q: string) => q },
   { id: 'emailFrequencies', display: 'Email', displayQuery: (q: string) => q },
   { id: 'inApp', display: 'In-app', displayQuery: (q: string) => q },
   { id: 'name', display: 'User', displayQuery: (q: string) => q },
   { id: 'changedOnly', display: 'Settings', displayQuery: (q: string) => q },
 ];
 
-const toPills = ({
-  regions,
-  emailFrequencies,
-  inApp,
-  name,
-  changedOnly,
-}: Filters): PillFilter[] => [
+const toPills = (
+  { regions, roles, emailFrequencies, inApp, name, changedOnly }: Filters,
+  roleOptions: Option[]
+): PillFilter[] => [
   ...(regions.length
     ? [
         {
@@ -320,6 +330,20 @@ const toPills = ({
           query: [...regions]
             .sort((a, b) => Number(a) - Number(b))
             .map(regionLabel)
+            .join(', '),
+        },
+      ]
+    : []),
+  ...(roles.length
+    ? [
+        {
+          id: 'roles' as const,
+          topic: 'roles',
+          condition: 'is',
+          // in the order the options are listed
+          query: roleOptions
+            .filter((o) => roles.includes(o.value))
+            .map((o) => o.label)
             .join(', '),
         },
       ]
@@ -353,8 +377,12 @@ const toPills = ({
     : []),
 ];
 
-const CLEARED: Pick<Filters, 'regions' | 'emailFrequencies' | 'inApp' | 'name' | 'changedOnly'> = {
+const CLEARED: Pick<
+  Filters,
+  'regions' | 'roles' | 'emailFrequencies' | 'inApp' | 'name' | 'changedOnly'
+> = {
   regions: [],
+  roles: [],
   emailFrequencies: [],
   inApp: '',
   name: '',
@@ -364,6 +392,7 @@ const CLEARED: Pick<Filters, 'regions' | 'emailFrequencies' | 'inApp' | 'name' |
 const INITIAL_FILTERS: Filters = {
   notification: NOTIFICATION_GROUPS[0].items[0].id,
   regions: [],
+  roles: [],
   emailFrequencies: [],
   inApp: '',
   name: '',
@@ -376,7 +405,22 @@ export default function NotificationSubscriptions() {
   const [draft, setDraft] = useState<Filters>(INITIAL_FILTERS);
   const [activePage, setActivePage] = useState(1);
 
-  const { notification, regions, emailFrequencies, inApp, name, changedOnly } = filters;
+  const { notification, regions, roles, emailFrequencies, inApp, name, changedOnly } = filters;
+
+  const { data: allRoles, error: rolesError } = useFetch(
+    [],
+    getRoles,
+    [],
+    'There was an error loading roles.'
+  ) as { data: Role[]; error: string };
+
+  const roleOptions = useMemo(
+    () =>
+      allRoles
+        .filter((role) => !role.deletedAt)
+        .map((role) => ({ value: String(role.id), label: role.fullName })),
+    [allRoles]
+  );
 
   const offset = (activePage - 1) * PER_PAGE;
 
@@ -385,6 +429,7 @@ export default function NotificationSubscriptions() {
     () =>
       getNotificationSubscriptions(notification, {
         regions,
+        roles,
         emailFrequencies,
         inApp,
         name,
@@ -392,7 +437,7 @@ export default function NotificationSubscriptions() {
         offset,
         limit: PER_PAGE,
       }),
-    [notification, regions, emailFrequencies, inApp, name, changedOnly, offset],
+    [notification, regions, roles, emailFrequencies, inApp, name, changedOnly, offset],
     'There was an error loading notification subscriptions.'
   ) as { data: SubscriptionsResponse; error: string; loading: boolean };
 
@@ -413,7 +458,7 @@ export default function NotificationSubscriptions() {
     setActivePage(1);
   };
 
-  const pills = toPills(filters);
+  const pills = toPills(filters, roleOptions);
 
   const rows = useMemo(
     () =>
@@ -434,6 +479,7 @@ export default function NotificationSubscriptions() {
     try {
       const all: SubscriptionsResponse = await getNotificationSubscriptions(notification, {
         regions,
+        roles,
         emailFrequencies,
         inApp,
         name,
@@ -454,7 +500,7 @@ export default function NotificationSubscriptions() {
     } catch {
       setExportError('There was an error exporting notification subscriptions.');
     }
-  }, [notification, regions, emailFrequencies, inApp, name, changedOnly]);
+  }, [notification, regions, roles, emailFrequencies, inApp, name, changedOnly]);
 
   const menuItems = useMemo(
     () => (count > 0 ? [{ label: 'Export table', onClick: exportTable }] : []),
@@ -514,6 +560,15 @@ export default function NotificationSubscriptions() {
               onApply={(value: string[]) => setDraft({ ...draft, regions: value })}
               mapByValue
             />
+            <Label htmlFor={ROLE_ID}>Role</Label>
+            <FilterSelect
+              inputId={ROLE_ID}
+              labelText="Role"
+              options={roleOptions}
+              selectedValues={draft.roles}
+              onApply={(value: string[]) => setDraft({ ...draft, roles: value })}
+              mapByValue
+            />
             <Label htmlFor={EMAIL_ID}>Email</Label>
             <FilterSelect
               inputId={EMAIL_ID}
@@ -566,7 +621,7 @@ export default function NotificationSubscriptions() {
           </p>
         }
         loading={loading}
-        error={error || exportError || null}
+        error={error || exportError || rolesError || null}
         titleMargin={{ bottom: 1 }}
         // the Actions menu is absolutely positioned; reserve room so long titles don't run under it
         titleGroupClassNames={`padding-left-3 ${menuItems.length ? 'padding-right-15' : 'padding-right-3'} padding-top-3 position-relative desktop:display-flex flex-justify flex-align-center flex-gap-2`}

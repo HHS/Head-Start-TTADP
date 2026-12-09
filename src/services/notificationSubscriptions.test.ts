@@ -7,7 +7,7 @@ import {
   notificationSubscriptions,
 } from './notificationSubscriptions';
 
-const { Permission, User, UserSettingOverrides, UserSettings } = db;
+const { Permission, Role, User, UserRole, UserSettingOverrides, UserSettings } = db;
 
 const NAME = 'zzNotificationSubscriptionsTest';
 const DEFAULTS_ID = 98761; // no overrides: email "never" (default), in-app on (default)
@@ -30,7 +30,11 @@ const subscriptions = async (
     ...options,
   });
 
+// names of two existing roles, given to DEFAULTS_ID in beforeAll
+let roleNames: string[];
+
 const cleanup = async () => {
+  await UserRole.destroy({ where: { userId: IDS } });
   await UserSettingOverrides.destroy({ where: { userId: IDS } });
   await Permission.destroy({ where: { userId: IDS } });
   await User.destroy({ where: { id: IDS } });
@@ -70,6 +74,14 @@ describe('notificationSubscriptions', () => {
       UserSettings.findOne({ where: { key: 'emailWhenReportApproval' } }),
       UserSettings.findOne({ where: { key: 'inAppWhenReportApproval' } }),
     ]);
+
+    const roles = await Role.findAll({
+      attributes: ['id', 'name'],
+      order: [['id', 'ASC']],
+      limit: 2,
+    });
+    roleNames = roles.map((r) => r.name).sort();
+    await UserRole.bulkCreate(roles.map((r) => ({ userId: DEFAULTS_ID, roleId: r.id })));
 
     await UserSettingOverrides.bulkCreate([
       {
@@ -119,6 +131,7 @@ describe('notificationSubscriptions', () => {
       inApp: true,
       inAppIsDefault: true,
       homeRegionId: 1,
+      roles: roleNames,
     });
     expect(emailOnly).toMatchObject({
       emailFrequency: USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY,
@@ -126,6 +139,7 @@ describe('notificationSubscriptions', () => {
       inApp: false,
       inAppIsDefault: false,
       homeRegionId: 2,
+      roles: [],
     });
   });
 
