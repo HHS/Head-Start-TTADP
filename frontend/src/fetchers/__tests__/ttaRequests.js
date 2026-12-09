@@ -1,6 +1,7 @@
 import fetchMock from 'fetch-mock';
 import {
   approveTtaRequest,
+  batchApproveTtaRequests,
   getTtaRequest,
   getTtaRequestApprovers,
   getTtaRequestAssignableStaff,
@@ -73,5 +74,15 @@ describe('TTA requests fetcher', () => {
     expect(fetchMock.lastCall()[0]).toBe('/api/tta-requests/42/approve');
     expect(fetchMock.lastOptions().method).toBe('PUT');
     expect(JSON.parse(fetchMock.lastOptions().body)).toEqual(approval);
+  });
+
+  it('approves several requests at once', async () => {
+    fetchMock.put('/api/tta-requests/approve', [{ id: 1 }, { id: 2 }]);
+
+    const approved = await batchApproveTtaRequests([1, 2]);
+
+    expect(approved).toEqual([{ id: 1 }, { id: 2 }]);
+    expect(fetchMock.lastOptions().method).toBe('PUT');
+    expect(JSON.parse(fetchMock.lastOptions().body)).toEqual({ ids: [1, 2] });
   });
 });

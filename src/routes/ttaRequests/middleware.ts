@@ -118,6 +118,13 @@ export const approveTtaRequestBodySchema = Joi.object({
   note: looseString,
 });
 
+/**
+ * The approving COR approves the requests they selected at once, without a note
+ */
+export const batchApproveTtaRequestsBodySchema = Joi.object({
+  ids: Joi.array().items(Joi.number().integer().positive()).unique().min(1).required(),
+});
+
 export function checkCreateTtaRequestBody(req: Request, res: Response, next: NextFunction) {
   const { error, value } = createTtaRequestBodySchema.validate(req.body, validationOptions);
 
@@ -172,6 +179,19 @@ export function checkReviewTtaRequestBody(req: Request, res: Response, next: Nex
 
 export function checkApproveTtaRequestBody(req: Request, res: Response, next: NextFunction) {
   const { error, value } = approveTtaRequestBodySchema.validate(req.body, validationOptions);
+
+  if (error) {
+    const msg = `${errorMessage}: ${error.message}`;
+    auditLogger.error(msg);
+    return res.status(httpCodes.BAD_REQUEST).send(msg);
+  }
+
+  req.body = value;
+  return next();
+}
+
+export function checkBatchApproveTtaRequestsBody(req: Request, res: Response, next: NextFunction) {
+  const { error, value } = batchApproveTtaRequestsBodySchema.validate(req.body, validationOptions);
 
   if (error) {
     const msg = `${errorMessage}: ${error.message}`;

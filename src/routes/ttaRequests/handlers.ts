@@ -1,3 +1,4 @@
+import { APPROVER_STATUSES } from '@ttahub/common';
 import type { Request, Response } from 'express';
 import httpCodes from 'http-codes';
 import handleErrors from '../../lib/apiErrorHandler';
@@ -334,6 +335,61 @@ export async function approveTtaRequest(req: Request, res: Response) {
       const responseBody = error.responseBody ?? { error: error.message };
       // goals may have been created or reopened before the error, so the wrapper must roll
       // them back before it sends the response
+      if ((req as Request & { inTransactionWrapper?: boolean }).inTransactionWrapper) {
+        throw Object.assign(error, { responseBody });
+      }
+      res.status(error.statusCode).json(responseBody);
+      return;
+    }
+    await handleErrors(req, res, error, logContext);
+  }
+}
+
+/**
+ * The COR approves every request they selected, or none of them: each must be awaiting their
+ * approval, and any one that isn't, or that can't be approved, rejects the whole batch
+ */
+export async function batchApproveTtaRequests(req: Request, res: Response) {
+  try {
+    // locked in a consistent order so two overlapping batches can't deadlock
+    const ids = [...(req.body.ids as number[])].sort((a, b) => a - b);
+    for (const id of ids) {
+      // the locks are taken one at a time, in order
+      await lockTtaRequest(id);
+    }
+
+    const existing = await Promise.all(ids.map((id) => ttaRequestById(id)));
+
+    if (existing.some((ttaRequest) => !ttaRequest)) {
+      res.sendStatus(httpCodes.NOT_FOUND);
+      return;
+    }
+
+    const userId = await currentUserId(req, res);
+    const user = await userById(userId);
+    const allApprovable = existing.every((ttaRequest) =>
+      new TtaRequestPolicy(user, ttaRequest.regionId, ttaRequest).canApprove()
+    );
+
+    if (!allApprovable) {
+      res.sendStatus(httpCodes.FORBIDDEN);
+      return;
+    }
+
+    const approved = [];
+    for (const ttaRequest of existing) {
+      // each approval creates goals, so they run in turn
+      approved.push(
+        await approveTtaRequestService(ttaRequest, { status: APPROVER_STATUSES.APPROVED }, userId)
+      );
+    }
+
+    respondOnceCommitted(req, () => res.json(approved));
+  } catch (error) {
+    // as when approving one request, an error that sets its own statusCode is a deliberate
+    // client response, and the wrapper must roll back the goals already created first
+    if (error?.statusCode) {
+      const responseBody = error.responseBody ?? { error: error.message };
       if ((req as Request & { inTransactionWrapper?: boolean }).inTransactionWrapper) {
         throw Object.assign(error, { responseBody });
       }

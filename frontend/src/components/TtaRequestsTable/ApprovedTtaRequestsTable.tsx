@@ -125,6 +125,8 @@ interface ApprovedTtaRequestsTableProps {
   showRecipientColumns?: boolean;
   /** the all regions page's filters, which pick the regions to list */
   filters?: { topic: string; condition: string; query: string | string[] }[];
+  /** changing it fetches the requests again, such as once some have been approved */
+  refreshKey?: number;
 }
 
 const NO_FILTERS = [];
@@ -134,6 +136,7 @@ export default function ApprovedTtaRequestsTable({
   regionId,
   showRecipientColumns = false,
   filters = NO_FILTERS,
+  refreshKey = 0,
 }: ApprovedTtaRequestsTableProps): React.ReactElement {
   // where a request lives depends on whether this table spans regions or one recipient
   const requestRoot = showRecipientColumns
@@ -156,7 +159,7 @@ export default function ApprovedTtaRequestsTable({
   const { data, loading, error } = useFetch(
     NO_REQUESTS,
     fetcher,
-    [filters, recipientId, regionId, showRecipientColumns],
+    [filters, recipientId, regionId, showRecipientColumns, refreshKey],
     'Unable to load approved TTA requests.'
   );
 

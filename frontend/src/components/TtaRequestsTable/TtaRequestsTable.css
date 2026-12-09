@@ -17,3 +17,19 @@
 .ttahub-tta-requests-table .ttahub-tta-requests-table--multiline {
   white-space: pre-line;
 }
+
+/*
+  A selectable table has its select all row (and any alert about the selection) between the
+  title group's border and the table, so the table drops its own top border, which would
+  otherwise sit as a second line under them.
+*/
+.ttahub-tta-requests-table--selectable
+  .smarthub-horizontal-table-widget.usa-table-container--scrollable
+  thead {
+  border-top: none;
+}
+
+/* USWDS gives a checkbox label a top margin, which would sit it below the selected pill */
+.ttahub-tta-requests-table__selection .usa-checkbox__label {
+  margin-top: 0;
+}

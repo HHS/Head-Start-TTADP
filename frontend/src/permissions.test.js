@@ -6,6 +6,7 @@ import {
   canCreateTtaRequest,
   canEditTtaRequest,
   canReviewerEditTtaRequest,
+  hasTtaRequestApprove,
   hasTtaRequestReadWrite,
 } from './permissions';
 
@@ -408,16 +409,31 @@ describe('canApproveTtaRequest', () => {
     reviewer: { id: 5 },
     regionId: 3,
     status: TTA_REQUEST_STATUSES.AWAITING_APPROVAL,
+    approvers: [{ userId: 7, status: null }],
   };
 
   it.each([SCOPE_IDS.APPROVE_TTA_REQUESTS, SCOPE_IDS.BACKUP_APPROVE_TTA_REQUESTS])(
-    'is true for a COR with scope %s in its region while it awaits approval',
+    'is true for the assigned COR with scope %s in its region while it awaits approval',
     (scopeId) => {
       expect(
         canApproveTtaRequest({ id: 7, permissions: [{ scopeId, regionId: 3 }] }, request)
       ).toBe(true);
     }
   );
+
+  it.each([SCOPE_IDS.APPROVE_TTA_REQUESTS, SCOPE_IDS.BACKUP_APPROVE_TTA_REQUESTS])(
+    'is false for a COR with scope %s in its region who is not the assigned approver',
+    (scopeId) => {
+      expect(
+        canApproveTtaRequest({ id: 8, permissions: [{ scopeId, regionId: 3 }] }, request)
+      ).toBe(false);
+    }
+  );
+
+  it('is false when the request has no approver yet', () => {
+    const cor = { id: 7, permissions: [{ scopeId: SCOPE_IDS.APPROVE_TTA_REQUESTS, regionId: 3 }] };
+    expect(canApproveTtaRequest(cor, { ...request, approvers: [] })).toBe(false);
+  });
 
   it('is false for a COR in another region', () => {
     const cor = { id: 7, permissions: [{ scopeId: SCOPE_IDS.APPROVE_TTA_REQUESTS, regionId: 4 }] };
@@ -445,5 +461,24 @@ describe('canApproveTtaRequest', () => {
   it('is false without a user or request', () => {
     expect(canApproveTtaRequest(null, request)).toBe(false);
     expect(canApproveTtaRequest({ id: 7, permissions: [] }, null)).toBe(false);
+  });
+});
+
+describe('hasTtaRequestApprove', () => {
+  it.each([SCOPE_IDS.APPROVE_TTA_REQUESTS, SCOPE_IDS.BACKUP_APPROVE_TTA_REQUESTS])(
+    'is true with scope %s in any region',
+    (scopeId) => {
+      expect(hasTtaRequestApprove({ permissions: [{ scopeId, regionId: 4 }] })).toBe(true);
+    }
+  );
+
+  it('is false without a COR scope', () => {
+    expect(
+      hasTtaRequestApprove({
+        permissions: [{ scopeId: SCOPE_IDS.REVIEW_TTA_REQUESTS, regionId: 4 }],
+      })
+    ).toBe(false);
+    expect(hasTtaRequestApprove({})).toBe(false);
+    expect(hasTtaRequestApprove(null)).toBe(false);
   });
 });

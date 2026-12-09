@@ -1,15 +1,27 @@
+import { Alert, Button, ModalToggleButton } from '@trussworks/react-uswds';
+import type { ModalRef } from '@trussworks/react-uswds/lib/components/Modal/Modal';
 import { TTA_REQUEST_STATUSES } from '@ttahub/common';
 import moment from 'moment';
-import React, { useCallback, useContext, useMemo } from 'react';
+import React, { useCallback, useContext, useMemo, useRef, useState } from 'react';
+import AppLoadingContext from '../../AppLoadingContext';
 import { DATE_DISPLAY_FORMAT } from '../../Constants';
-import { getTtaRequests, getTtaRequestsByRecipient } from '../../fetchers/ttaRequests';
+import {
+  batchApproveTtaRequests,
+  getTtaRequests,
+  getTtaRequestsByRecipient,
+} from '../../fetchers/ttaRequests';
 import useFetch from '../../hooks/useFetch';
 import type { WidgetSortConfig } from '../../hooks/useWidgetSorting';
 import { ttaRequestViewPath } from '../../pages/TtaRequestForm/constants';
-import isAdmin from '../../permissions';
+import isAdmin, { canApproveTtaRequest, hasTtaRequestApprove } from '../../permissions';
 import UserContext from '../../UserContext';
 import AddTtaRequestButton from '../AddTtaRequestButton';
-import TtaRequestsTable, { recipientRecordUrl, type TtaRequestsTableRow } from './index';
+import VanillaModal from '../VanillaModal';
+import TtaRequestsTable, {
+  recipientRecordUrl,
+  type TtaRequestsTableCheckboxes,
+  type TtaRequestsTableRow,
+} from './index';
 import ttaRequestStatusLabel from './statusLabel';
 
 /** a request as the TTA request list endpoints return it */
@@ -45,6 +57,11 @@ const NO_REQUESTS: ActiveTtaRequestsResponse = { count: 0, rows: [] };
 const BLANK = '';
 
 const EXPORT_FILE_NAME = 'active-tta-requests.csv';
+
+export const APPROVE_SELECTED_LABEL = 'Approve selected requests';
+export const NOT_APPROVER_MESSAGE =
+  'If you would like to approve multiple requests, select only those you are the approver on and use the actions menu to approve.';
+export const BATCH_APPROVE_ERROR = 'Unable to approve the selected TTA requests.';
 
 // the widget title is an h2, so the empty state picks up at h3. Only those who can create
 // a request are offered one, as the activity report alerts do.
@@ -218,6 +235,10 @@ interface ActiveTtaRequestsTableProps {
   filters?: { topic: string; condition: string; query: string | string[] }[];
   /** whether the empty state offers to start a new request */
   canCreate: boolean;
+  /** changing it fetches the requests again */
+  refreshKey?: number;
+  /** once the COR has approved the requests they selected, which moves them to approved */
+  onBatchApproved?: () => void;
 }
 
 const NO_FILTERS = [];
@@ -228,6 +249,8 @@ export default function ActiveTtaRequestsTable({
   showRecipientColumns = false,
   filters = NO_FILTERS,
   canCreate,
+  refreshKey = 0,
+  onBatchApproved = () => {},
 }: ActiveTtaRequestsTableProps): React.ReactElement {
   // the table is also shown outside of a signed-in user's pages, so there may be no user
   const { user } = (useContext(UserContext) || {}) as {
@@ -235,6 +258,9 @@ export default function ActiveTtaRequestsTable({
   };
   const userId: number | null = user?.id ?? null;
   const userIsAdmin = !!isAdmin(user);
+  const { setIsAppLoading } = (useContext(AppLoadingContext) || {}) as {
+    setIsAppLoading?: (isLoading: boolean) => void;
+  };
   // where a request lives depends on whether this table spans regions or one recipient
   const requestRoot = showRecipientColumns
     ? '/tta-requests'
@@ -260,7 +286,7 @@ export default function ActiveTtaRequestsTable({
   const { data, loading, error } = useFetch(
     NO_REQUESTS,
     fetcher,
-    [filters, recipientId, regionId, showRecipientColumns],
+    [filters, recipientId, regionId, showRecipientColumns, refreshKey],
     'Unable to load TTA requests.'
   );
 
@@ -272,30 +298,126 @@ export default function ActiveTtaRequestsTable({
     [data, requestUrl, viewUrl, showRecipientColumns, userId, userIsAdmin]
   );
 
+  /*
+    Rows can be selected across recipients on the all regions page, to export them or, for a
+    COR, to approve the ones awaiting their approval all at once.
+  */
+  const enableCheckboxes = showRecipientColumns;
+  const [checkboxes, setCheckboxes] = useState<TtaRequestsTableCheckboxes>({});
+  const [approveError, setApproveError] = useState('');
+  const modalRef = useRef<ModalRef>(null);
+
+  const selectedRequests = useMemo(
+    () => (data || NO_REQUESTS).rows.filter((request) => checkboxes[request.id]),
+    [checkboxes, data]
+  );
+  const canApproveRequest = useCallback(
+    (request: ActiveTtaRequest) => canApproveTtaRequest(user, request),
+    [user]
+  );
+  const canApproveSelected =
+    selectedRequests.length > 0 && selectedRequests.every(canApproveRequest);
+  // only a COR is told to narrow their selection; anyone else is only selecting to export
+  const showNotApproverAlert =
+    hasTtaRequestApprove(user) && selectedRequests.some((request) => !canApproveRequest(request));
+
+  const extraMenuItems = useMemo(
+    () =>
+      canApproveSelected
+        ? [
+            {
+              label: APPROVE_SELECTED_LABEL,
+              onClick: () => modalRef.current?.toggleModal(undefined, true),
+            },
+          ]
+        : [],
+    [canApproveSelected]
+  );
+
+  const approveSelected = async () => {
+    setApproveError('');
+    setIsAppLoading?.(true);
+    try {
+      await batchApproveTtaRequests(selectedRequests.map((request) => request.id));
+      setCheckboxes({});
+      onBatchApproved();
+    } catch {
+      setApproveError(BATCH_APPROVE_ERROR);
+    } finally {
+      modalRef.current?.toggleModal(undefined, false);
+      setIsAppLoading?.(false);
+    }
+  };
+
+  const alerts =
+    showNotApproverAlert || approveError ? (
+      <div className="padding-x-3 padding-bottom-2">
+        {showNotApproverAlert && (
+          <Alert type="error" headingLevel="h3" slim>
+            {NOT_APPROVER_MESSAGE}
+          </Alert>
+        )}
+        {approveError && (
+          <Alert type="error" headingLevel="h3" slim>
+            {approveError}
+          </Alert>
+        )}
+      </div>
+    ) : null;
+
   return (
-    <TtaRequestsTable
-      title="Active TTA requests"
-      /*
+    <>
+      <TtaRequestsTable
+        title="Active TTA requests"
+        /*
         the two pages don't share a FilterContext, so their sort keys would collide
         if they used the same name
       */
-      sortStorageKey={
-        showRecipientColumns ? 'all-active-tta-requests-table' : 'active-tta-requests-table'
-      }
-      exportFileName={EXPORT_FILE_NAME}
-      firstHeading={COLUMNS.REQUEST_ID}
-      headers={showRecipientColumns ? HEADERS_WITH_RECIPIENT : HEADERS}
-      stringSortColumns={
-        showRecipientColumns ? STRING_SORT_COLUMNS_WITH_RECIPIENT : STRING_SORT_COLUMNS
-      }
-      dateSortColumns={DATE_SORT_COLUMNS}
-      defaultSortConfig={DEFAULT_SORT_CONFIG}
-      rows={rows}
-      loading={loading}
-      error={error}
-      emptyState={emptyState(`${requestRoot}/new`, canCreate)}
-      // Status stays frozen to the right as the table scrolls horizontally
-      stickyLastDataColumn
-    />
+        sortStorageKey={
+          showRecipientColumns ? 'all-active-tta-requests-table' : 'active-tta-requests-table'
+        }
+        exportFileName={EXPORT_FILE_NAME}
+        firstHeading={COLUMNS.REQUEST_ID}
+        headers={showRecipientColumns ? HEADERS_WITH_RECIPIENT : HEADERS}
+        stringSortColumns={
+          showRecipientColumns ? STRING_SORT_COLUMNS_WITH_RECIPIENT : STRING_SORT_COLUMNS
+        }
+        dateSortColumns={DATE_SORT_COLUMNS}
+        defaultSortConfig={DEFAULT_SORT_CONFIG}
+        rows={rows}
+        loading={loading}
+        error={error}
+        emptyState={emptyState(`${requestRoot}/new`, canCreate)}
+        // Status stays frozen to the right as the table scrolls horizontally
+        stickyLastDataColumn
+        enableCheckboxes={enableCheckboxes}
+        checkboxes={checkboxes}
+        setCheckboxes={setCheckboxes}
+        extraMenuItems={extraMenuItems}
+        aboveTable={alerts}
+      />
+      {enableCheckboxes && (
+        <VanillaModal
+          modalRef={modalRef}
+          id="batch-approve-tta-requests"
+          heading="Are you sure you want to continue?"
+        >
+          <div>
+            <p className="usa-prose">All selected TTA requests will be approved.</p>
+            <ModalToggleButton
+              closer
+              modalRef={modalRef}
+              data-focus="true"
+              className="margin-right-1"
+            >
+              Cancel
+            </ModalToggleButton>
+            <Button type="button" className="usa-button--subtle" onClick={approveSelected}>
+              Continue
+            </Button>
+          </div>
+        </VanillaModal>
+      )}
+    </>
   );
 }
