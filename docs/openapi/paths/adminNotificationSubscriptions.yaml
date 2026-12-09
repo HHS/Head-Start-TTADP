@@ -37,6 +37,23 @@ get:
         type: boolean
         default: false
     - in: query
+      name: email
+      required: false
+      description: Effective email frequency (saved preference, else default); repeat to match any of several
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          type: string
+          enum: [never, immediately, today, this week, this month]
+    - in: query
+      name: inApp
+      required: false
+      description: Effective in-app value (saved preference, else default). Filtering on a channel the notification doesn't have returns no users.
+      schema:
+        type: boolean
+    - in: query
       name: offset
       required: false
       schema:
@@ -103,4 +120,4 @@ get:
                     inAppIsDefault:
                       type: boolean
     400:
-      description: Invalid notification, region, name, changedOnly, all, offset or limit
+      description: Invalid notification, region, email, inApp, name, changedOnly, all, offset or limit

@@ -75,6 +75,26 @@ describe('getNotificationSubscriptions', () => {
     );
   });
 
+  it('parses the email and in-app filters', async () => {
+    (notificationSubscriptions as jest.Mock).mockResolvedValue({});
+    await call({
+      notification: 'WhenReportApproval',
+      email: ['immediately', 'this week'],
+      inApp: 'false',
+    });
+    expect(notificationSubscriptions).toHaveBeenCalledWith(
+      expect.objectContaining({ emailFrequencies: ['immediately', 'this week'], inApp: false })
+    );
+  });
+
+  it('treats empty email and in-app filters as unset', async () => {
+    (notificationSubscriptions as jest.Mock).mockResolvedValue({});
+    await call({ notification: 'WhenReportApproval', email: '', inApp: '' });
+    expect(notificationSubscriptions).toHaveBeenCalledWith(
+      expect.objectContaining({ emailFrequencies: undefined, inApp: undefined })
+    );
+  });
+
   it('accepts multiple regions', async () => {
     (notificationSubscriptions as jest.Mock).mockResolvedValue({});
     await call({ notification: 'WhenReportApproval', region: ['1', '4'] });
@@ -98,6 +118,9 @@ describe('getNotificationSubscriptions', () => {
     [{ notification: 'WhenReportApproval', name: ['a', 'b'] }, 'Invalid name'],
     [{ notification: 'WhenReportApproval', changedOnly: 'yes' }, 'Invalid changedOnly'],
     [{ notification: 'WhenReportApproval', all: 'yes' }, 'Invalid all'],
+    [{ notification: 'WhenReportApproval', email: 'sometimes' }, 'Invalid email'],
+    [{ notification: 'WhenReportApproval', email: ["never' OR 1=1"] }, 'Invalid email'],
+    [{ notification: 'WhenReportApproval', inApp: 'yes' }, 'Invalid inApp'],
     [{ notification: 'WhenReportApproval', offset: '-1' }, 'Invalid offset or limit'],
     [{ notification: 'WhenReportApproval', limit: '0' }, 'Invalid offset or limit'],
     [{ notification: 'WhenReportApproval', limit: '101' }, 'Invalid offset or limit'],

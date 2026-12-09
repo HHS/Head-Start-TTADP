@@ -29,6 +29,10 @@ export interface NotificationSubscriptionFilters {
   regions?: number[];
   name?: string;
   changedOnly?: boolean;
+  // effective email frequencies to match (any of)
+  emailFrequencies?: string[];
+  // effective in-app value to match
+  inApp?: boolean;
   offset?: number;
   // null returns every match, e.g. for export
   limit?: number | null;
@@ -84,15 +88,47 @@ const overrideUserIds = (settingIds: number[], valueSql?: string) => {
 };
 
 /**
- * Where clause for users whose effective value (override, else default) turns the channel on.
+ * Where clause for users whose effective value (override, else default) matches, given whether
+ * the default matches and SQL conditions for an override that matches and one that doesn't.
  */
-const channelOn = (setting: { id: number; default: unknown }, channel: 'email' | 'inApp') => {
-  if (isOn[channel](setting.default)) {
-    // on by default: everyone except those who turned it off
-    return { id: { [Op.notIn]: overrideUserIds([setting.id], CHANNEL_SQL[channel].off) } };
-  }
-  // off by default: only those who turned it on
-  return { id: { [Op.in]: overrideUserIds([setting.id], CHANNEL_SQL[channel].on) } };
+const effectiveValueMatches = (
+  settingId: number,
+  defaultMatches: boolean,
+  matchSql: string,
+  nonMatchSql: string
+) =>
+  defaultMatches
+    ? // the default matches: everyone except those whose override doesn't
+      { id: { [Op.notIn]: overrideUserIds([settingId], nonMatchSql) } }
+    : // the default doesn't match: only those whose override does
+      { id: { [Op.in]: overrideUserIds([settingId], matchSql) } };
+
+/**
+ * Where clause for users whose effective value turns the channel on (on = true) or off.
+ */
+const channelIs = (
+  setting: { id: number; default: unknown },
+  channel: 'email' | 'inApp',
+  on = true
+) => {
+  const { on: onSql, off: offSql } = CHANNEL_SQL[channel];
+  const defaultOn = isOn[channel](setting.default);
+  return on
+    ? effectiveValueMatches(setting.id, defaultOn, onSql, offSql)
+    : effectiveValueMatches(setting.id, !defaultOn, offSql, onSql);
+};
+
+/**
+ * Where clause for users whose effective email frequency is one of the given values.
+ */
+const emailFrequencyIn = (setting: { id: number; default: unknown }, frequencies: string[]) => {
+  const list = frequencies.map((f) => `${sequelize.escape(JSON.stringify(f))}::jsonb`).join(', ');
+  return effectiveValueMatches(
+    setting.id,
+    frequencies.includes(setting.default as string),
+    `"value" IN (${list})`,
+    `"value" NOT IN (${list})`
+  );
 };
 
 /**
@@ -107,6 +143,8 @@ export async function notificationSubscriptions({
   regions,
   name,
   changedOnly = false,
+  emailFrequencies,
+  inApp,
   offset = 0,
   limit = DEFAULT_LIMIT,
 }: NotificationSubscriptionFilters): Promise<NotificationSubscriptionsResponse> {
@@ -130,7 +168,11 @@ export async function notificationSubscriptions({
     users: [],
   };
 
-  if (!settings.length) {
+  // filtering on a channel the notification doesn't have matches no one
+  const missingFilteredChannel =
+    (emailFrequencies?.length && !emailSetting) || (inApp !== undefined && !inAppSetting);
+
+  if (!settings.length || missingFilteredChannel) {
     return empty;
   }
 
@@ -144,8 +186,8 @@ export async function notificationSubscriptions({
     },
     {
       [Op.or]: [
-        ...(emailSetting ? [channelOn(emailSetting, 'email')] : []),
-        ...(inAppSetting ? [channelOn(inAppSetting, 'inApp')] : []),
+        ...(emailSetting ? [channelIs(emailSetting, 'email')] : []),
+        ...(inAppSetting ? [channelIs(inAppSetting, 'inApp')] : []),
       ],
     },
   ];
@@ -155,6 +197,12 @@ export async function notificationSubscriptions({
   }
   if (regions?.length) {
     conditions.push({ homeRegionId: regions });
+  }
+  if (emailFrequencies?.length) {
+    conditions.push(emailFrequencyIn(emailSetting, emailFrequencies));
+  }
+  if (inApp !== undefined) {
+    conditions.push(channelIs(inAppSetting, 'inApp', inApp));
   }
   if (name) {
     const pattern = `%${escapeLike(name)}%`;

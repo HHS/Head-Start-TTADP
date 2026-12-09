@@ -153,12 +153,27 @@ export const updateLegacyUsers = async (id, data) => {
 
 export const getNotificationSubscriptions = async (
   notification,
-  { regions = [], name = '', changedOnly = false, offset = 0, limit = 10, all = false } = {}
+  {
+    regions = [],
+    name = '',
+    changedOnly = false,
+    emailFrequencies = [],
+    inApp = '',
+    offset = 0,
+    limit = 10,
+    all = false,
+  } = {}
 ) => {
   const params = new URLSearchParams({ notification });
   regions.forEach((region) => {
     params.append('region', String(region));
   });
+  emailFrequencies.forEach((frequency) => {
+    params.append('email', frequency);
+  });
+  if (inApp) {
+    params.set('inApp', inApp);
+  }
   if (name) {
     params.set('name', name);
   }

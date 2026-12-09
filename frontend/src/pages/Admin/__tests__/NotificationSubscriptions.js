@@ -25,6 +25,8 @@ const baseUrl = '/api/admin/notification-subscriptions';
 const url = ({
   notification = 'WhenReportSubmittedForReview',
   regions = [],
+  emailFrequencies = [],
+  inApp = '',
   name = '',
   changedOnly = true,
   offset = 0,
@@ -33,6 +35,12 @@ const url = ({
   regions.forEach((r) => {
     params.append('region', r);
   });
+  emailFrequencies.forEach((e) => {
+    params.append('email', e);
+  });
+  if (inApp) {
+    params.set('inApp', inApp);
+  }
   if (name) {
     params.set('name', name);
   }
@@ -158,6 +166,35 @@ describe('NotificationSubscriptions', () => {
     expect(
       await screen.findByText('There was an error exporting notification subscriptions.')
     ).toBeInTheDocument();
+  });
+
+  it('filters by email frequency and in-app value', async () => {
+    fetchMock.get(url(), respond([ada, grace]));
+    fetchMock.get(
+      url({ emailFrequencies: ['immediately', 'this week'], inApp: 'false' }),
+      respond([grace])
+    );
+
+    render(<NotificationSubscriptions />);
+    await screen.findByText('2 users');
+
+    await openFilters();
+    await selectEvent.select(screen.getByLabelText('Email'), ['Immediately', 'Weekly digest']);
+    await userEvent.selectOptions(screen.getByLabelText('In-app'), 'false');
+    await applyFilters();
+
+    expect(await screen.findByText('1 user')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {
+        name: /removes the filter: Email is Immediately, Weekly digest/i,
+      })
+    ).toBeInTheDocument();
+    const inAppPill = screen.getByRole('button', { name: /removes the filter: In-app is Off/i });
+
+    // removing a pill clears just that filter
+    fetchMock.get(url({ emailFrequencies: ['immediately', 'this week'] }), respond([grace]));
+    await userEvent.click(inAppPill);
+    expect(fetchMock.called(url({ emailFrequencies: ['immediately', 'this week'] }))).toBe(true);
   });
 
   it('filters by Central Office', async () => {

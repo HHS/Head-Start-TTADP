@@ -223,8 +223,17 @@ const REGION_OPTIONS = [...REGIONS, CENTRAL_OFFICE].map((r) => ({
   label: regionLabel(r),
 }));
 
+const EMAIL_OPTIONS = Object.entries(EMAIL_FREQUENCY_LABELS).map(([value, label]) => ({
+  value,
+  label,
+}));
+
+const IN_APP_LABELS: Record<string, string> = { true: 'On', false: 'Off' };
+
 const NOTIFICATION_ID = 'notification-subscriptions-notification';
 const REGION_ID = 'notification-subscriptions-region';
+const EMAIL_ID = 'notification-subscriptions-email';
+const IN_APP_ID = 'notification-subscriptions-in-app';
 const NAME_ID = 'notification-subscriptions-name';
 
 // DropdownMenu is JS; its inferred prop types require every optional prop
@@ -246,7 +255,16 @@ const NOTIFICATION_LABELS: Record<string, string> = Object.fromEntries(
   NOTIFICATION_GROUPS.flatMap((group) => group.items.map((item) => [item.id, item.label]))
 );
 
-type Filters = { notification: string; regions: string[]; name: string; changedOnly: boolean };
+type Filters = {
+  notification: string;
+  regions: string[];
+  // effective email frequencies to match (any of)
+  emailFrequencies: string[];
+  // '' for any, otherwise 'true' or 'false'
+  inApp: string;
+  name: string;
+  changedOnly: boolean;
+};
 
 const PER_PAGE = 10;
 
@@ -280,11 +298,19 @@ type PillFilter = { id: keyof Filters; topic: string; condition: string; query: 
 // already the table title
 const PILL_CONFIG = [
   { id: 'regions', display: 'Home region', displayQuery: (q: string) => q },
+  { id: 'emailFrequencies', display: 'Email', displayQuery: (q: string) => q },
+  { id: 'inApp', display: 'In-app', displayQuery: (q: string) => q },
   { id: 'name', display: 'User', displayQuery: (q: string) => q },
   { id: 'changedOnly', display: 'Settings', displayQuery: (q: string) => q },
 ];
 
-const toPills = ({ regions, name, changedOnly }: Filters): PillFilter[] => [
+const toPills = ({
+  regions,
+  emailFrequencies,
+  inApp,
+  name,
+  changedOnly,
+}: Filters): PillFilter[] => [
   ...(regions.length
     ? [
         {
@@ -297,6 +323,22 @@ const toPills = ({ regions, name, changedOnly }: Filters): PillFilter[] => [
             .join(', '),
         },
       ]
+    : []),
+  ...(emailFrequencies.length
+    ? [
+        {
+          id: 'emailFrequencies' as const,
+          topic: 'emailFrequencies',
+          condition: 'is',
+          // in the order the options are listed
+          query: EMAIL_OPTIONS.filter((o) => emailFrequencies.includes(o.value))
+            .map((o) => o.label)
+            .join(', '),
+        },
+      ]
+    : []),
+  ...(inApp
+    ? [{ id: 'inApp' as const, topic: 'inApp', condition: 'is', query: IN_APP_LABELS[inApp] }]
     : []),
   ...(name ? [{ id: 'name' as const, topic: 'name', condition: 'contains', query: name }] : []),
   ...(changedOnly
@@ -311,8 +353,10 @@ const toPills = ({ regions, name, changedOnly }: Filters): PillFilter[] => [
     : []),
 ];
 
-const CLEARED: Pick<Filters, 'regions' | 'name' | 'changedOnly'> = {
+const CLEARED: Pick<Filters, 'regions' | 'emailFrequencies' | 'inApp' | 'name' | 'changedOnly'> = {
   regions: [],
+  emailFrequencies: [],
+  inApp: '',
   name: '',
   changedOnly: false,
 };
@@ -320,6 +364,8 @@ const CLEARED: Pick<Filters, 'regions' | 'name' | 'changedOnly'> = {
 const INITIAL_FILTERS: Filters = {
   notification: NOTIFICATION_GROUPS[0].items[0].id,
   regions: [],
+  emailFrequencies: [],
+  inApp: '',
   name: '',
   changedOnly: true,
 };
@@ -330,7 +376,7 @@ export default function NotificationSubscriptions() {
   const [draft, setDraft] = useState<Filters>(INITIAL_FILTERS);
   const [activePage, setActivePage] = useState(1);
 
-  const { notification, regions, name, changedOnly } = filters;
+  const { notification, regions, emailFrequencies, inApp, name, changedOnly } = filters;
 
   const offset = (activePage - 1) * PER_PAGE;
 
@@ -339,12 +385,14 @@ export default function NotificationSubscriptions() {
     () =>
       getNotificationSubscriptions(notification, {
         regions,
+        emailFrequencies,
+        inApp,
         name,
         changedOnly,
         offset,
         limit: PER_PAGE,
       }),
-    [notification, regions, name, changedOnly, offset],
+    [notification, regions, emailFrequencies, inApp, name, changedOnly, offset],
     'There was an error loading notification subscriptions.'
   ) as { data: SubscriptionsResponse; error: string; loading: boolean };
 
@@ -386,6 +434,8 @@ export default function NotificationSubscriptions() {
     try {
       const all: SubscriptionsResponse = await getNotificationSubscriptions(notification, {
         regions,
+        emailFrequencies,
+        inApp,
         name,
         changedOnly,
         all: true,
@@ -404,7 +454,7 @@ export default function NotificationSubscriptions() {
     } catch {
       setExportError('There was an error exporting notification subscriptions.');
     }
-  }, [notification, regions, name, changedOnly]);
+  }, [notification, regions, emailFrequencies, inApp, name, changedOnly]);
 
   const menuItems = useMemo(
     () => (count > 0 ? [{ label: 'Export table', onClick: exportTable }] : []),
@@ -464,6 +514,27 @@ export default function NotificationSubscriptions() {
               onApply={(value: string[]) => setDraft({ ...draft, regions: value })}
               mapByValue
             />
+            <Label htmlFor={EMAIL_ID}>Email</Label>
+            <FilterSelect
+              inputId={EMAIL_ID}
+              labelText="Email"
+              options={EMAIL_OPTIONS}
+              selectedValues={draft.emailFrequencies}
+              onApply={(value: string[]) => setDraft({ ...draft, emailFrequencies: value })}
+              mapByValue
+            />
+            <Label htmlFor={IN_APP_ID}>In-app</Label>
+            <Select
+              id={IN_APP_ID}
+              name="inApp"
+              className="maxw-full"
+              value={draft.inApp}
+              onChange={(e) => setDraft({ ...draft, inApp: e.target.value })}
+            >
+              <option value="">Any</option>
+              <option value="true">On</option>
+              <option value="false">Off</option>
+            </Select>
             {/* FilterInput renders its own screen reader label */}
             <span className="usa-label" aria-hidden="true">
               User
