@@ -157,4 +157,24 @@ describe('Widget Container', () => {
     );
     expect(screen.getByText(/There are many footnotes but this one is mine./i)).toBeInTheDocument();
   });
+
+  it('renders the pagination legend in the bottom pagination', () => {
+    render(
+      <WidgetContainer
+        title="Widget Container Title"
+        loading={false}
+        showPagingBottom
+        currentPage={1}
+        totalCount={100}
+        offset={0}
+        perPage={10}
+        handlePageChange={() => {}}
+        paginationLegend={<span>Multi-recipient log</span>}
+      >
+        <div>content</div>
+      </WidgetContainer>
+    );
+    expect(screen.getByTestId('pagination-card-legend')).toBeInTheDocument();
+    expect(screen.getByText('Multi-recipient log')).toBeInTheDocument();
+  });
 });

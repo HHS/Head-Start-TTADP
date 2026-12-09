@@ -14,3 +14,6 @@
 .tta-hours-grid th[scope='row'] {
   min-width: 5rem;
 }
+.tta-hours-widget .smarthub-horizontal-table-widget {
+  height: auto;
+}

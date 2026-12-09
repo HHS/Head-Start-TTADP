@@ -175,9 +175,9 @@ describe('ViewTtaRequest', () => {
     // not yet sent to a COR
     expect(screen.queryByText('Approver:')).toBeNull();
 
-    expect(screen.getByRole('heading', { level: 2, name: 'TTA Request summary' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'TTA Request summary' })).toBeNull();
     expect(
-      screen.getByRole('heading', { level: 3, name: 'Who is the request for?' })
+      screen.getByRole('heading', { level: 2, name: 'Who is this request for?' })
     ).toBeVisible();
     const grant = screen.getByText('Sample Recipient Agency - 14HP1234 - EHS');
     expect(grant).toBeVisible();
@@ -186,7 +186,7 @@ describe('ViewTtaRequest', () => {
     expect(screen.getByText('Yes')).toBeVisible();
     expect(screen.getByText('TTA Staff')).toBeVisible();
 
-    expect(screen.getByRole('heading', { level: 3, name: 'Goal and context' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 2, name: 'Goal and context' })).toBeVisible();
     const context = screen.getByText('Lorem ipsum dolor sit amet');
     expect(context).toBeVisible();
     // the template name already carries the standard, so it isn't prefixed again
@@ -203,12 +203,26 @@ describe('ViewTtaRequest', () => {
     expect(screen.getByText('1302.91(e)(2)(ii)')).toBeVisible();
   });
 
-  it('leaves out the citations when there are none', async () => {
+  it('says no citations were available for a monitoring request without any', async () => {
     fetchMock.get(URL, { ...SUBMITTED_REQUEST, citations: [] });
     renderView();
 
     await screen.findByRole('heading', { name: 'Goal and context' });
+    expect(screen.getByText('Citations addressed')).toBeVisible();
+    expect(screen.getByText('Not available at the time of this request')).toBeVisible();
+  });
+
+  it('leaves out the citations when the goal does not take them', async () => {
+    fetchMock.get(URL, {
+      ...SUBMITTED_REQUEST,
+      goalTemplate: { id: 6, templateName: '(FEI) The recipient will', standard: 'FEI' },
+      citations: [],
+    });
+    renderView();
+
+    await screen.findByRole('heading', { name: 'Goal and context' });
     expect(screen.queryByText('Citations addressed')).toBeNull();
+    expect(screen.queryByText('Not available at the time of this request')).toBeNull();
   });
 
   it('shows the creator notes in the notes summary', async () => {
@@ -324,6 +338,122 @@ describe('ViewTtaRequest', () => {
     expect(screen.getByText('Approver:').parentElement).toHaveTextContent('Approver: Casey COR');
     expect(screen.queryByRole('button', { name: 'Print to PDF' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Copy URL Link' })).toBeNull();
+    expect(screen.queryByText('Date approved:')).toBeNull();
+  });
+
+  describe('once the COR has approved the request', () => {
+    const CASEY = { id: 30, name: 'Casey COR', fullName: 'Casey COR, COR' };
+    const APPROVED_REQUEST = {
+      ...SUBMITTED_REQUEST,
+      status: 'approved',
+      approvers: [{ id: 1, userId: 30, status: 'approved', user: CASEY }],
+      assignedStaff: [STAFF[2]],
+      // saved under the name the form offered them by, which already carries the finding type
+      citations: [
+        {
+          citation:
+            'ANC - 1302.91(e)(1) - Monitoring and Implementing Quality Education and Child Development Services',
+          findingType: 'Noncompliance',
+        },
+        { citation: 'DEF - 1302.91(e)(2)(ii) - Program Management', findingType: 'Deficiency' },
+      ],
+      goals: [
+        { id: 14322, name: 'Monitoring goal', status: 'Not Started', grantId: 4 },
+        { id: 14400, name: 'Monitoring goal', status: 'In Progress', grantId: 5 },
+      ],
+      notes: [
+        creatorSubmission(1, null),
+        {
+          id: 2,
+          step: 'reviewer',
+          action: 'sent_for_approval',
+          note: null,
+          createdAt: '2026-06-23T18:00:00.000Z',
+          user: REVIEWER,
+        },
+        {
+          id: 3,
+          step: 'approver',
+          action: 'approved',
+          note: 'Looks good!',
+          createdAt: '2026-06-24T15:40:00.000Z',
+          user: CASEY,
+        },
+      ],
+    };
+
+    const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+    it('shows it read only, with when it was approved and the goals it created', async () => {
+      fetchMock.get(URL, APPROVED_REQUEST);
+      renderView({}, CASEY);
+
+      expect(await screen.findByText('Date approved:')).toBeVisible();
+      expect(screen.getByText('Date approved:').parentElement).toHaveTextContent(
+        'Date approved: 06/24/2026'
+      );
+      expect(screen.getByText('Approver:').parentElement).toHaveTextContent(
+        'Approver: Casey COR, COR'
+      );
+
+      // the citations show by their saved names, without the finding type again in front
+      const goal = screen.getByText(
+        '(Monitoring) The recipient will develop and implement a QIP/CAP'
+      );
+      const citation = screen.getByText(
+        'ANC - 1302.91(e)(1) - Monitoring and Implementing Quality Education and Child Development Services'
+      );
+      expect(citation.closest('ul')).toHaveClass('usa-list');
+      expect(screen.getByText('DEF - 1302.91(e)(2)(ii) - Program Management')).toBeVisible();
+      expect(screen.queryByText(/^Noncompliance - /)).toBeNull();
+
+      const goalNumbers = screen.getByText('G-14322, G-14400');
+      expect(screen.getByText('Goal numbers')).toBeVisible();
+      const context = screen.getByText('Lorem ipsum dolor sit amet');
+      // goal, then citations, then goal numbers, then the background or context
+      expect(isBefore(goal, citation)).toBe(true);
+      expect(isBefore(citation, goalNumbers)).toBe(true);
+      expect(isBefore(goalNumbers, context)).toBe(true);
+
+      // every step it passed through, whether or not a note was left
+      expect(screen.getByText('Draft TTA Request')).toBeVisible();
+      expect(screen.getByText('Send to COR for approval')).toBeVisible();
+      expect(screen.getByText('TTA Request - approved')).toBeVisible();
+      expect(screen.getByText('Looks good!')).toBeVisible();
+      expect(screen.getByText('June 24, 2026 • 15:40 UTC')).toBeVisible();
+
+      // the date submitted is in the header, so the review section is left out
+      expect(screen.getByRole('heading', { name: 'TTA assignment' })).toBeVisible();
+      expect(screen.getByText('Phoebe Buffay, HS')).toBeVisible();
+      expect(screen.queryByRole('heading', { name: 'Review and submit' })).toBeNull();
+
+      // nothing left to do on it but share or print it
+      expect(screen.queryByRole('radio')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Print to PDF' })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Copy URL Link' })).toBeVisible();
+    });
+
+    it('says no citations were available for a monitoring request without any', async () => {
+      fetchMock.get(URL, { ...APPROVED_REQUEST, citations: [] });
+      renderView({}, CASEY);
+
+      await screen.findByText('Date approved:');
+      expect(screen.getByText('Citations addressed')).toBeVisible();
+      expect(screen.getByText('Not available at the time of this request')).toBeVisible();
+    });
+
+    it('leaves out the citations for a goal that does not take them', async () => {
+      fetchMock.get(URL, {
+        ...APPROVED_REQUEST,
+        goalTemplate: { id: 6, templateName: '(FEI) The recipient will', standard: 'FEI' },
+        citations: [],
+      });
+      renderView({}, CASEY);
+
+      await screen.findByText('Date approved:');
+      expect(screen.queryByText('Citations addressed')).toBeNull();
+      expect(screen.queryByText('Not available at the time of this request')).toBeNull();
+    });
   });
 
   it('offers printing once the COR has approved the request', async () => {
@@ -896,6 +1026,14 @@ describe('ViewTtaRequest', () => {
       ],
     };
 
+    it('tells the COR no citations were available for a monitoring request without any', async () => {
+      fetchMock.get(URL, { ...AWAITING_REQUEST, citations: [] });
+      renderView({}, COR);
+
+      await screen.findByRole('heading', { name: 'Goal and context' });
+      expect(screen.getByText('Not available at the time of this request')).toBeVisible();
+    });
+
     it('asks the COR to review the request, naming the reviewer', async () => {
       fetchMock.get(URL, AWAITING_REQUEST);
       renderView({}, COR);
@@ -1046,8 +1184,8 @@ describe('ViewTtaRequest', () => {
 
       await screen.findByRole('heading', { name: 'Notes summary' });
       expect(screen.queryByLabelText(/choose approval status/i)).toBeNull();
-      // the review that sent it to the COR still shows
-      expect(screen.getByRole('heading', { name: 'Review and submit' })).toBeVisible();
+      // its date submitted is in the header, so the review that sent it to the COR is left out
+      expect(screen.queryByRole('heading', { name: 'Review and submit' })).toBeNull();
     });
   });
 });

@@ -2818,6 +2818,19 @@ describe('Activity Report handlers', () => {
     });
   });
 
+  const protectedFieldValues = {
+    id: 999,
+    userId: 999,
+    submissionStatus: REPORT_STATUSES.APPROVED,
+    calculatedStatus: REPORT_STATUSES.APPROVED,
+    approvedAt: '2024-01-01T00:00:00.000Z',
+    approvedAtTimezone: 'America/New_York',
+    submittedDate: '2024-01-01',
+    createdAt: '2024-01-01T00:00:00.000Z',
+    deletedAt: '2024-01-01T00:00:00.000Z',
+    imported: { foo: 'bar' },
+  };
+
   describe('createReport', () => {
     const request = {
       ...mockRequest,
@@ -2837,9 +2850,8 @@ describe('Activity Report handlers', () => {
       expect(mockResponse.json).toHaveBeenCalledWith(report);
     });
 
-    it('handles empty requests', async () => {
-      const { body, ...withoutBody } = request;
-      await createReport(withoutBody, mockResponse);
+    it.each([{ body: undefined }, { body: [] }])('rejects invalid body $body', async (input) => {
+      await createReport({ ...request, ...input }, mockResponse);
       expect(mockResponse.sendStatus).toHaveBeenCalledWith(400);
     });
 
@@ -2852,6 +2864,37 @@ describe('Activity Report handlers', () => {
       });
       await createReport(request, mockResponse);
       expect(mockResponse.sendStatus).toHaveBeenCalledWith(403);
+    });
+
+    it('ignores protected fields but keeps editable fields and regionId', async () => {
+      ActivityReport.mockImplementationOnce(() => ({
+        canCreate: () => true,
+      }));
+      createOrUpdate.mockResolvedValue(report);
+      userById.mockResolvedValue({ id: mockUser.id });
+
+      await createReport(
+        {
+          ...request,
+          body: {
+            ...protectedFieldValues,
+            regionId: 3,
+            context: 'context',
+            approverUserIds: [5],
+          },
+        },
+        mockResponse
+      );
+
+      const [savedReportPayload] = createOrUpdate.mock.calls.at(-1);
+      expect(savedReportPayload).toEqual({
+        regionId: 3,
+        context: 'context',
+        approverUserIds: [5],
+        submissionStatus: REPORT_STATUSES.DRAFT,
+        userId: mockRequest.session.userId,
+        lastUpdatedById: mockRequest.session.userId,
+      });
     });
   });
 
@@ -2887,6 +2930,51 @@ describe('Activity Report handlers', () => {
       expect(lockActivityReport.mock.invocationCallOrder.at(-1)).toBeLessThan(
         activityReportAndRecipientsById.mock.invocationCallOrder.at(-1)
       );
+    });
+
+    it('ignores protected fields and keeps editable fields', async () => {
+      ActivityReport.mockImplementationOnce(() => ({
+        canUpdate: () => true,
+      }));
+      activityReportAndRecipientsById.mockResolvedValue(byIdResponse);
+      createOrUpdate.mockResolvedValue(report);
+      userById.mockResolvedValue({ id: mockUser.id });
+
+      await saveReport(
+        {
+          ...request,
+          body: {
+            ...protectedFieldValues,
+            regionId: 99,
+            context: 'updated context',
+            pageState: { 1: 'Complete' },
+          },
+        },
+        mockResponse
+      );
+
+      const [savedReportPayload] = createOrUpdate.mock.calls.at(-1);
+      // protected fields keep the existing report's values
+      expect(savedReportPayload).toMatchObject({
+        id: report.id,
+        userId: report.userId,
+        regionId: report.regionId,
+        lastUpdatedById: mockRequest.session.userId,
+        context: 'updated context',
+        pageState: { 1: 'Complete' },
+      });
+      [
+        'submissionStatus',
+        'calculatedStatus',
+        'approvedAt',
+        'approvedAtTimezone',
+        'submittedDate',
+        'createdAt',
+        'deletedAt',
+        'imported',
+      ].forEach((field) => {
+        expect(savedReportPayload[field]).toBeUndefined();
+      });
     });
 
     it('preserves citations monitoringReferences payload contract for PUT /api/activity-reports/:activityReportId', async () => {
@@ -3028,9 +3116,8 @@ describe('Activity Report handlers', () => {
       expect(mockResponse.sendStatus).toHaveBeenCalledWith(404);
     });
 
-    it('handles empty requests', async () => {
-      const { body, ...withoutBody } = request;
-      await saveReport(withoutBody, mockResponse);
+    it.each([{ body: undefined }, { body: [] }])('rejects invalid body $body', async (input) => {
+      await saveReport({ ...request, ...input }, mockResponse);
       expect(mockResponse.sendStatus).toHaveBeenCalledWith(400);
     });
   });

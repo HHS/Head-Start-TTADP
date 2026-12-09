@@ -301,6 +301,18 @@ const NOTIFICATION_CONFIGURATION = {
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenAddedAsCollaboratorTrainingReport',
   },
+  // TR-28a: the Event Creator needs to submit the event details of an imported Training Report
+  [NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_IMPORTED]: {
+    textFn: () => 'A Training Report is available in the TTA Hub.',
+    actionable: true,
+    linkFn: ({ displayId }) => `/training-report/${displayId}/event-summary`,
+    linkText: () => 'Take action',
+    archiveLabel: () => 'View TR',
+    // the event details may be submitted, or the event suspended or deleted
+    archiveLinkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenEventImportedTrainingReport',
+  },
   [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED]: {
     textFn: ({ sessionName }) => `Session: ${sessionName} submitted for approval.`,
     actionable: true,
@@ -333,6 +345,19 @@ const NOTIFICATION_CONFIGURATION = {
     settingsKey: 'inAppWhenSessionChangesRequestedTrainingReport',
   },
   [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION_COLLABORATOR]: {
+    textFn: ({ approver, sessionName }) =>
+      `${approver} has requested changes to session ${sessionName}.`,
+    actionable: true,
+    linkFn: ({ displayId, id }) => `/training-report/${displayId}/session/${id}/review`,
+    linkText: () => 'Take action',
+    archiveLabel: () => 'View TR',
+    // the session it pointed at may have been deleted
+    archiveLinkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenSessionChangesRequestedTrainingReport',
+  },
+  // TR-4e: the Regional point of contact selects the approver, so they act on the changes too
+  [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION_POC]: {
     textFn: ({ approver, sessionName }) =>
       `${approver} has requested changes to session ${sessionName}.`,
     actionable: true,
@@ -634,7 +659,11 @@ const VALIDATION_ALERT_SEVERITY = {
   CRITICAL: 'critical',
 };
 
+// Path HSES redirects back to after login; must match the registered redirect URI.
+const OAUTH2_CALLBACK_PATH = '/oauth2-client/login/oauth2/code/';
+
 module.exports = {
+  OAUTH2_CALLBACK_PATH,
   AR_GRANT_END_DATE_GRACE_DAYS,
   FEI_PROD_GOAL_TEMPLATE_ID,
   CLASS_MONITORING_PROD_GOAL_TEMPLATE_ID,

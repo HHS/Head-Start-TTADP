@@ -1,15 +1,23 @@
+import { startCase } from 'lodash';
 import moment from 'moment';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import ContentFromFeedByTag from '../components/ContentFromFeedByTag';
 import Drawer from '../components/Drawer';
 import DrawerTriggerButton from '../components/DrawerTriggerButton';
 import NoResultsFound from '../components/NoResultsFound';
+import TextTrim from '../components/TextTrim';
 import WidgetContainer from '../components/WidgetContainer';
 import WidgetContainerSubtitle from '../components/WidgetContainer/WidgetContainerSubtitle';
 import fetchWidget from '../fetchers/Widgets';
 import useFetch from '../hooks/useFetch';
 import useMediaCapture from '../hooks/useMediaCapture';
+import useWidgetExport from '../hooks/useWidgetExport';
+import useWidgetMenuItems from '../hooks/useWidgetMenuItems';
+import { toSortKey } from '../hooks/useWidgetSorting';
 import { filtersToQueryString } from '../utils';
 import { COLOR_SCALE as SHARED_COLOR_SCALE } from './FindingCategoryHotspotUtils';
+import HorizontalTableWidget from './HorizontalTableWidget';
 import './TTAHoursProvidedOverTime.css';
 
 const COLOR_SCALE = SHARED_COLOR_SCALE.map((color, index) =>
@@ -17,9 +25,29 @@ const COLOR_SCALE = SHARED_COLOR_SCALE.map((color, index) =>
 );
 
 const TITLE = 'TTA hours provided over time';
+const ROWS_PER_PAGE = 10;
+const TABLE_HEADERS = [
+  'TTA duration (hours)',
+  'Goals',
+  'Delivery method',
+  'Activity Reports',
+  'Training Report sessions',
+];
 type Filter = { topic: string; condition: string; query: string | number | string[] };
-type HoursRow = { startDate: string; duration: number };
-type MonitoringReview = { startDate: string; endDate: string };
+type HoursRow = {
+  startDate: string;
+  duration: number;
+  hasMonitoringGoal?: boolean;
+  goals: string[];
+  deliveryMethods: string[];
+  activityReports: { id: number; displayId: string }[];
+  trainingReportSessions: {
+    id: number;
+    eventId: number;
+    eventDisplayId: string;
+    sessionName: string;
+  }[];
+};
 // Inclusive YYYY-MM-DD bounds; null means unbounded on that side.
 type Interval = { start: string | null; end: string | null };
 
@@ -149,7 +177,7 @@ function weekCell(
   week: number,
   month: moment.Moment,
   intervals: Interval[],
-  data: { hours: HoursRow[]; reviews: MonitoringReview[] }
+  data: { hours: HoursRow[] }
 ) {
   const first = month.clone().date((week - 1) * 7 + 1);
   const last = week === 5 ? month.clone().endOf('month') : first.clone().add(6, 'days');
@@ -166,28 +194,27 @@ function weekCell(
     month,
     hours,
     hasHours: matching.length > 0,
-    monitoring: data.reviews.some((review: MonitoringReview) =>
-      ranges.some((range) => review.startDate <= range.end && review.endDate >= range.start)
-    ),
+    monitoringGoal: matching.some((row) => row.hasMonitoringGoal),
   };
 }
 
 export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[] }) {
   const [showTable, setShowTable] = useState(false);
+  const [activePage, setActivePage] = useState(1);
+  const [sortConfig, setSortConfig] = useState<{
+    sortBy: string;
+    direction: 'asc' | 'desc';
+  }>({ sortBy: toSortKey('Start date'), direction: 'asc' });
   const drawerRef = useRef(null);
   const chartRef = useRef(null);
+  const widgetRef = useRef<HTMLDivElement>(null);
+  const scrollOnPageChange = useRef(false);
   const capture = useMediaCapture(chartRef, TITLE);
   const widgetFilters = filters.filter((filter) => filter.topic !== 'startDate');
   const query = filtersToQueryString(widgetFilters);
   const { data, loading, error } = useFetch(
-    { hours: [] as HoursRow[], reviews: [] as MonitoringReview[] },
-    async () => {
-      const [hours, reviews] = await Promise.all([
-        fetchWidget('ttaHoursProvidedOverTime', query),
-        fetchWidget('ttaMonitoringReviewPeriods', query),
-      ]);
-      return { hours, reviews };
-    },
+    { hours: [] as HoursRow[] },
+    async () => ({ hours: await fetchWidget('ttaHoursProvidedOverTime', query) }),
     [query],
     'Unable to load TTA hours provided over time'
   );
@@ -197,23 +224,130 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
   );
   const range = dateRange(intervals, data.hours);
   const months = monthsInRange(range);
+  const filterKey = JSON.stringify(filters);
+  useEffect(() => {
+    setActivePage(1);
+  }, [data, filterKey]);
+  useEffect(() => {
+    if (scrollOnPageChange.current) {
+      const heading = widgetRef.current?.querySelector('.tta-hours-widget h2');
+      if (heading) {
+        heading.scrollIntoView({ block: 'start' });
+        const header = document.querySelector('.smart-hub-header');
+        const tabs = document
+          .querySelector('nav[aria-label="Recipient tabs"]')
+          ?.closest('.ttahub-tabs-nav');
+        const offset = Math.max(
+          0,
+          header?.getBoundingClientRect().bottom || 0,
+          tabs?.getBoundingClientRect().bottom || 0
+        );
+        window.scrollBy({ top: -offset - 16 });
+      }
+      scrollOnPageChange.current = false;
+    }
+  }, [activePage]);
 
-  const menuItems = showTable
-    ? [{ label: 'Display graph', onClick: () => setShowTable(false) }]
-    : [
-        { label: 'Display table', onClick: () => setShowTable(true) },
-        { label: 'Save screenshot', onClick: capture },
+  const tableData = data.hours
+    .filter((row) =>
+      moment(row.startDate, ISO_DATE, true).isValid() && inIntervals(row.startDate, intervals)
+    )
+    .map((row) => {
+      const sessionLabels = row.trainingReportSessions.map((session) =>
+        session.sessionName
+          ? `${session.eventDisplayId}: ${session.sessionName}`
+          : session.eventDisplayId
+      );
+      const cells = [
+        { title: TABLE_HEADERS[0], value: Number(row.duration).toFixed(1) },
+        { title: TABLE_HEADERS[1], value: row.goals.join('; ') },
+        { title: TABLE_HEADERS[2], value: row.deliveryMethods.map(startCase).join('; ') },
+        {
+          title: TABLE_HEADERS[3],
+          value: row.activityReports.map((report) => report.displayId).join('; '),
+        },
+        {
+          title: TABLE_HEADERS[4],
+          value: sessionLabels.join('; '),
+        },
       ];
+      const tooltipKey = `${row.startDate}-${activePage}-${sortConfig.sortBy}-${sortConfig.direction}`;
+      return {
+        id: `tta-hours-${row.startDate}`,
+        startDate: row.startDate,
+        duration: Number(row.duration),
+        sessionDisplayIds: row.trainingReportSessions.map((session) => session.eventDisplayId).join('; '),
+        heading: moment(row.startDate, ISO_DATE).format('MM/DD/YYYY'),
+        title: moment(row.startDate, ISO_DATE).format('MM/DD/YYYY'),
+        data: cells,
+        displayData: [
+          cells[0],
+          {
+            ...cells[1],
+            value: row.goals.map((goal) => <TextTrim key={`${tooltipKey}-${goal}`} text={goal} />),
+          },
+          {
+            ...cells[2],
+            value: cells[2].value ? <TextTrim key={tooltipKey} text={cells[2].value} /> : null,
+          },
+          {
+            ...cells[3],
+            value: row.activityReports.map((report) => (
+              <div key={report.id}>
+                <Link to={`/activity-reports/view/${report.id}`}>{report.displayId}</Link>
+              </div>
+            )),
+          },
+          {
+            ...cells[4],
+            value: row.trainingReportSessions.map((session) => (
+              <div key={session.id}>
+                <Link
+                  to={`/training-report/view/${session.eventDisplayId}`}
+                >
+                  {session.eventDisplayId}
+                </Link>
+              </div>
+            )),
+          },
+        ],
+      };
+    })
+    .sort((a, b) => {
+      const value = (row: typeof a) => {
+        if (sortConfig.sortBy === toSortKey('Start date')) return row.startDate;
+        if (sortConfig.sortBy === toSortKey(TABLE_HEADERS[0])) return row.duration;
+        if (sortConfig.sortBy === toSortKey(TABLE_HEADERS[4])) return row.sessionDisplayIds;
+        return row.data.find((cell) => toSortKey(cell.title) === sortConfig.sortBy)?.value || '';
+      };
+      const aValue = value(a);
+      const bValue = value(b);
+      const comparison = typeof aValue === 'number' && typeof bValue === 'number'
+        ? aValue - bValue
+        : String(aValue).localeCompare(String(bValue), undefined, { sensitivity: 'base' });
+      return sortConfig.direction === 'asc' ? comparison : -comparison;
+    });
+  const requestSort = (sortBy: string) => {
+    setSortConfig((previous) => ({
+      sortBy,
+      direction: previous.sortBy === sortBy && previous.direction === 'asc' ? 'desc' : 'asc',
+    }));
+    setActivePage(1);
+  };
+  const offset = (activePage - 1) * ROWS_PER_PAGE;
+  const { exportRows } = useWidgetExport(tableData, TABLE_HEADERS, {}, 'Start date', TITLE);
+  const menuItems = useWidgetMenuItems(showTable, setShowTable, capture, {}, exportRows);
 
   return (
-    <>
+    <div ref={widgetRef}>
       <Drawer title={TITLE} triggerRef={drawerRef}>
-        <p>Information about this data will be available soon.</p>
+        <ContentFromFeedByTag tagName="ttahub-tta-hours-heatmap" />
       </Drawer>
       <WidgetContainer
+        className="tta-hours-widget position-relative z-0"
         title={TITLE}
         subtitle={
-          <div className="margin-bottom-2">
+          <div className="margin-bottom-3">
             <WidgetContainerSubtitle>
               Number of hours spent on TTA activity for a given date, based on AR start date or TR
               session start date
@@ -228,11 +362,35 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
         loading={loading}
         error={error}
         menuItems={menuItems}
+        showPagingBottom={showTable && !loading && !error && hasHours}
+        currentPage={activePage}
+        totalCount={tableData.length}
+        offset={offset}
+        perPage={ROWS_PER_PAGE}
+        handlePageChange={(page: number) => {
+          if (page !== activePage) {
+            scrollOnPageChange.current = true;
+            setActivePage(page);
+          }
+        }}
       >
         {error || loading ? null : !hasHours ? (
           <NoResultsFound />
         ) : showTable ? (
-          <p className="padding-3">Table view is not yet available.</p>
+          <HorizontalTableWidget
+            headers={TABLE_HEADERS}
+            data={tableData.slice(offset, offset + ROWS_PER_PAGE).map((row) => ({
+              ...row,
+              data: row.displayData,
+            }))}
+            caption={TITLE}
+            firstHeading="Start date"
+            enableSorting
+            sortConfig={sortConfig}
+            requestSort={requestSort}
+            showTotalColumn={false}
+            hideFirstColumnBorder
+          />
         ) : (
           <div ref={chartRef} className="tta-hours-chart padding-3">
             <div>
@@ -250,11 +408,11 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
                     {label}
                   </span>
                 ))}
-                <span className="margin-left-2 margin-right-1">Monitoring:</span>
+                <span className="margin-left-2 margin-right-1">Monitoring goal:</span>
                 <span
                   className="tta-hours-monitoring-key width-6 height-6"
                   role="img"
-                  aria-label="Red outline indicates monitoring"
+                  aria-label="Red outline indicates an approved Activity Report with a monitoring goal"
                 />
               </div>
               <section
@@ -279,27 +437,26 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
                   <tbody>
                     {[1, 2, 3, 4, 5].map((week) => {
                       const cells = months.map((month) => weekCell(week, month, intervals, data));
-                      // A week with no hours is not displayed, even if a monitoring review overlaps it.
-                      if (!cells.some((cell) => cell.hasHours)) {
+                      if (week === 5 && !cells.some((cell) => cell.hasHours)) {
                         return null;
                       }
                       return (
                         <tr key={week}>
                           <th
                             scope="row"
-                            className="width-10 text-normal text-right padding-right-05 text-no-wrap"
+                            className="width-10 text-normal text-right padding-right-05 text-no-wrap position-sticky left-0 z-100 bg-white"
                           >
                             Week {week}
                           </th>
                           {cells.map((cell) => {
                             const color = COLOR_SCALE[colorLevel(cell.hours)];
-                            const monitored = cell.hasHours && cell.monitoring;
+                            const monitored = cell.monitoringGoal;
                             return (
                               <td
                                 key={cell.month.format('YYYY-MM')}
                                 className={`height-6 text-center text-bold ${monitored ? 'tta-hours-monitoring' : 'border border-base-light'}`}
                                 style={{ background: color.bg, color: color.textColor }}
-                                aria-label={`${cell.month.format('MMMM YYYY')}, week ${week}: ${cell.hours.toFixed(1)} hours${monitored ? ', monitoring review' : ''}`}
+                                aria-label={`${cell.month.format('MMMM YYYY')}, week ${week}: ${cell.hours.toFixed(1)} hours${monitored ? ', monitoring goal' : ''}`}
                               >
                                 {cell.hasHours ? cell.hours.toFixed(1) : ''}
                               </td>
@@ -311,7 +468,7 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
                   </tbody>
                   <tfoot aria-hidden="true" className="text-center">
                     <tr>
-                      <td />
+                      <td className="position-sticky left-0 z-100 bg-white" />
                       {months.map((month) => (
                         <td key={month.format('YYYY-MM')} className="padding-top-05">
                           {month.format('MMM YY')}
@@ -325,6 +482,6 @@ export default function TTAHoursProvidedOverTime({ filters }: { filters: Filter[
           </div>
         )}
       </WidgetContainer>
-    </>
+    </div>
   );
 }

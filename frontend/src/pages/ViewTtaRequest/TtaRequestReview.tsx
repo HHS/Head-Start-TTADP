@@ -307,6 +307,7 @@ export default function TtaRequestReview({
           <TtaRequestDetails
             ttaRequest={ttaRequest}
             headingLevel={3}
+            flushEnd
             onEdit={
               !isEditing && canReviewerEditTtaRequest(user, ttaRequest)
                 ? () => setIsEditing(true)

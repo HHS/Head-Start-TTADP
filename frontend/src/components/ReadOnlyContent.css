@@ -33,6 +33,19 @@
   }
 }
 
+/* Ends at the last field, for a page whose next section sets the space above it */
+.ttahub-read-only-content-section-container__flush-end {
+  & .ttahub-read-only-content-section:last-child {
+    padding-block-end: 0;
+  }
+
+  &
+    .ttahub-read-only-content-section--heading--section-row:last-child
+    .ttahub-read-only-content-section--heading--section-row-data:last-child {
+    margin-block-end: 0;
+  }
+}
+
 .ttahub-read-only-content-section--heading--section-row {
   line-height: 1.4; /* otherwise too squishy */
 }

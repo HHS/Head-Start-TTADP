@@ -4,8 +4,10 @@ import db from '../models';
 import { createUser } from '../testUtils';
 import { REGIONAL_PD_WITH_NATIONAL_CENTERS, REGIONAL_TTA_NO_NATIONAL_CENTERS } from './eventFlow';
 import {
+  trainingReportsImportedByDate,
   trainingReportsWhereCollaboratorByDate,
   trainingReportsWherePocByDate,
+  trainingReportsWhereSessionNeedsActionByDate,
   trainingReportsWhereSessionSubmittedByDate,
 } from './trainingReportDigests';
 
@@ -18,6 +20,7 @@ const DAILY = frequencyToInterval('today');
 describe('training report digests', () => {
   let owner;
   let poc;
+  let outsider;
   const eventIds: number[] = [];
 
   const createEvent = async (
@@ -48,13 +51,13 @@ describe('training report digests', () => {
   };
 
   beforeAll(async () => {
-    [owner, poc] = await Promise.all([createUser({}), createUser({})]);
+    [owner, poc, outsider] = await Promise.all([createUser({}), createUser({}), createUser({})]);
   });
 
   afterAll(async () => {
     await SessionReportPilot.destroy({ where: { eventId: eventIds } });
     await EventReportPilot.destroy({ where: { id: eventIds } });
-    await User.destroy({ where: { id: [owner.id, poc.id] } });
+    await User.destroy({ where: { id: [owner.id, poc.id, outsider.id] } });
     await sequelize.close();
   });
 
@@ -139,6 +142,71 @@ describe('training report digests', () => {
       expect(await trainingReportsWhereCollaboratorByDate('x', DAILY)).toEqual([]);
     });
   });
+  describe('trainingReportsImportedByDate', () => {
+    const createOwnedEvent = async (ownerId: number, status?: string) => {
+      const event = await EventReportPilot.create({
+        ownerId,
+        pocIds: [],
+        collaboratorIds: [],
+        regionId: 1,
+        eventId: `R01-TR-${faker.string.numeric(8)}`,
+        data: { eventOrganizer: REGIONAL_TTA_NO_NATIONAL_CENTERS, ...(status ? { status } : {}) },
+      });
+      eventIds.push(event.id);
+      return event;
+    };
+
+    // createdAt is written from the Node clock at millisecond precision, unlike the audit log's
+    // dml_timestamp, so the window must come from the Node clock too. The pauses keep events
+    // created just before or after the window start from landing in the same millisecond.
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 2));
+    const createdAtWindowStartingNow = async () => {
+      await pause();
+      const since = `'${new Date().toISOString()}'::timestamptz`;
+      await pause();
+      return since;
+    };
+
+    it('returns reports imported within the interval where the user is the Event Creator', async () => {
+      const before = await createOwnedEvent(poc.id);
+      const since = await createdAtWindowStartingNow();
+      const imported = await createOwnedEvent(poc.id, 'Not started');
+      const someoneElses = await createOwnedEvent(owner.id);
+
+      const reports = await trainingReportsImportedByDate(poc.id, since);
+
+      expect(reports).toEqual([{ id: imported.id, displayId: imported.eventId }]);
+      expect(reports.map((r) => r.id)).not.toContain(before.id);
+      expect(reports.map((r) => r.id)).not.toContain(someoneElses.id);
+    });
+
+    it('skips suspended reports', async () => {
+      const since = await createdAtWindowStartingNow();
+      const suspended = await createOwnedEvent(poc.id, 'Suspended');
+      const noStatus = await createOwnedEvent(poc.id);
+
+      const ids = (await trainingReportsImportedByDate(poc.id, since)).map((r) => r.id);
+
+      expect(ids).toEqual([noStatus.id]);
+      expect(ids).not.toContain(suspended.id);
+    });
+
+    it('skips reports completed since they were imported', async () => {
+      const since = await createdAtWindowStartingNow();
+      const completed = await createOwnedEvent(poc.id, 'Not started');
+      const inProgress = await createOwnedEvent(poc.id, 'In progress');
+      await completed.update({ data: { ...completed.data, status: 'Complete' } });
+
+      const ids = (await trainingReportsImportedByDate(poc.id, since)).map((r) => r.id);
+
+      expect(ids).toEqual([inProgress.id]);
+      expect(ids).not.toContain(completed.id);
+    });
+
+    it('returns nothing for a non-integer user id', async () => {
+      expect(await trainingReportsImportedByDate('1; DROP TABLE x', DAILY)).toEqual([]);
+    });
+  });
   describe('trainingReportsWhereSessionSubmittedByDate', () => {
     // a Regional PD session counts as submitted once the collaborator and POC sides are complete
     const COMPLETE = { collabComplete: true, pocComplete: true };
@@ -175,10 +243,13 @@ describe('training report digests', () => {
 
       const reports = await trainingReportsWhereSessionSubmittedByDate(poc.id, DAILY);
 
-      expect(reports).toEqual([
-        { id: inProgress.id, eventId: submitted.eventId, displayId: 'Session A' },
-        { id: unnamed.id, eventId: submitted.eventId, displayId: `Session ${unnamed.id}` },
-      ]);
+      // sessions are created in parallel, so ids (the result order) are not assigned in order
+      expect(reports).toEqual(
+        [
+          { id: inProgress.id, eventId: submitted.eventId, displayId: 'Session A' },
+          { id: unnamed.id, eventId: submitted.eventId, displayId: `Session ${unnamed.id}` },
+        ].sort((a, b) => a.id - b.id)
+      );
     });
 
     it('skips sessions no longer submitted though they keep a recent submittedAt', async () => {
@@ -196,6 +267,85 @@ describe('training report digests', () => {
 
     it('returns nothing for a non-integer user id', async () => {
       expect(await trainingReportsWhereSessionSubmittedByDate('x', DAILY)).toEqual([]);
+    });
+  });
+
+  describe('trainingReportsWhereSessionNeedsActionByDate', () => {
+    const NEEDS_ACTION = 'needs_action';
+    const createNeedsActionSession = (
+      eventId: number,
+      needsActionAt: Date | null,
+      data: Record<string, unknown> = { status: NEEDS_ACTION }
+    ) =>
+      SessionReportPilot.create({
+        eventId,
+        approverId: outsider.id,
+        needsActionAt,
+        data: { collabComplete: true, pocComplete: true, ...data },
+      });
+
+    it('returns sessions needing action on TRs the user owns, collaborates on or is a POC for', async () => {
+      const since = await windowStartingNow();
+      const [asOwner, asCollaborator, asPoc, notMine] = await Promise.all([
+        createEvent([], REGIONAL_TTA_NO_NATIONAL_CENTERS, poc.id),
+        createEvent([], REGIONAL_TTA_NO_NATIONAL_CENTERS, owner.id, [poc.id]),
+        createEvent([poc.id]),
+        createEvent([]),
+      ]);
+      const now = new Date();
+      const owned = await createNeedsActionSession(asOwner.id, now, {
+        status: NEEDS_ACTION,
+        sessionName: 'Owned session',
+      });
+      const collaborated = await createNeedsActionSession(asCollaborator.id, now);
+      const pocSession = await createNeedsActionSession(asPoc.id, now);
+      await createNeedsActionSession(notMine.id, now);
+
+      const reports = await trainingReportsWhereSessionNeedsActionByDate(poc.id, since);
+
+      expect(reports).toEqual([
+        { id: owned.id, eventId: asOwner.eventId, displayId: 'Owned session' },
+        {
+          id: collaborated.id,
+          eventId: asCollaborator.eventId,
+          displayId: `Session ${collaborated.id}`,
+        },
+        { id: pocSession.id, eventId: asPoc.eventId, displayId: `Session ${pocSession.id}` },
+      ]);
+    });
+
+    it('skips sessions on events without National Centers where the user is only a POC', async () => {
+      const since = await windowStartingNow();
+      const stalePoc = await createEvent([poc.id], REGIONAL_TTA_NO_NATIONAL_CENTERS);
+      const session = await createNeedsActionSession(stalePoc.id, new Date());
+
+      const ids = (await trainingReportsWhereSessionNeedsActionByDate(poc.id, since)).map(
+        (r) => r.id
+      );
+
+      expect(ids).not.toContain(session.id);
+    });
+
+    it('skips sessions outside the interval and sessions no longer needing action', async () => {
+      const event = await createEvent([poc.id]);
+      const lastWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const old = await createNeedsActionSession(event.id, lastWeek);
+      const resubmitted = await createNeedsActionSession(event.id, new Date(), {
+        status: 'In progress',
+      });
+      const neverNeededAction = await createNeedsActionSession(event.id, null);
+
+      const ids = (await trainingReportsWhereSessionNeedsActionByDate(poc.id, DAILY)).map(
+        (r) => r.id
+      );
+
+      expect(ids).not.toContain(old.id);
+      expect(ids).not.toContain(resubmitted.id);
+      expect(ids).not.toContain(neverNeededAction.id);
+    });
+
+    it('returns nothing for a non-integer user id', async () => {
+      expect(await trainingReportsWhereSessionNeedsActionByDate('1 OR 1=1', DAILY)).toEqual([]);
     });
   });
 });

@@ -2162,6 +2162,114 @@ describe('SessionReportForm', () => {
       await waitFor(() => expect(fetchMock.called(url)).toBe(true));
       await waitFor(() => expect(historySpy).toHaveBeenCalledWith('/training-report/view/1'));
     });
+
+    it.each([
+      ['creator', 'regional_tta_staff', { ownerId: 1, collaboratorIds: [] }],
+      ['creator', 'both', { ownerId: 1, collaboratorIds: [] }],
+      ['collaborator', 'regional_tta_staff', { ownerId: 2, collaboratorIds: [1] }],
+      ['collaborator', 'both', { ownerId: 2, collaboratorIds: [1] }],
+    ])(
+      'redirects the event %s to the view page on a Regional PD w/ NC session with %s facilitation (TTAHUB-6002)',
+      async (_role, facilitation, eventUsers) => {
+        const url = join(sessionsUrl, 'id', '4');
+        const historySpy = jest.spyOn(history, 'push');
+
+        fetchMock.get(url, {
+          id: 4,
+          eventId: 1,
+          regionId: 1,
+          approverId: 3,
+          submitted: true,
+          data: {
+            sessionName: 'Needs Action Session',
+            status: REPORT_STATUSES.NEEDS_ACTION,
+            facilitation,
+          },
+          event: {
+            id: 1,
+            regionId: 1,
+            pocIds: [5],
+            ...eventUsers,
+            data: {
+              eventOrganizer: 'Regional PD Event (with National Centers)',
+            },
+          },
+        });
+
+        const formUser = {
+          user: {
+            id: 1,
+            permissions: [
+              {
+                userId: 1,
+                regionId: 1,
+                scopeId: SCOPE_IDS.READ_WRITE_TRAINING_REPORTS,
+              },
+            ],
+            name: 'Form User',
+          },
+        };
+
+        act(() => {
+          renderSessionForm('1', undefined, '4', formUser);
+        });
+
+        await waitFor(() => expect(fetchMock.called(url)).toBe(true));
+        await waitFor(() => expect(historySpy).toHaveBeenCalledWith('/training-report/view/1'));
+      }
+    );
+
+    it('does not redirect the POC away on a Regional PD w/ NC session with regional facilitation (TTAHUB-6002)', async () => {
+      const url = join(sessionsUrl, 'id', '5');
+      const historySpy = jest.spyOn(history, 'push');
+
+      fetchMock.get(url, {
+        id: 5,
+        eventId: 1,
+        regionId: 1,
+        approverId: 3,
+        submitted: true,
+        data: {
+          sessionName: 'Needs Action Session',
+          status: REPORT_STATUSES.NEEDS_ACTION,
+          facilitation: 'regional_tta_staff',
+        },
+        event: {
+          id: 1,
+          regionId: 1,
+          ownerId: 2,
+          pocIds: [1],
+          collaboratorIds: [],
+          data: {
+            eventOrganizer: 'Regional PD Event (with National Centers)',
+          },
+        },
+      });
+
+      const pocUser = {
+        user: {
+          id: 1,
+          permissions: [
+            {
+              userId: 1,
+              regionId: 1,
+              scopeId: SCOPE_IDS.READ_WRITE_TRAINING_REPORTS,
+            },
+          ],
+          name: 'POC User',
+        },
+      };
+
+      act(() => {
+        renderSessionForm('1', 'session-summary', '5', pocUser);
+      });
+
+      await waitFor(() => expect(fetchMock.called(url)).toBe(true));
+      await waitFor(() =>
+        expect(screen.queryAllByText('Session summary').length).toBeGreaterThan(0)
+      );
+      expect(historySpy).not.toHaveBeenCalledWith('/training-report/view/1');
+    });
   });
 
   describe('POC with facilitation="both" can load and save IST fields', () => {
