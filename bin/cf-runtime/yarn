@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Runtime `yarn` for Cloud Foundry processes and tasks (`yarn start:be`, `yarn db:migrate:prod`,
+# `yarn cli:*`). The nodejs-buildpack's Yarn 4 shim points at its staging path (/tmp/deps/...),
+# which does not exist in the running droplet, so `.profile` puts this directory first on PATH.
+# It runs the committed Yarn release named by `yarnPath` in .yarnrc.yml, which is what the
+# buildpack's Yarn hands off to anyway.
+set -euo pipefail
+
+app_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+yarn_path="$(sed -n 's/^yarnPath:[[:space:]]*//p' "${app_dir}/.yarnrc.yml" | tr -d "\"'")"
+
+if [ -z "${yarn_path}" ] || [ ! -f "${app_dir}/${yarn_path}" ]; then
+  echo "bin/cf-runtime/yarn: could not find the Yarn release named by yarnPath in ${app_dir}/.yarnrc.yml" >&2
+  exit 1
+fi
+
+exec node "${app_dir}/${yarn_path}" "$@"

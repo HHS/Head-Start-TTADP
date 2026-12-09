@@ -36,7 +36,7 @@
 ## Other
 
 - Worker Queue: Redis + Bull
-- Package Manager: Yarn Classic (v1)
+- Package Manager: Yarn 4 (4.18.1)
 - Scripting: Bash
 - Security: ClamAV/OWASP
 - Local Dev: Docker
