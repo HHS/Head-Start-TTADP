@@ -10,7 +10,8 @@ import { ttaRequestViewPath } from '../../pages/TtaRequestForm/constants';
 import isAdmin from '../../permissions';
 import UserContext from '../../UserContext';
 import AddTtaRequestButton from '../AddTtaRequestButton';
-import TtaRequestsTable, { recipientRecordUrl, type TtaRequestsTableRow } from './index';
+import { RECIPIENT_COLUMN, recipientCell, stateCodes } from './cells';
+import TtaRequestsTable, { type TtaRequestsTableRow } from './index';
 import ttaRequestStatusLabel from './statusLabel';
 import type { TtaRequestListItem, TtaRequestListResponse } from './types';
 
@@ -41,7 +42,7 @@ const emptyState = (newRequestUrl: string, canCreate: boolean) => (
 
 export const COLUMNS = {
   REQUEST_ID: 'Request ID',
-  RECIPIENT: 'Recipient',
+  RECIPIENT: RECIPIENT_COLUMN,
   REGION: 'Region',
   CREATED_DATE: 'Created date',
   CREATOR: 'Creator',
@@ -105,22 +106,6 @@ const DEFAULT_SORT_CONFIG: WidgetSortConfig = {
   activePage: 1,
   offset: 0,
 };
-
-// a draft may not have a recipient yet, so it has nothing to link to
-const recipientCell = (request: TtaRequestListItem) =>
-  request.recipient
-    ? {
-        title: COLUMNS.RECIPIENT,
-        value: request.recipient.name,
-        isUrl: true,
-        isInternalLink: true,
-        link: recipientRecordUrl(request.recipient.id, request.regionId),
-      }
-    : { title: COLUMNS.RECIPIENT, value: BLANK };
-
-// the states the request's grants are in
-const stateCodes = (request: TtaRequestListItem) =>
-  [...new Set(request.grants.map((grant) => grant.stateCode).filter(Boolean))].join(', ');
 
 /*
   The request id and the status open a request the user can edit - their draft, or one sent
