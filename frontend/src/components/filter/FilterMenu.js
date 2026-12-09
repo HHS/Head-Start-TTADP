@@ -5,6 +5,7 @@ import usePrevious from '../../hooks/usePrevious';
 import DropdownMenu from '../DropdownMenu';
 import FilterErrorContext from './FilterErrorContext';
 import FilterItem from './FilterItem';
+import { FILTER_EVENTS, trackFilterApply, trackFilterEvent } from './filterAnalytics';
 import { filterConfigProp, filterProp } from './props';
 import './FilterMenu.css';
 
@@ -65,6 +66,7 @@ export default function FilterMenu({ filters, onApplyFilters, applyButtonAria, f
     }
 
     // otherwise, we apply
+    trackFilterApply(filters, items);
     onApplyFilters(items);
     return true;
   };
@@ -84,6 +86,7 @@ export default function FilterMenu({ filters, onApplyFilters, applyButtonAria, f
 
   // reset state if we hit cancel
   const onCancel = () => {
+    trackFilterEvent(FILTER_EVENTS.CANCEL);
     const copyOfFilters = filters.map((filter) => ({ ...filter }));
     setItems(copyOfFilters);
   };
@@ -149,6 +152,7 @@ export default function FilterMenu({ filters, onApplyFilters, applyButtonAria, f
   };
 
   const clearAllFilters = () => {
+    trackFilterEvent(FILTER_EVENTS.CLEAR_ALL);
     setItems([]);
   };
 
@@ -161,6 +165,8 @@ export default function FilterMenu({ filters, onApplyFilters, applyButtonAria, f
   );
 
   const onOpen = () => {
+    trackFilterEvent(FILTER_EVENTS.MENU_OPEN, { active_filter_count: filters.length });
+
     // The onOpen is passed into the DropdownMenu component
     // this will add an empty item into the list if there
     // are no filters, to cut down on user clicking

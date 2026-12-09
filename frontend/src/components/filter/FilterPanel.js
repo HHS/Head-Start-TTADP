@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import useSubFilters from '../../hooks/useSubFilters';
 import FilterMenu from './FilterMenu';
 import FilterPills from './FilterPills';
+import { FILTER_EVENTS, trackFilterEvent } from './filterAnalytics';
 import { filterConfigProp, filterProp } from './props';
 
 const REGION = 'region';
@@ -54,6 +55,8 @@ export default function FilterPanel({
   const onRemoveFilterPill = (id) => {
     // Check if pill being removed is a region filter.
     const pillToRemove = filters.find((f) => f.id === id);
+    trackFilterEvent(FILTER_EVENTS.PILL_REMOVE, { topic: pillToRemove?.topic });
+
     const isRegionFilter = pillToRemove && pillToRemove.topic === 'region';
 
     if (isRegionFilter) {
