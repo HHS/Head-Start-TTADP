@@ -53,16 +53,19 @@ export interface NotificationSubscriptionsResponse {
   users: NotificationSubscriber[];
 }
 
+// In-app delivery is off only for false or "false" (see services/notifications)
+const IN_APP_OFF_SQL = `('false'::jsonb, '"false"'::jsonb)`;
+
 // SQL conditions on UserSettingOverrides."value" for a channel being on or off.
 // These are constants, never user input.
 const CHANNEL_SQL = {
   email: { on: `"value" <> '"${NEVER}"'::jsonb`, off: `"value" = '"${NEVER}"'::jsonb` },
-  inApp: { on: `"value" = 'true'::jsonb`, off: `"value" <> 'true'::jsonb` },
+  inApp: { on: `"value" NOT IN ${IN_APP_OFF_SQL}`, off: `"value" IN ${IN_APP_OFF_SQL}` },
 };
 
 const isOn = {
   email: (value: unknown) => value !== NEVER,
-  inApp: (value: unknown) => value === true,
+  inApp: (value: unknown) => value !== false && value !== 'false',
 };
 
 /**
@@ -198,7 +201,7 @@ export async function notificationSubscriptions({
 
     let inApp: boolean | null = null;
     if (inAppSetting) {
-      inApp = inAppOverride ? inAppOverride.value : inAppSetting.default;
+      inApp = isOn.inApp(inAppOverride ? inAppOverride.value : inAppSetting.default);
     }
 
     return {

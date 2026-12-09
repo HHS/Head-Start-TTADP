@@ -1,6 +1,6 @@
 import { Checkbox, Label, Select, Tag } from '@trussworks/react-uswds';
 import React, { useMemo, useState } from 'react';
-import { REGIONS } from '../../Constants';
+import { CENTRAL_OFFICE, REGIONS } from '../../Constants';
 import JsDropdownMenu from '../../components/DropdownMenu';
 import FilterInput from '../../components/filter/FilterInput';
 import FilterPanelContainer from '../../components/filter/FilterPanelContainer';
@@ -214,7 +214,12 @@ const DEFAULT_TAG = (
 
 const TABLE_HEADERS = ['Email address', 'Home region', 'Email', 'In-app'];
 
-const REGION_OPTIONS = REGIONS.map((r) => ({ value: String(r), label: `Region ${r}` }));
+const regionLabel = (region: string | number) =>
+  Number(region) === CENTRAL_OFFICE ? 'Central Office' : `Region ${region}`;
+const REGION_OPTIONS = [...REGIONS, CENTRAL_OFFICE].map((r) => ({
+  value: String(r),
+  label: regionLabel(r),
+}));
 
 const NOTIFICATION_ID = 'notification-subscriptions-notification';
 const REGION_ID = 'notification-subscriptions-region';
@@ -262,7 +267,7 @@ const toPills = ({ regions, name, changedOnly }: Filters): PillFilter[] => [
           condition: 'is',
           query: [...regions]
             .sort((a, b) => Number(a) - Number(b))
-            .map((r) => `Region ${r}`)
+            .map(regionLabel)
             .join(', '),
         },
       ]

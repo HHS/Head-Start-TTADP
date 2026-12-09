@@ -110,6 +110,25 @@ describe('NotificationSubscriptions', () => {
     expect(screen.queryByText('Changed from default')).not.toBeInTheDocument();
   });
 
+  it('filters by Central Office', async () => {
+    fetchMock.get(url(), respond([grace]));
+    fetchMock.get(url({ regions: ['14'] }), respond([{ ...grace, homeRegionId: 14 }]));
+
+    render(<NotificationSubscriptions />);
+    await screen.findByText('1 user');
+
+    await openFilters();
+    await selectEvent.select(screen.getByLabelText('All regions'), ['Central Office']);
+    await applyFilters();
+
+    expect(
+      await screen.findByRole('button', {
+        name: /removes the filter: Home region is Central Office/i,
+      })
+    ).toBeInTheDocument();
+    expect(fetchMock.called(url({ regions: ['14'] }))).toBe(true);
+  });
+
   it('applies the notification, region and name filters from the filter menu', async () => {
     fetchMock.get(url(), respond([grace]));
     fetchMock.get(

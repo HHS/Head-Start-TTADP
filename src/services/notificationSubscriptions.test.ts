@@ -102,6 +102,28 @@ describe('notificationSubscriptions', () => {
     });
   });
 
+  it('treats string in-app values the way delivery does', async () => {
+    const inAppSetting = await UserSettings.findOne({ where: { key: 'inAppWhenReportApproval' } });
+    const setInApp = (userId: number, value: unknown) =>
+      UserSettingOverrides.update({ value }, { where: { userId, userSettingId: inAppSetting.id } });
+
+    await Promise.all([setInApp(EMAIL_ONLY_ID, 'false'), setInApp(OPTED_OUT_ID, 'true')]);
+    try {
+      const result = await notificationSubscriptions({
+        notification: 'WhenReportApproval',
+        name: NAME,
+      });
+      expect(result.count).toBe(3);
+      expect(result.users.map((u) => [u.id, u.inApp])).toEqual([
+        [DEFAULTS_ID, true],
+        [EMAIL_ONLY_ID, false],
+        [OPTED_OUT_ID, true],
+      ]);
+    } finally {
+      await Promise.all([setInApp(EMAIL_ONLY_ID, false), setInApp(OPTED_OUT_ID, false)]);
+    }
+  });
+
   it('pages results while counting every match', async () => {
     const first = await notificationSubscriptions({
       notification: 'WhenReportApproval',
