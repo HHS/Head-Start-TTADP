@@ -1,5 +1,6 @@
 import { Op, type WhereOptions } from 'sequelize';
 import { EMAIL_NOTIFICATION_SETTING_KEYS, IN_APP_NOTIFICATION_SETTING_KEYS } from '../constants';
+import escapeLike from '../lib/escapeLike';
 import SCOPES from '../middleware/scopeConstants';
 import { sequelize, User, UserSettingOverrides, UserSettings } from '../models';
 
@@ -93,8 +94,6 @@ const channelOn = (setting: { id: number; default: unknown }, channel: 'email' |
   // off by default: only those who turned it on
   return { id: { [Op.in]: overrideUserIds([setting.id], CHANNEL_SQL[channel].on) } };
 };
-
-const escapeLike = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 /**
  * Returns a page of active users (those with SITE_ACCESS) who are signed up for a
