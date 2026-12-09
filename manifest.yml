@@ -78,3 +78,6 @@ applications:
         instances: ((worker_instances))
         command: WORKER_CONCURRENCY=((worker_concurrency)) node --max-old-space-size=((worker_max_old_space_size)) ./build/server/src/worker.js
         memory: ((worker_memory))
+        # The droplet holds devDependencies (Yarn 4 has no production-only install) and is about
+        # 1GB, which does not fit the 1G default disk.
+        disk_quota: ((app_disk_quota))

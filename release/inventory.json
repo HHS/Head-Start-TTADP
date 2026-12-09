@@ -572,7 +572,7 @@
         "type": "repositoryFile",
         "value": "manifest.yml"
       },
-      "sha256": "98d82b2fafed000e215704c3d247e02da2d751df76887bddb7da5d8de135bba8",
+      "sha256": "2ff2d226bf6f4f8565cbed0099d5f0cecf748d98983eabe8cbca0a7141305c66",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0003-configuration-by-environment-variable.md"
