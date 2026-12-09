@@ -47,6 +47,22 @@ describe('rejectSmugglingVectors', () => {
     expect(next).not.toHaveBeenCalled();
   });
 
+  it('passes a multipart/form-data request whose boundary contains the token', () => {
+    const req = {
+      method: 'POST',
+      path: '/api/v1/files',
+      headers: { 'content-type': 'multipart/form-data; boundary="multipart/byteranges"' },
+    };
+    const res = makeResponse();
+    const next = jest.fn();
+
+    rejectSmugglingVectors(req, res, next);
+
+    expect(next).toHaveBeenCalled();
+    expect(res.status).not.toHaveBeenCalled();
+    expect(auditLogger.warn).not.toHaveBeenCalled();
+  });
+
   it('passes a normal JSON request through', () => {
     const req = {
       method: 'POST',

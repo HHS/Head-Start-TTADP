@@ -15,9 +15,15 @@ import { auditLogger } from '../logger';
  * shape, keeps the app's own parsing posture tidy, and leaves an audit trail.
  */
 const rejectSmugglingVectors = (req, res, next) => {
-  const contentType = String(req.headers['content-type'] || '').toLowerCase();
+  // Compare only the media type, the token before the first parameter, so a
+  // legitimate request such as `multipart/form-data; boundary="multipart/byteranges"`
+  // is not rejected on the strength of a boundary value.
+  const mediaType = String(req.headers['content-type'] || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
 
-  if (contentType.includes('multipart/byteranges')) {
+  if (mediaType === 'multipart/byteranges') {
     auditLogger.warn('Rejected request with multipart/byteranges content-type', {
       method: req.method,
       path: req.path,
