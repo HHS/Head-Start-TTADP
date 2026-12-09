@@ -32,12 +32,13 @@ const parseInteger = (value: unknown, fallback: number, min: number, max = Infin
  * Query params: notification (required, e.g. "WhenReportApproval"),
  * region (optional, repeatable home region id), name (optional search on name, email or HSES
  * username), changedOnly ("true" to only include users who changed the setting from its default),
- * offset and limit (paging; limit defaults to 10, max 100).
+ * offset and limit (paging; limit defaults to 10, max 100), all ("true" to return every match,
+ * ignoring offset and limit, for export).
  */
 export async function getNotificationSubscriptions(req: Request, res: Response) {
   // admin access is already checked in the middleware
   try {
-    const { notification, region, name, changedOnly } = req.query;
+    const { notification, region, name, changedOnly, all } = req.query;
 
     if (typeof notification !== 'string' || !NOTIFICATION_IDS.includes(notification)) {
       res.status(httpCodes.BAD_REQUEST).json({ error: 'Invalid notification' });
@@ -61,6 +62,11 @@ export async function getNotificationSubscriptions(req: Request, res: Response) 
       return;
     }
 
+    if (all !== undefined && all !== 'true' && all !== 'false') {
+      res.status(httpCodes.BAD_REQUEST).json({ error: 'Invalid all' });
+      return;
+    }
+
     const offset = parseInteger(req.query.offset, 0, 0);
     const limit = parseInteger(req.query.limit, DEFAULT_LIMIT, 1, MAX_LIMIT);
     if (offset === null || limit === null) {
@@ -73,8 +79,7 @@ export async function getNotificationSubscriptions(req: Request, res: Response) 
       regions: regions.length ? regions : undefined,
       name: name ? name.trim().slice(0, MAX_NAME_LENGTH) : undefined,
       changedOnly: changedOnly === 'true',
-      offset,
-      limit,
+      ...(all === 'true' ? { offset: 0, limit: null } : { offset, limit }),
     });
 
     res.status(httpCodes.OK).json(result);

@@ -1,5 +1,5 @@
 import { Checkbox, Label, Select, Tag } from '@trussworks/react-uswds';
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { CENTRAL_OFFICE, REGIONS } from '../../Constants';
 import JsDropdownMenu from '../../components/DropdownMenu';
 import FilterInput from '../../components/filter/FilterInput';
@@ -9,6 +9,8 @@ import FilterSelect from '../../components/filter/FilterSelect';
 import WidgetContainer from '../../components/WidgetContainer';
 import { getNotificationSubscriptions } from '../../fetchers/Admin';
 import useFetch from '../../hooks/useFetch';
+import { widgetRowsToCsv } from '../../hooks/useWidgetExport';
+import { blobToCsvDownload } from '../../utils';
 import HorizontalTableWidget from '../../widgets/HorizontalTableWidget';
 
 // Labels match the user-facing wording on Account management > Notifications.
@@ -248,6 +250,30 @@ type Filters = { notification: string; regions: string[]; name: string; changedO
 
 const PER_PAGE = 10;
 
+// table rows for a response; isDefault marks values the user never changed
+const toRows = ({ users, hasEmail, hasInApp }: SubscriptionsResponse) =>
+  users.map((user) => {
+    const emailValue =
+      hasEmail && user.emailFrequency !== null
+        ? EMAIL_FREQUENCY_LABELS[user.emailFrequency] || user.emailFrequency
+        : null;
+    const inAppValue = hasInApp && user.inApp !== null ? (user.inApp ? 'On' : 'Off') : null;
+    return {
+      id: user.id,
+      heading: user.name,
+      data: [
+        { title: 'Email address', value: user.email, isDefault: false },
+        {
+          title: 'Home region',
+          value: user.homeRegionId ? String(user.homeRegionId) : null,
+          isDefault: false,
+        },
+        { title: 'Email', value: emailValue, isDefault: !!emailValue && user.emailIsDefault },
+        { title: 'In-app', value: inAppValue, isDefault: !!inAppValue && user.inAppIsDefault },
+      ],
+    };
+  });
+
 type PillFilter = { id: keyof Filters; topic: string; condition: string; query: string };
 
 // display config for FilterPills; the notification has no pill since it is required and is
@@ -322,7 +348,7 @@ export default function NotificationSubscriptions() {
     'There was an error loading notification subscriptions.'
   ) as { data: SubscriptionsResponse; error: string; loading: boolean };
 
-  const { hasEmail, hasInApp, count, users } = data;
+  const { count } = data;
 
   const onApply = () => {
     setFilters({ ...draft, name: draft.name.trim() });
@@ -343,32 +369,46 @@ export default function NotificationSubscriptions() {
 
   const rows = useMemo(
     () =>
-      users.map((user) => {
-        const emailValue =
-          hasEmail && user.emailFrequency !== null
-            ? EMAIL_FREQUENCY_LABELS[user.emailFrequency] || user.emailFrequency
-            : null;
-        const inAppValue = hasInApp && user.inApp !== null ? (user.inApp ? 'On' : 'Off') : null;
-        return {
-          id: user.id,
-          heading: user.name,
-          data: [
-            { title: 'Email address', value: user.email },
-            { title: 'Home region', value: user.homeRegionId ? String(user.homeRegionId) : null },
-            {
-              title: 'Email',
-              value: emailValue,
-              suffixContent: emailValue && user.emailIsDefault ? DEFAULT_TAG : null,
-            },
-            {
-              title: 'In-app',
-              value: inAppValue,
-              suffixContent: inAppValue && user.inAppIsDefault ? DEFAULT_TAG : null,
-            },
-          ],
-        };
-      }),
-    [users, hasEmail, hasInApp]
+      toRows(data).map((row) => ({
+        ...row,
+        data: row.data.map((cell) => ({
+          title: cell.title,
+          value: cell.value,
+          suffixContent: cell.isDefault ? DEFAULT_TAG : null,
+        })),
+      })),
+    [data]
+  );
+
+  const [exportError, setExportError] = useState('');
+  const exportTable = useCallback(async () => {
+    setExportError('');
+    try {
+      const all: SubscriptionsResponse = await getNotificationSubscriptions(notification, {
+        regions,
+        name,
+        changedOnly,
+        all: true,
+      });
+      const exportRows = toRows(all).map((row) => ({
+        ...row,
+        data: row.data.map((cell) => ({
+          value: cell.isDefault ? `${cell.value} (default)` : cell.value,
+        })),
+      }));
+      const csv = widgetRowsToCsv(exportRows, TABLE_HEADERS, 'Name');
+      blobToCsvDownload(
+        new Blob([csv], { type: 'text/csv' }),
+        `notification-subscriptions-${notification}.csv`
+      );
+    } catch {
+      setExportError('There was an error exporting notification subscriptions.');
+    }
+  }, [notification, regions, name, changedOnly]);
+
+  const menuItems = useMemo(
+    () => (count > 0 ? [{ label: 'Export table', onClick: exportTable }] : []),
+    [count, exportTable]
   );
 
   const appliedCount = pills.length;
@@ -455,8 +495,9 @@ export default function NotificationSubscriptions() {
           </p>
         }
         loading={loading}
-        error={error || null}
+        error={error || exportError || null}
         titleMargin={{ bottom: 1 }}
+        menuItems={menuItems}
         showPagingBottom={count > 0}
         currentPage={activePage}
         totalCount={count}

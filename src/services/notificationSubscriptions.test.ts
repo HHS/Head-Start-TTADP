@@ -141,6 +141,13 @@ describe('notificationSubscriptions', () => {
     });
     expect(second.count).toBe(2);
     expect(second.users.map((u) => u.id)).toEqual([EMAIL_ONLY_ID]);
+
+    const all = await notificationSubscriptions({
+      notification: 'WhenReportApproval',
+      name: NAME,
+      limit: null,
+    });
+    expect(all.users.map((u) => u.id)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID]);
   });
 
   it('only returns users who changed the setting when changedOnly is set', async () => {

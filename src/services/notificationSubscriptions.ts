@@ -29,7 +29,8 @@ export interface NotificationSubscriptionFilters {
   name?: string;
   changedOnly?: boolean;
   offset?: number;
-  limit?: number;
+  // null returns every match, e.g. for export
+  limit?: number | null;
 }
 
 export interface NotificationSubscriber {
@@ -175,7 +176,7 @@ export async function notificationSubscriptions({
       ['id', 'ASC'],
     ],
     offset,
-    limit,
+    limit: limit ?? undefined,
   });
 
   if (!rows.length) {

@@ -1,11 +1,24 @@
 import '@testing-library/jest-dom';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EMAIL_NOTIFICATION_SETTING_KEYS, IN_APP_NOTIFICATION_SETTING_KEYS } from '@ttahub/common';
 import fetchMock from 'fetch-mock';
 import React from 'react';
 import selectEvent from 'react-select-event';
+import { blobToCsvDownload } from '../../../utils';
 import NotificationSubscriptions, { NOTIFICATION_GROUPS } from '../NotificationSubscriptions';
+
+jest.mock('../../../utils', () => ({
+  ...jest.requireActual('../../../utils'),
+  blobToCsvDownload: jest.fn(),
+}));
+
+const readBlob = (blob) =>
+  new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.readAsText(blob);
+  });
 
 const baseUrl = '/api/admin/notification-subscriptions';
 
@@ -108,6 +121,43 @@ describe('NotificationSubscriptions', () => {
     expect(within(adaRow).getAllByText('Default')).toHaveLength(2);
     expect(within(adaRow).getByText('On')).toBeInTheDocument();
     expect(screen.queryByText('Changed from default')).not.toBeInTheDocument();
+  });
+
+  it('exports every filtered user, not just the current page', async () => {
+    fetchMock.get(url(), respond([grace], { count: 2 }));
+    fetchMock.get(`${url()}&all=true`, respond([ada, grace]));
+
+    render(<NotificationSubscriptions />);
+    await screen.findByText('2 users');
+
+    await userEvent.click(screen.getByRole('button', { name: /open actions/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'Export table' }));
+
+    await waitFor(() => expect(blobToCsvDownload).toHaveBeenCalled());
+    const [blob, fileName] = blobToCsvDownload.mock.calls[0];
+    expect(fileName).toBe('notification-subscriptions-WhenReportSubmittedForReview.csv');
+    expect(await readBlob(blob)).toBe(
+      [
+        'Name,Email address,Home region,Email,In-app',
+        'Ada Lovelace,ada@test.gov,1,Off (default),On (default)',
+        'Grace Hopper,grace@test.gov,2,Weekly digest,Off',
+      ].join('\n')
+    );
+  });
+
+  it('shows an error when the export fails', async () => {
+    fetchMock.get(url(), respond([grace]));
+    fetchMock.get(`${url()}&all=true`, 500);
+
+    render(<NotificationSubscriptions />);
+    await screen.findByText('1 user');
+
+    await userEvent.click(screen.getByRole('button', { name: /open actions/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'Export table' }));
+
+    expect(
+      await screen.findByText('There was an error exporting notification subscriptions.')
+    ).toBeInTheDocument();
   });
 
   it('filters by Central Office', async () => {

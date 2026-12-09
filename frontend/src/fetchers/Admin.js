@@ -153,7 +153,7 @@ export const updateLegacyUsers = async (id, data) => {
 
 export const getNotificationSubscriptions = async (
   notification,
-  { regions = [], name = '', changedOnly = false, offset = 0, limit = 10 } = {}
+  { regions = [], name = '', changedOnly = false, offset = 0, limit = 10, all = false } = {}
 ) => {
   const params = new URLSearchParams({ notification });
   regions.forEach((region) => {
@@ -165,6 +165,9 @@ export const getNotificationSubscriptions = async (
   params.set('changedOnly', String(changedOnly));
   params.set('offset', String(offset));
   params.set('limit', String(limit));
+  if (all) {
+    params.set('all', 'true');
+  }
   const response = await get(
     `${join('/', 'api', 'admin', 'notification-subscriptions')}?${params.toString()}`
   );

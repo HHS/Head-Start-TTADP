@@ -13,6 +13,22 @@ function formatCsvCell(value) {
   return /[,"\n]/.test(sanitizedValue) ? `"${sanitizedValue.replace(/"/g, '""')}"` : sanitizedValue;
 }
 
+/**
+ * Builds a CSV string from widget table rows ({ heading, data: [{ value }] }),
+ * with a header row of exportHeading followed by headers.
+ */
+export function widgetRowsToCsv(rows, headers, exportHeading, exportDataName = null) {
+  const headerData = headers.map((h) => ({ title: h, value: h }));
+  return [{ heading: exportHeading, data: headerData }, ...rows]
+    .map((row) => {
+      const dataToUse = (!row?.data && exportDataName ? row?.[exportDataName] : row?.data) || [];
+      const rowValues = dataToUse.map((d) => formatCsvCell(d?.value ?? ''));
+      const heading = typeof row?.heading === 'string' ? row.heading : String(row?.heading ?? '');
+      return `${formatCsvCell(heading)},${rowValues.join(',')}`;
+    })
+    .join('\n');
+}
+
 export default function useWidgetExport(
   data,
   headers,
@@ -31,32 +47,12 @@ export default function useWidgetExport(
           dataToExport = data.filter((row) => selectedRowsIds.includes(row.id));
         }
 
-        // Create a header row.
-        const headerData = headers.map((h) => ({ title: h, value: h }));
-        dataToExport = [
+        const blob = new Blob(
+          [widgetRowsToCsv(dataToExport, headers, exportHeading, exportDataName)],
           {
-            heading: exportHeading,
-            data: headerData,
-          },
-          ...dataToExport,
-        ];
-
-        // create a csv file of all the rows.
-        const csvRows = dataToExport.map((row) => {
-          const dataToUse =
-            (!row?.data && exportDataName ? row?.[exportDataName] : row?.data) || [];
-          const rowValues = dataToUse.map((d) => {
-            const rawValue = d?.value ?? '';
-            return formatCsvCell(rawValue);
-          });
-          const heading =
-            typeof row?.heading === 'string' ? row.heading : String(row?.heading ?? '');
-          const rowHeadingToUse = formatCsvCell(heading);
-          return `${rowHeadingToUse},${rowValues.join(',')}`;
-        });
-        // Create CSV.
-        const csvString = csvRows.join('\n');
-        const blob = new Blob([csvString], { type: 'text/csv' });
+            type: 'text/csv',
+          }
+        );
         blobToCsvDownload(blob, exportName);
       } catch (error) {
         // eslint-disable-next-line no-console

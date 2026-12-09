@@ -67,6 +67,14 @@ describe('getNotificationSubscriptions', () => {
     });
   });
 
+  it('returns every match when all is set', async () => {
+    (notificationSubscriptions as jest.Mock).mockResolvedValue({});
+    await call({ notification: 'WhenReportApproval', all: 'true', offset: '20', limit: '10' });
+    expect(notificationSubscriptions).toHaveBeenCalledWith(
+      expect.objectContaining({ offset: 0, limit: null })
+    );
+  });
+
   it('accepts multiple regions', async () => {
     (notificationSubscriptions as jest.Mock).mockResolvedValue({});
     await call({ notification: 'WhenReportApproval', region: ['1', '4'] });
@@ -89,6 +97,7 @@ describe('getNotificationSubscriptions', () => {
     [{ notification: 'WhenReportApproval', region: ['1', 'x'] }, 'Invalid region'],
     [{ notification: 'WhenReportApproval', name: ['a', 'b'] }, 'Invalid name'],
     [{ notification: 'WhenReportApproval', changedOnly: 'yes' }, 'Invalid changedOnly'],
+    [{ notification: 'WhenReportApproval', all: 'yes' }, 'Invalid all'],
     [{ notification: 'WhenReportApproval', offset: '-1' }, 'Invalid offset or limit'],
     [{ notification: 'WhenReportApproval', limit: '0' }, 'Invalid offset or limit'],
     [{ notification: 'WhenReportApproval', limit: '101' }, 'Invalid offset or limit'],
