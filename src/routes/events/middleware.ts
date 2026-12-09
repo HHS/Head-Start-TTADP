@@ -114,7 +114,6 @@ const eventDataSchema = Joi.object({
   // Free-form subtrees. Joi.any() rather than Joi.object() because stripUnknown
   // recurses into object subschemas and would hollow these out.
   pageState: Joi.any(),
-  owner: Joi.any(), // injected by updateEvent, then round-tripped by the client
   goal: Joi.any(), // written by src/models/hooks/goal.js
   goals: Joi.any(),
 
@@ -128,6 +127,9 @@ const eventDataSchema = Joi.object({
 
   // Known-bad keys, removed deterministically rather than as anonymous unknowns.
   // `sessionReports` is the TTAHUB-2745 regression.
+  // The owner is the ownerId association; the client round-trips it inside data, but it must
+  // never be stored there.
+  owner: Joi.any().strip(),
   sessionReports: Joi.any().strip(),
   id: Joi.any().strip(),
   version: Joi.any().strip(),

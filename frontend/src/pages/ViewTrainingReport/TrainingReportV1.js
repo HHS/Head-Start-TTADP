@@ -20,24 +20,18 @@ export const valueOrDefault = (value) => {
 
 export const formatOwnerName = (event) => {
   try {
-    if (event && event.owner && event.owner.nameWithNationalCenters) {
-      return event.owner.nameWithNationalCenters;
+    if (event && event.eventReportPilotNationalCenterUsers) {
+      const user = event.eventReportPilotNationalCenterUsers.find(
+        (erpnc) => erpnc.userId === event.ownerId
+      );
+
+      if (user) {
+        return `${user.userName}, ${user.nationalCenterName}`;
+      }
     }
 
-    if (event && event.data && event.data.owner) {
-      if (event.eventReportPilotNationalCenterUsers) {
-        const user = event.eventReportPilotNationalCenterUsers.find(
-          (erpnc) => erpnc.userId === event.data.owner.id
-        );
-
-        if (user) {
-          return `${user.userName}, ${user.nationalCenterName}`;
-        }
-      }
-
-      if (event.data.owner.name) {
-        return event.data.owner.name;
-      }
+    if (event && event.owner && event.owner.fullName) {
+      return event.owner.fullName;
     }
 
     return '';
@@ -267,13 +261,10 @@ TrainingReportV1.propTypes = {
       targetPopulations: PropTypes.arrayOf(PropTypes.string),
       vision: PropTypes.string,
       status: PropTypes.string,
-      owner: PropTypes.shape({
-        id: PropTypes.number,
-        name: PropTypes.string,
-      }),
     }),
     owner: PropTypes.shape({
-      nameWithNationalCenters: PropTypes.string,
+      id: PropTypes.number,
+      fullName: PropTypes.string,
     }),
     sessionReports: PropTypes.arrayOf(
       PropTypes.shape({

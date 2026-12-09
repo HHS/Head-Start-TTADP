@@ -856,93 +856,41 @@ describe('ViewTrainingReport', () => {
       expect(result).toBe('');
     });
 
-    test('Returns the DB name if it is returned correctly as a virtual field', () => {
+    test('Returns the national center user name when the owner is a national center user', () => {
       const event = {
-        owner: {
-          id: 1,
-          name: 'John Doe',
-          nameWithNationalCenters: 'John Doe, Center A',
-        },
-        data: {
-          owner: {
-            id: 1,
-            name: 'John Doe',
-          },
-        },
+        ownerId: 1,
+        owner: { id: 1, name: 'John Doe', fullName: 'John Doe, NC' },
+        data: {},
         eventReportPilotNationalCenterUsers: [
-          {
-            userId: 2,
-            userName: 'Jane',
-            nationalCenterName: 'Center B',
-          },
+          { userId: 1, userName: 'John', nationalCenterName: 'Center A' },
+          { userId: 2, userName: 'Jane', nationalCenterName: 'Center B' },
         ],
       };
 
-      const result = formatOwnerName(event);
-
-      expect(result).toBe('John Doe, Center A');
+      expect(formatOwnerName(event)).toBe('John, Center A');
     });
 
-    test('Returns the formatted owner name if owner is missing from eventReportPilotNationalCenterUsers', () => {
+    test('Returns the owner full name when the owner is not a national center user', () => {
       const event = {
-        data: {
-          owner: {
-            id: 1,
-            name: 'John Doe',
-          },
-        },
+        ownerId: 1,
+        owner: { id: 1, name: 'John Doe', fullName: 'John Doe, GS' },
+        data: {},
         eventReportPilotNationalCenterUsers: [
-          {
-            userId: 2,
-            userName: 'Jane',
-            nationalCenterName: 'Center B',
-          },
+          { userId: 2, userName: 'Jane', nationalCenterName: 'Center B' },
         ],
       };
 
-      const result = formatOwnerName(event);
-
-      expect(result).toBe('John Doe');
-    });
-    test('Returns the formatted owner name if event and owner data are provided', () => {
-      const event = {
-        data: {
-          owner: {
-            id: 1,
-            name: 'John Doe',
-          },
-        },
-        eventReportPilotNationalCenterUsers: [
-          {
-            userId: 1,
-            userName: 'John',
-            nationalCenterName: 'Center A',
-          },
-          {
-            userId: 2,
-            userName: 'Jane',
-            nationalCenterName: 'Center B',
-          },
-        ],
-      };
-
-      const result = formatOwnerName(event);
-
-      expect(result).toBe('John, Center A');
+      expect(formatOwnerName(event)).toBe('John Doe, GS');
     });
 
-    test('Returns the owner name if event and owner name are provided', () => {
+    test('Ignores an owner stored in data', () => {
       const event = {
-        data: {
-          owner: {
-            name: 'John Doe',
-          },
-        },
+        ownerId: 1,
+        owner: null,
+        data: { owner: { id: 1, name: 'Stale Name' } },
       };
 
-      const result = formatOwnerName(event);
-
-      expect(result).toBe('John Doe');
+      expect(formatOwnerName(event)).toBe('');
     });
 
     test('Returns an empty string if event or owner data are missing', () => {
