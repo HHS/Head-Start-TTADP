@@ -418,7 +418,7 @@ export default function NotificationSubscriptions() {
             <Label htmlFor={REGION_ID}>Home region</Label>
             <FilterSelect
               inputId={REGION_ID}
-              labelText="All regions"
+              labelText="Home region"
               options={REGION_OPTIONS}
               selectedValues={draft.regions}
               onApply={(value: string[]) => setDraft({ ...draft, regions: value })}
