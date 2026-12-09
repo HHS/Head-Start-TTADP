@@ -168,7 +168,7 @@ describe('NotificationSubscriptions', () => {
     await screen.findByText('1 user');
 
     await openFilters();
-    await selectEvent.select(screen.getByLabelText('All regions'), ['Central Office']);
+    await selectEvent.select(screen.getByLabelText('Home region'), ['Central Office']);
     await applyFilters();
 
     expect(
@@ -194,7 +194,7 @@ describe('NotificationSubscriptions', () => {
 
     await openFilters();
     await userEvent.selectOptions(screen.getByLabelText('Notification'), 'WhenUnplannedOutage');
-    await selectEvent.select(screen.getByLabelText('All regions'), ['Region 2']);
+    await selectEvent.select(screen.getByLabelText('Home region'), ['Region 2']);
     await userEvent.type(screen.getByLabelText('User name, email or HSES username'), ' grace ');
 
     // nothing is requested until the filters are applied
