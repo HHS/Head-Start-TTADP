@@ -30,7 +30,31 @@ Sequelize SQL query logging is off by default. Set `LOG_QUERIES=true` to enable 
 
 ## Analytics
 
-Integration with [Google Analytics](https://analytics.google.com/) captures metrics such as active users, page views, and more.
+Integration with [Google Analytics](https://analytics.google.com/) captures metrics such as active users, page views, and more. Tags are managed in a single Google Tag Manager (GTM) container shared by every environment.
+
+### Which environment sends data where
+
+The frontend build only loads the GTM script when `REACT_APP_GTM_ENABLED` is `"true"` (see `frontend/vite.config.mjs`). CI sets the GTM build variables only for the `main` (staging) and `production` branches.
+
+| TTA Hub environment | GTM environment | Google Analytics property |
+| --- | --- | --- |
+| Production | Live | TTAHUB |
+| Staging | Staging (`STAGING_GTM_AUTH` / `STAGING_GTM_PREVIEW`) | Staging |
+| Color dev environments | None: GTM is turned off in `deployment_config/dev_vars.yml` | None |
+| Local | None: `REACT_APP_GTM_ENABLED=false` in `frontend/.env` | None |
+
+The GA tags take their measurement ID from the `Lookup - GA Tracking IDs` variable, which is keyed on `{{Environment Name}}`. Its default value is the Staging property, so an environment missing from the table never sends data to the production property.
+
+### Changing tags
+
+Test every tag change in staging before it reaches production:
+
+1. Make the change in the GTM workspace and create a version.
+2. Publish that version to the **Staging** environment only (Versions → Actions → Publish To → Staging).
+3. Open staging with GTM Preview, confirm the tags fire as expected, and check that the events reach the Staging property in Google Analytics (Realtime or DebugView).
+4. Publish the same version to **Live**.
+
+Don't add GTM environments for individual color dev environments. Use staging for testing.
 
 ## Metrics for Smart Hub
 
