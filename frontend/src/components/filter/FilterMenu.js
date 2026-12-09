@@ -66,7 +66,7 @@ export default function FilterMenu({ filters, onApplyFilters, applyButtonAria, f
     }
 
     // otherwise, we apply
-    trackFilterApply(filters, items);
+    trackFilterApply(filters, items, filterConfig);
     onApplyFilters(items);
     return true;
   };

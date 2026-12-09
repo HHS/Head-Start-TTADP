@@ -1,4 +1,4 @@
-import { FILTER_EVENTS, trackFilterApply, trackFilterEvent } from '../filterAnalytics';
+import { FILTER_EVENTS, knownTopic, trackFilterApply, trackFilterEvent } from '../filterAnalytics';
 
 const FILTER_PARAMS = [
   'filter_page',
@@ -32,7 +32,30 @@ describe('filterAnalytics', () => {
     expect(pushed.condition).toBeUndefined();
   });
 
+  describe('knownTopic', () => {
+    const config = [{ id: 'region' }, { id: 'startDate' }];
+
+    it('returns a configured topic', () => {
+      expect(knownTopic('region', config)).toBe('region');
+    });
+
+    it.each([['Jane Doe <script>'], [''], [undefined]])('drops %p', (topic) => {
+      expect(knownTopic(topic, config)).toBeUndefined();
+    });
+
+    it('drops every topic when there is no config', () => {
+      expect(knownTopic('region', undefined)).toBeUndefined();
+    });
+  });
+
   describe('trackFilterApply', () => {
+    const filterConfig = [
+      { id: 'region' },
+      { id: 'startDate' },
+      { id: 'recipient' },
+      { id: 'specialistName' },
+      { id: 'grantNumber' },
+    ];
     const previous = [
       { id: '1', topic: 'region', condition: 'is', query: '1' },
       { id: '2', topic: 'startDate', condition: 'is within', query: '2021/01/01-2021/11/05' },
@@ -51,7 +74,7 @@ describe('filterAnalytics', () => {
         { id: '5' },
       ];
 
-      trackFilterApply(previous, next);
+      trackFilterApply(previous, next, filterConfig);
 
       const [apply, ...topicEvents] = window.dataLayer;
       expect(apply).toMatchObject({
@@ -68,7 +91,7 @@ describe('filterAnalytics', () => {
     });
 
     it('sends no topic events when nothing changed', () => {
-      trackFilterApply(previous, previous);
+      trackFilterApply(previous, previous, filterConfig);
 
       expect(window.dataLayer).toHaveLength(1);
       expect(window.dataLayer[0]).toMatchObject({
@@ -80,16 +103,35 @@ describe('filterAnalytics', () => {
     });
 
     it('never sends filter values', () => {
-      trackFilterApply(previous, [
-        { id: '6', topic: 'recipient', condition: 'contains', query: 'Another Recipient' },
-        { id: '7', topic: 'grantNumber', condition: 'is', query: '01HP044444' },
-      ]);
+      trackFilterApply(
+        previous,
+        [
+          { id: '6', topic: 'recipient', condition: 'contains', query: 'Another Recipient' },
+          { id: '7', topic: 'grantNumber', condition: 'is', query: '01HP044444' },
+        ],
+        filterConfig
+      );
 
       const sent = JSON.stringify(window.dataLayer);
       ['Secret Recipient', 'Another Recipient', '01HP044444', '2021/01/01'].forEach((value) => {
         expect(sent).not.toContain(value);
       });
       expect(window.dataLayer.every((e) => !('query' in e))).toBe(true);
+    });
+
+    it('leaves out topics that are not configured', () => {
+      const fromUrl = { id: '8', topic: 'Secret Recipient Name', condition: 'is', query: 'x' };
+
+      // removed by clearing it and applying
+      trackFilterApply([...previous, fromUrl], previous, filterConfig);
+      // added (for example, an Apply with the URL filter still present)
+      trackFilterApply(previous, [...previous, fromUrl], filterConfig);
+
+      const sent = JSON.stringify(window.dataLayer);
+      expect(sent).not.toContain('Secret Recipient Name');
+      expect(window.dataLayer[0]).toMatchObject({ filter_count: 3, topics_removed: undefined });
+      expect(window.dataLayer[1]).toMatchObject({ filter_count: 3, topics_added: undefined });
+      expect(window.dataLayer).toHaveLength(2);
     });
   });
 });

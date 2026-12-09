@@ -36,6 +36,29 @@ describe('useGaUserData', () => {
     expect(window.dataLayer).toHaveLength(0);
   });
 
+  test.each([
+    ['a null role', [null]],
+    ['a role without a fullName', [{ id: 1 }]],
+    ['a truthy non-array roles', { fullName: 'admin' }],
+    ['a string roles', 'admin'],
+  ])('skips the event without throwing for %s', (_, roles) => {
+    const user = { homeRegionId: '123', roles };
+
+    const { result } = renderHook(() => useGaUserData(user));
+
+    expect(result.error).toBeUndefined();
+    expect(window.dataLayer).toHaveLength(0);
+  });
+
+  test('skips the event without throwing when GTM is not loaded and roles are malformed', () => {
+    delete window.dataLayer;
+    const user = { homeRegionId: '123', roles: [null] };
+
+    const { result } = renderHook(() => useGaUserData(user));
+
+    expect(result.error).toBeUndefined();
+  });
+
   test('should push event to dataLayer with correct user data', () => {
     const user = { homeRegionId: '123', roles: [{ fullName: 'admin' }] };
 
