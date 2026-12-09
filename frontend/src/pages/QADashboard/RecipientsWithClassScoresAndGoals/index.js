@@ -23,11 +23,7 @@ const ALLOWED_SUBFILTERS = [
   'domainClassroomOrganization',
   'domainInstructionalSupport',
   'domainEmotionalSupport',
-  'createDate',
   'group',
-  'grantNumber',
-  'recipient',
-  'status',
   'region',
   'stateCode',
 ];
