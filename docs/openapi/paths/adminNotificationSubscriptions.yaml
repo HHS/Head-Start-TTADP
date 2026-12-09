@@ -14,7 +14,7 @@ get:
       schema:
         type: string
     - in: query
-      name: region
+      name: region.in
       required: false
       description: Home region id; repeat to match any of several regions
       style: form
@@ -24,20 +24,20 @@ get:
         items:
           type: integer
     - in: query
-      name: name
+      name: name.ctn
       required: false
       description: Case-insensitive search on name, email or HSES username
       schema:
         type: string
     - in: query
-      name: changedOnly
+      name: changedOnly.in
       required: false
       description: Only include users who changed the email or in-app setting from its default
       schema:
         type: boolean
         default: false
     - in: query
-      name: email
+      name: email.in
       required: false
       description: Effective email frequency (saved preference, else default); repeat to match any of several
       style: form
@@ -48,7 +48,7 @@ get:
           type: string
           enum: [never, immediately, today, this week, this month]
     - in: query
-      name: inApp
+      name: inApp.in
       required: false
       description: Effective in-app value (saved preference, else default). Filtering on a channel the notification doesn't have returns no users.
       schema:

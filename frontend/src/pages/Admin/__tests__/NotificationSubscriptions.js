@@ -33,18 +33,18 @@ const url = ({
 } = {}) => {
   const params = new URLSearchParams({ notification });
   regions.forEach((r) => {
-    params.append('region', r);
+    params.append('region.in', r);
   });
   emailFrequencies.forEach((e) => {
-    params.append('email', e);
+    params.append('email.in', e);
   });
   if (inApp) {
-    params.set('inApp', inApp);
+    params.set('inApp.in', inApp);
   }
   if (name) {
-    params.set('name', name);
+    params.set('name.ctn', name);
   }
-  params.set('changedOnly', String(changedOnly));
+  params.set('changedOnly.in', String(changedOnly));
   params.set('offset', String(offset));
   params.set('limit', '10');
   return `${baseUrl}?${params.toString()}`;

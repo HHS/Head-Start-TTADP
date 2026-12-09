@@ -1,7 +1,11 @@
 import { USER_SETTINGS } from '../constants';
 import SCOPES from '../middleware/scopeConstants';
 import db from '../models';
-import { NOTIFICATION_IDS, notificationSubscriptions } from './notificationSubscriptions';
+import {
+  NOTIFICATION_IDS,
+  notificationSettings,
+  notificationSubscriptions,
+} from './notificationSubscriptions';
 
 const { Permission, User, UserSettingOverrides, UserSettings } = db;
 
@@ -11,6 +15,20 @@ const EMAIL_ONLY_ID = 98762; // email immediately, in-app turned off
 const OPTED_OUT_ID = 98763; // email "never" (default), in-app turned off
 const INACTIVE_ID = 98764; // no SITE_ACCESS
 const IDS = [DEFAULTS_ID, EMAIL_ONLY_ID, OPTED_OUT_ID, INACTIVE_ID];
+
+// limit results to this test's users
+const TEST_USERS = [{ id: IDS }];
+
+const subscriptions = async (
+  notification: string,
+  options: { offset?: number; limit?: number | null } = {}
+) =>
+  notificationSubscriptions({
+    notification,
+    ...(await notificationSettings(notification)),
+    scopes: TEST_USERS,
+    ...options,
+  });
 
 const cleanup = async () => {
   await UserSettingOverrides.destroy({ where: { userId: IDS } });
@@ -76,11 +94,18 @@ describe('notificationSubscriptions', () => {
     expect(new Set(NOTIFICATION_IDS).size).toBe(NOTIFICATION_IDS.length);
   });
 
+  it('loads the notification settings for each channel', async () => {
+    const both = await notificationSettings('WhenReportApproval');
+    expect(both.emailSetting).toMatchObject({ key: 'emailWhenReportApproval' });
+    expect(both.inAppSetting).toMatchObject({ key: 'inAppWhenReportApproval' });
+
+    const emailOnly = await notificationSettings('WhenUnplannedOutage');
+    expect(emailOnly.emailSetting).toBeDefined();
+    expect(emailOnly.inAppSetting).toBeUndefined();
+  });
+
   it('returns active users signed up on either channel, counting defaults', async () => {
-    const result = await notificationSubscriptions({
-      notification: 'WhenReportApproval',
-      name: NAME,
-    });
+    const result = await subscriptions('WhenReportApproval');
 
     expect(result.hasEmail).toBe(true);
     expect(result.hasInApp).toBe(true);
@@ -111,10 +136,7 @@ describe('notificationSubscriptions', () => {
 
     await Promise.all([setInApp(EMAIL_ONLY_ID, 'false'), setInApp(OPTED_OUT_ID, 'true')]);
     try {
-      const result = await notificationSubscriptions({
-        notification: 'WhenReportApproval',
-        name: NAME,
-      });
+      const result = await subscriptions('WhenReportApproval');
       expect(result.count).toBe(3);
       expect(result.users.map((u) => [u.id, u.inApp])).toEqual([
         [DEFAULTS_ID, true],
@@ -127,131 +149,20 @@ describe('notificationSubscriptions', () => {
   });
 
   it('pages results while counting every match', async () => {
-    const first = await notificationSubscriptions({
-      notification: 'WhenReportApproval',
-      name: NAME,
-      limit: 1,
-    });
+    const first = await subscriptions('WhenReportApproval', { limit: 1 });
     expect(first.count).toBe(2);
     expect(first.users.map((u) => u.id)).toEqual([DEFAULTS_ID]);
 
-    const second = await notificationSubscriptions({
-      notification: 'WhenReportApproval',
-      name: NAME,
-      limit: 1,
-      offset: 1,
-    });
+    const second = await subscriptions('WhenReportApproval', { limit: 1, offset: 1 });
     expect(second.count).toBe(2);
     expect(second.users.map((u) => u.id)).toEqual([EMAIL_ONLY_ID]);
 
-    const all = await notificationSubscriptions({
-      notification: 'WhenReportApproval',
-      name: NAME,
-      limit: null,
-    });
+    const all = await subscriptions('WhenReportApproval', { limit: null });
     expect(all.users.map((u) => u.id)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID]);
   });
 
-  it('only returns users who changed the setting when changedOnly is set', async () => {
-    const result = await notificationSubscriptions({
-      notification: 'WhenReportApproval',
-      name: NAME,
-      changedOnly: true,
-    });
-    // OPTED_OUT_ID changed in-app but isn't signed up on either channel
-    expect(result.count).toBe(1);
-    expect(result.users.map((u) => u.id)).toEqual([EMAIL_ONLY_ID]);
-  });
-
-  it('treats LIKE wildcards in the name filter literally', async () => {
-    const result = await notificationSubscriptions({
-      notification: 'WhenReportApproval',
-      name: 'zzNotification%Test',
-    });
-    expect(result.count).toBe(0);
-  });
-
-  it('filters by home regions', async () => {
-    const result = await notificationSubscriptions({
-      notification: 'WhenReportApproval',
-      name: NAME,
-      regions: [2],
-    });
-    expect(result.users.map((u) => u.id)).toEqual([EMAIL_ONLY_ID]);
-
-    const both = await notificationSubscriptions({
-      notification: 'WhenReportApproval',
-      name: NAME,
-      regions: [1, 2],
-    });
-    expect(both.users.map((u) => u.id)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID]);
-  });
-
-  it('matches name filter against email and HSES username, case-insensitively', async () => {
-    const byEmail = await notificationSubscriptions({
-      notification: 'WhenReportApproval',
-      name: `NOTIF.SUB.${DEFAULTS_ID}@`,
-    });
-    expect(byEmail.users.map((u) => u.id)).toEqual([DEFAULTS_ID]);
-
-    const byUsername = await notificationSubscriptions({
-      notification: 'WhenReportApproval',
-      name: `notif.sub.${EMAIL_ONLY_ID}`,
-    });
-    expect(byUsername.users.map((u) => u.id)).toEqual([EMAIL_ONLY_ID]);
-  });
-
-  it('filters by effective email frequency, counting defaults', async () => {
-    const query = (emailFrequencies: string[]) =>
-      notificationSubscriptions({
-        notification: 'WhenReportApproval',
-        name: NAME,
-        emailFrequencies,
-      });
-
-    const changed = await query([USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY]);
-    expect(changed.users.map((u) => u.id)).toEqual([EMAIL_ONLY_ID]);
-
-    // DEFAULTS_ID is "never" by default; OPTED_OUT_ID is too, but isn't signed up for anything
-    const byDefault = await query([USER_SETTINGS.EMAIL.VALUES.NEVER]);
-    expect(byDefault.users.map((u) => u.id)).toEqual([DEFAULTS_ID]);
-
-    const either = await query([
-      USER_SETTINGS.EMAIL.VALUES.NEVER,
-      USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY,
-    ]);
-    expect(either.users.map((u) => u.id)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID]);
-  });
-
-  it('filters by effective in-app value, counting defaults', async () => {
-    const on = await notificationSubscriptions({
-      notification: 'WhenReportApproval',
-      name: NAME,
-      inApp: true,
-    });
-    expect(on.users.map((u) => u.id)).toEqual([DEFAULTS_ID]);
-
-    const off = await notificationSubscriptions({
-      notification: 'WhenReportApproval',
-      name: NAME,
-      inApp: false,
-    });
-    expect(off.users.map((u) => u.id)).toEqual([EMAIL_ONLY_ID]);
-  });
-
-  it('matches no one when filtering on a channel the notification lacks', async () => {
-    const result = await notificationSubscriptions({
-      notification: 'WhenUnplannedOutage',
-      inApp: true,
-    });
-    expect(result).toMatchObject({ hasInApp: false, count: 0, users: [] });
-  });
-
   it('reports a missing channel as null', async () => {
-    const result = await notificationSubscriptions({
-      notification: 'WhenUnplannedOutage',
-      name: NAME,
-    });
+    const result = await subscriptions('WhenUnplannedOutage');
     expect(result.hasEmail).toBe(true);
     expect(result.hasInApp).toBe(false);
     // email defaults to "never", so nobody in the test set is signed up
@@ -259,7 +170,7 @@ describe('notificationSubscriptions', () => {
   });
 
   it('returns no users for an unknown notification', async () => {
-    const result = await notificationSubscriptions({ notification: 'WhenNothing', name: NAME });
+    const result = await subscriptions('WhenNothing');
     expect(result).toEqual({
       notification: 'WhenNothing',
       hasEmail: false,

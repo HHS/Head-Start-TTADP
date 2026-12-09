@@ -166,18 +166,18 @@ export const getNotificationSubscriptions = async (
 ) => {
   const params = new URLSearchParams({ notification });
   regions.forEach((region) => {
-    params.append('region', String(region));
+    params.append('region.in', String(region));
   });
   emailFrequencies.forEach((frequency) => {
-    params.append('email', frequency);
+    params.append('email.in', frequency);
   });
   if (inApp) {
-    params.set('inApp', inApp);
+    params.set('inApp.in', inApp);
   }
   if (name) {
-    params.set('name', name);
+    params.set('name.ctn', name);
   }
-  params.set('changedOnly', String(changedOnly));
+  params.set('changedOnly.in', String(changedOnly));
   params.set('offset', String(offset));
   params.set('limit', String(limit));
   if (all) {

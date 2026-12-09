@@ -1,15 +1,18 @@
 import { Op, type WhereOptions } from 'sequelize';
 import { EMAIL_NOTIFICATION_SETTING_KEYS, IN_APP_NOTIFICATION_SETTING_KEYS } from '../constants';
-import escapeLike from '../lib/escapeLike';
 import SCOPES from '../middleware/scopeConstants';
 import db, { sequelize } from '../models';
+import {
+  channelIs,
+  isOn,
+  type NotificationSubscriptionScopeOptions,
+} from '../scopes/notificationSubscription/utils';
 
 const { User, UserSettingOverrides, UserSettings } = db;
 const { SITE_ACCESS } = SCOPES;
 
 const EMAIL_PREFIX = 'email';
 const IN_APP_PREFIX = 'inApp';
-const NEVER = 'never';
 
 /**
  * Notification ids are the setting key without its channel prefix, e.g.
@@ -25,15 +28,10 @@ export const NOTIFICATION_IDS: string[] = Array.from(
 export const DEFAULT_LIMIT = 10;
 export const MAX_LIMIT = 100;
 
-export interface NotificationSubscriptionFilters {
+export interface NotificationSubscriptionOptions extends NotificationSubscriptionScopeOptions {
   notification: string;
-  regions?: number[];
-  name?: string;
-  changedOnly?: boolean;
-  // effective email frequencies to match (any of)
-  emailFrequencies?: string[];
-  // effective in-app value to match
-  inApp?: boolean;
+  // scopes from filtersToScopes(...).notificationSubscription
+  scopes?: WhereOptions[];
   offset?: number;
   // null returns every match, e.g. for export
   limit?: number | null;
@@ -60,77 +58,26 @@ export interface NotificationSubscriptionsResponse {
   users: NotificationSubscriber[];
 }
 
-// In-app delivery is off only for false or "false" (see services/notifications)
-const IN_APP_OFF_SQL = `('false'::jsonb, '"false"'::jsonb)`;
-
-// SQL conditions on UserSettingOverrides."value" for a channel being on or off.
-// These are constants, never user input.
-const CHANNEL_SQL = {
-  email: { on: `"value" <> '"${NEVER}"'::jsonb`, off: `"value" = '"${NEVER}"'::jsonb` },
-  inApp: { on: `"value" NOT IN ${IN_APP_OFF_SQL}`, off: `"value" IN ${IN_APP_OFF_SQL}` },
-};
-
-const isOn = {
-  email: (value: unknown) => value !== NEVER,
-  inApp: (value: unknown) => value !== false && value !== 'false',
-};
-
 /**
- * Subquery of user ids that have an override for the given settings, optionally limited to
- * overrides matching a value condition.
+ * The notification's email and in-app settings; either is undefined when the notification has
+ * no such channel.
  */
-const overrideUserIds = (settingIds: number[], valueSql?: string) => {
-  const ids = settingIds.map((id) => Number(id)).filter(Number.isInteger);
-  return sequelize.literal(
-    `(SELECT "userId" FROM "UserSettingOverrides" WHERE "userSettingId" IN (${ids.join(', ')})${
-      valueSql ? ` AND ${valueSql}` : ''
-    })`
-  );
-};
+export async function notificationSettings(
+  notification: string
+): Promise<NotificationSubscriptionScopeOptions> {
+  const emailKey = `${EMAIL_PREFIX}${notification}`;
+  const inAppKey = `${IN_APP_PREFIX}${notification}`;
 
-/**
- * Where clause for users whose effective value (override, else default) matches, given whether
- * the default matches and SQL conditions for an override that matches and one that doesn't.
- */
-const effectiveValueMatches = (
-  settingId: number,
-  defaultMatches: boolean,
-  matchSql: string,
-  nonMatchSql: string
-) =>
-  defaultMatches
-    ? // the default matches: everyone except those whose override doesn't
-      { id: { [Op.notIn]: overrideUserIds([settingId], nonMatchSql) } }
-    : // the default doesn't match: only those whose override does
-      { id: { [Op.in]: overrideUserIds([settingId], matchSql) } };
+  const settings = await UserSettings.findAll({
+    attributes: ['id', 'key', 'default'],
+    where: { key: [emailKey, inAppKey] },
+  });
 
-/**
- * Where clause for users whose effective value turns the channel on (on = true) or off.
- */
-const channelIs = (
-  setting: { id: number; default: unknown },
-  channel: 'email' | 'inApp',
-  on = true
-) => {
-  const { on: onSql, off: offSql } = CHANNEL_SQL[channel];
-  const defaultOn = isOn[channel](setting.default);
-  return on
-    ? effectiveValueMatches(setting.id, defaultOn, onSql, offSql)
-    : effectiveValueMatches(setting.id, !defaultOn, offSql, onSql);
-};
-
-/**
- * Where clause for users whose effective email frequency is one of the given values.
- */
-const emailFrequencyIn = (setting: { id: number; default: unknown }, frequencies: string[]) => {
-  const list = frequencies.map((f) => `${sequelize.escape(JSON.stringify(f))}::jsonb`).join(', ');
-  return effectiveValueMatches(
-    setting.id,
-    frequencies.includes(setting.default as string),
-    `"value" IN (${list})`,
-    `"value" NOT IN (${list})`
-  );
-};
+  return {
+    emailSetting: settings.find((s) => s.key === emailKey),
+    inAppSetting: settings.find((s) => s.key === inAppKey),
+  };
+}
 
 /**
  * Returns a page of active users (those with SITE_ACCESS) who are signed up for a
@@ -141,25 +88,13 @@ const emailFrequencyIn = (setting: { id: number; default: unknown }, frequencies
  */
 export async function notificationSubscriptions({
   notification,
-  regions,
-  name,
-  changedOnly = false,
-  emailFrequencies,
-  inApp,
+  emailSetting,
+  inAppSetting,
+  scopes = [],
   offset = 0,
   limit = DEFAULT_LIMIT,
-}: NotificationSubscriptionFilters): Promise<NotificationSubscriptionsResponse> {
-  const emailKey = `${EMAIL_PREFIX}${notification}`;
-  const inAppKey = `${IN_APP_PREFIX}${notification}`;
-
-  const settings = await UserSettings.findAll({
-    attributes: ['id', 'key', 'default'],
-    where: { key: [emailKey, inAppKey] },
-  });
-
-  const emailSetting = settings.find((s) => s.key === emailKey);
-  const inAppSetting = settings.find((s) => s.key === inAppKey);
-  const settingIds = settings.map((s) => s.id);
+}: NotificationSubscriptionOptions): Promise<NotificationSubscriptionsResponse> {
+  const settingIds = [emailSetting, inAppSetting].filter(Boolean).map((s) => s.id);
 
   const empty = {
     notification,
@@ -169,11 +104,7 @@ export async function notificationSubscriptions({
     users: [],
   };
 
-  // filtering on a channel the notification doesn't have matches no one
-  const missingFilteredChannel =
-    (emailFrequencies?.length && !emailSetting) || (inApp !== undefined && !inAppSetting);
-
-  if (!settings.length || missingFilteredChannel) {
+  if (!settingIds.length) {
     return empty;
   }
 
@@ -191,30 +122,8 @@ export async function notificationSubscriptions({
         ...(inAppSetting ? [channelIs(inAppSetting, 'inApp')] : []),
       ],
     },
+    ...scopes,
   ];
-
-  if (changedOnly) {
-    conditions.push({ id: { [Op.in]: overrideUserIds(settingIds) } });
-  }
-  if (regions?.length) {
-    conditions.push({ homeRegionId: regions });
-  }
-  if (emailFrequencies?.length) {
-    conditions.push(emailFrequencyIn(emailSetting, emailFrequencies));
-  }
-  if (inApp !== undefined) {
-    conditions.push(channelIs(inAppSetting, 'inApp', inApp));
-  }
-  if (name) {
-    const pattern = `%${escapeLike(name)}%`;
-    conditions.push({
-      [Op.or]: [
-        { name: { [Op.iLike]: pattern } },
-        { email: { [Op.iLike]: pattern } },
-        { hsesUsername: { [Op.iLike]: pattern } },
-      ],
-    });
-  }
 
   const { count, rows } = await User.findAndCountAll({
     attributes: ['id', 'name', 'email', 'homeRegionId'],

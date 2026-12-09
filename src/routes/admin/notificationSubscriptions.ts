@@ -1,20 +1,30 @@
 import express, { type Request, type Response } from 'express';
 import httpCodes from 'http-codes';
-import { USER_SETTINGS } from '../../constants';
 import { handleError } from '../../lib/apiErrorHandler';
+import filtersToScopes from '../../scopes';
+import { EMAIL_FREQUENCIES } from '../../scopes/notificationSubscription/utils';
 import {
   DEFAULT_LIMIT,
   MAX_LIMIT,
   NOTIFICATION_IDS,
+  notificationSettings,
   notificationSubscriptions,
 } from '../../services/notificationSubscriptions';
 import transactionWrapper from '../transactionWrapper';
 
 const namespace = 'ADMIN:NOTIFICATION-SUBSCRIPTIONS';
 
-const MAX_NAME_LENGTH = 100;
+// the filters this endpoint accepts, as topic.condition keys for filtersToScopes
+const FILTER_KEYS = ['region.in', 'name.ctn', 'changedOnly.in', 'email.in', 'inApp.in'];
 
-const EMAIL_FREQUENCIES: string[] = Object.values(USER_SETTINGS.EMAIL.VALUES);
+/** a query param's values as a list of non-empty strings, or null if any isn't a string */
+const queryValues = (value: unknown): string[] | null => {
+  const values = [value ?? []].flat();
+  if (values.some((v) => typeof v !== 'string')) {
+    return null;
+  }
+  return (values as string[]).filter((v) => v !== '');
+};
 
 /**
  * Parses an optional non-negative integer query param. Returns null when invalid.
@@ -32,49 +42,46 @@ const parseInteger = (value: unknown, fallback: number, min: number, max = Infin
 
 /**
  * Lists active users signed up for one notification (email and/or in-app).
- * Query params: notification (required, e.g. "WhenReportApproval"),
- * region (optional, repeatable home region id), name (optional search on name, email or HSES
- * username), changedOnly ("true" to only include users who changed the setting from its default),
- * email (optional, repeatable email frequency, e.g. "immediately"), inApp (optional, "true" or
- * "false"),
+ * Query params: notification (required, e.g. "WhenReportApproval"), the filters
+ * region.in (repeatable home region id), name.ctn (search on name, email or HSES username),
+ * changedOnly.in ("true" to only include users who changed the setting from its default),
+ * email.in (repeatable email frequency, e.g. "immediately"), inApp.in ("true" or "false"),
  * offset and limit (paging; limit defaults to 10, max 100), all ("true" to return every match,
  * ignoring offset and limit, for export).
  */
 export async function getNotificationSubscriptions(req: Request, res: Response) {
   // admin access is already checked in the middleware
   try {
-    const { notification, region, name, changedOnly, all, email, inApp } = req.query;
+    const { notification, all } = req.query;
 
     if (typeof notification !== 'string' || !NOTIFICATION_IDS.includes(notification)) {
       res.status(httpCodes.BAD_REQUEST).json({ error: 'Invalid notification' });
       return;
     }
 
-    const regionValues = [region ?? []].flat().filter((r) => r !== '');
-    const regions = regionValues.map(Number);
-    if (regions.some((r) => !Number.isInteger(r) || r < 1)) {
-      res.status(httpCodes.BAD_REQUEST).json({ error: 'Invalid region' });
-      return;
+    const filters: Record<string, string[]> = {};
+    for (const key of FILTER_KEYS) {
+      const values = queryValues(req.query[key]);
+      if (values === null) {
+        res.status(httpCodes.BAD_REQUEST).json({ error: `Invalid ${key}` });
+        return;
+      }
+      if (values.length) {
+        filters[key] = values;
+      }
     }
 
-    if (name !== undefined && typeof name !== 'string') {
-      res.status(httpCodes.BAD_REQUEST).json({ error: 'Invalid name' });
-      return;
-    }
-
-    if (changedOnly !== undefined && changedOnly !== 'true' && changedOnly !== 'false') {
-      res.status(httpCodes.BAD_REQUEST).json({ error: 'Invalid changedOnly' });
-      return;
-    }
-
-    const emailFrequencies = [email ?? []].flat().filter((e) => e !== '');
-    if (emailFrequencies.some((e) => typeof e !== 'string' || !EMAIL_FREQUENCIES.includes(e))) {
-      res.status(httpCodes.BAD_REQUEST).json({ error: 'Invalid email' });
-      return;
-    }
-
-    if (inApp !== undefined && inApp !== '' && inApp !== 'true' && inApp !== 'false') {
-      res.status(httpCodes.BAD_REQUEST).json({ error: 'Invalid inApp' });
+    const isValid = {
+      'region.in': (v: string) => Number.isInteger(Number(v)) && Number(v) >= 1,
+      'changedOnly.in': (v: string) => v === 'true' || v === 'false',
+      'email.in': (v: string) => EMAIL_FREQUENCIES.includes(v),
+      'inApp.in': (v: string) => v === 'true' || v === 'false',
+    };
+    const invalidKey = Object.keys(isValid).find((key) =>
+      filters[key]?.some((v) => !isValid[key](v))
+    );
+    if (invalidKey) {
+      res.status(httpCodes.BAD_REQUEST).json({ error: `Invalid ${invalidKey}` });
       return;
     }
 
@@ -90,14 +97,15 @@ export async function getNotificationSubscriptions(req: Request, res: Response) 
       return;
     }
 
+    const settings = await notificationSettings(notification);
+    const { notificationSubscription: scopes } = await filtersToScopes(filters, {
+      notificationSubscription: settings,
+    });
+
     const result = await notificationSubscriptions({
       notification,
-      regions: regions.length ? regions : undefined,
-      name:
-        typeof name === 'string' ? name.trim().slice(0, MAX_NAME_LENGTH) || undefined : undefined,
-      changedOnly: changedOnly === 'true',
-      emailFrequencies: emailFrequencies.length ? (emailFrequencies as string[]) : undefined,
-      inApp: inApp === 'true' || inApp === 'false' ? inApp === 'true' : undefined,
+      ...settings,
+      scopes,
       ...(all === 'true' ? { offset: 0, limit: null } : { offset, limit }),
     });
 

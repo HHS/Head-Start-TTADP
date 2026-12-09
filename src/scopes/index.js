@@ -7,6 +7,7 @@ import { deliveredReviewFiltersToScopes as deliveredReview } from './deliveredRe
 import { goalsFiltersToScopes as goal } from './goals';
 import { grantCitationFiltersToScopes as grantCitation } from './grantCitation';
 import { grantsFiltersToScopes as grant } from './grants';
+import { notificationSubscriptionFiltersToScopes as notificationSubscription } from './notificationSubscription';
 import { notificationFiltersToScopes as notification } from './notifications';
 import { sessionReportFiltersToScopes as sessionReport } from './sessionReports';
 import { trainingReportsFiltersToScopes as trainingReport } from './trainingReports';
@@ -25,6 +26,7 @@ const models = {
   citation,
   grantCitation,
   notification,
+  notificationSubscription,
   ttaRequest,
 };
 
