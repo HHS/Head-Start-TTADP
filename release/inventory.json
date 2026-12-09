@@ -572,7 +572,7 @@
         "type": "repositoryFile",
         "value": "manifest.yml"
       },
-      "sha256": "4957e2125e8669b6ad4be9d28ddcc654198cda4ca29da9744c0c88cc4bb54c5c",
+      "sha256": "35c9d2dc82d2a06d5f9748bcc6b1d01addc3f5e51065707e3300519dc191f46a",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0003-configuration-by-environment-variable.md"
@@ -589,7 +589,7 @@
         "type": "repositoryFile",
         "value": "deployment_config/prod_vars.yml"
       },
-      "sha256": "cc00174839bd4046e4af2351e0fc993359f4d3adde7aad17fac9bf46c7078240",
+      "sha256": "5879554900fc20151c8714a51fc1c9f060c15b4acdbb421e11f675ab3ca6461c",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0003-configuration-by-environment-variable.md"
@@ -606,7 +606,7 @@
         "type": "repositoryFile",
         "value": "deployment_config/staging_vars.yml"
       },
-      "sha256": "0b01ae72ae832f921a37f95bdcef3ada1ef3239752fec8f0b0cb2dc302c8d9ef",
+      "sha256": "bfe2caf9e05cb69caf8f99fed547ae5a71ba1a47096204aedbef87ec5761d3c4",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0003-configuration-by-environment-variable.md"
@@ -623,7 +623,7 @@
         "type": "repositoryFile",
         "value": "deployment_config/dev_vars.yml"
       },
-      "sha256": "df0e541e6f31dda9a7d9610e0ad9c4e3e46bc4a53da40701d463130bf296548f",
+      "sha256": "4638294bced9297ab15cfbf9054509e40426c5dc361d8fd3142a88dac6bf1871",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0003-configuration-by-environment-variable.md"
