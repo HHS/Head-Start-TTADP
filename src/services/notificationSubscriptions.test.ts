@@ -1,7 +1,9 @@
 import { USER_SETTINGS } from '../constants';
 import SCOPES from '../middleware/scopeConstants';
-import db, { Permission, User, UserSettingOverrides, UserSettings } from '../models';
+import db from '../models';
 import { NOTIFICATION_IDS, notificationSubscriptions } from './notificationSubscriptions';
+
+const { Permission, User, UserSettingOverrides, UserSettings } = db;
 
 const NAME = 'zzNotificationSubscriptionsTest';
 const DEFAULTS_ID = 98761; // no overrides: email "never" (default), in-app on (default)

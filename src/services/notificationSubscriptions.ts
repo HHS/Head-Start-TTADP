@@ -2,8 +2,9 @@ import { Op, type WhereOptions } from 'sequelize';
 import { EMAIL_NOTIFICATION_SETTING_KEYS, IN_APP_NOTIFICATION_SETTING_KEYS } from '../constants';
 import escapeLike from '../lib/escapeLike';
 import SCOPES from '../middleware/scopeConstants';
-import { sequelize, User, UserSettingOverrides, UserSettings } from '../models';
+import db, { sequelize } from '../models';
 
+const { User, UserSettingOverrides, UserSettings } = db;
 const { SITE_ACCESS } = SCOPES;
 
 const EMAIL_PREFIX = 'email';
@@ -235,8 +236,12 @@ export async function notificationSubscriptions({
     where: { userId: rows.map((u) => u.id), userSettingId: settingIds },
   });
 
+  // index once so full exports (no limit) stay linear in the number of users
+  const overrideKey = (userId: number, settingId: number) => `${userId}:${settingId}`;
+  const overridesByKey = new Map(overrides.map((o) => [overrideKey(o.userId, o.userSettingId), o]));
+
   const overrideFor = (userId: number, setting?: { id: number }) =>
-    setting ? overrides.find((o) => o.userId === userId && o.userSettingId === setting.id) : null;
+    setting ? overridesByKey.get(overrideKey(userId, setting.id)) : null;
 
   const users = rows.map((user) => {
     const emailOverride = overrideFor(user.id, emailSetting);

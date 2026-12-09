@@ -93,7 +93,8 @@ export async function getNotificationSubscriptions(req: Request, res: Response) 
     const result = await notificationSubscriptions({
       notification,
       regions: regions.length ? regions : undefined,
-      name: name ? name.trim().slice(0, MAX_NAME_LENGTH) : undefined,
+      name:
+        typeof name === 'string' ? name.trim().slice(0, MAX_NAME_LENGTH) || undefined : undefined,
       changedOnly: changedOnly === 'true',
       emailFrequencies: emailFrequencies.length ? (emailFrequencies as string[]) : undefined,
       inApp: inApp === 'true' || inApp === 'false' ? inApp === 'true' : undefined,

@@ -568,6 +568,8 @@ export default function NotificationSubscriptions() {
         loading={loading}
         error={error || exportError || null}
         titleMargin={{ bottom: 1 }}
+        // the Actions menu is absolutely positioned; reserve room so long titles don't run under it
+        titleGroupClassNames={`padding-left-3 ${menuItems.length ? 'padding-right-15' : 'padding-right-3'} padding-top-3 position-relative desktop:display-flex flex-justify flex-align-center flex-gap-2`}
         menuItems={menuItems}
         showPagingBottom={count > 0}
         currentPage={activePage}
