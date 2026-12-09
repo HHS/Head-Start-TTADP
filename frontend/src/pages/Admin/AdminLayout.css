@@ -1,0 +1,98 @@
+/* Admin layout: side nav + content. The nav slides closed on desktop and is
+   simply hidden on smaller screens, where it stacks above the content. */
+.ttahub-admin-layout {
+  display: flex;
+  flex-direction: column;
+}
+
+.ttahub-admin-layout__nav {
+  margin-bottom: 1.5rem;
+}
+
+.ttahub-admin-layout--collapsed .ttahub-admin-layout__nav {
+  display: none;
+}
+
+.ttahub-admin-layout__content {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.ttahub-admin-toggle__icon {
+  transition: transform 250ms ease;
+}
+
+.ttahub-admin-toggle--collapsed .ttahub-admin-toggle__icon {
+  transform: rotate(180deg);
+}
+
+/* tile links are navigation, not content: keep their color after a visit */
+.ttahub-admin-tile a:visited {
+  color: var(--text-link);
+}
+
+/* collapsible landing page sections */
+.ttahub-admin-section__summary {
+  list-style: none;
+}
+
+.ttahub-admin-section__summary::-webkit-details-marker {
+  display: none;
+}
+
+.ttahub-admin-section__icon {
+  transform: rotate(-90deg);
+  transition: transform 250ms ease;
+}
+
+.ttahub-admin-section[open] .ttahub-admin-section__icon {
+  transform: rotate(0deg);
+}
+
+@media (min-width: 64em) {
+  .ttahub-admin-layout {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .ttahub-admin-layout__nav,
+  .ttahub-admin-layout--collapsed .ttahub-admin-layout__nav {
+    display: block;
+    flex: 0 0 16rem;
+    /* without this the column can't shrink below the 16rem menu inside it,
+       leaving an empty gap beside wide tools like diag when collapsed */
+    min-width: 0;
+    margin-bottom: 0;
+    margin-right: 2rem;
+    opacity: 1;
+    visibility: visible;
+    transition:
+      flex-basis 250ms ease,
+      margin-right 250ms ease,
+      opacity 150ms ease,
+      visibility 250ms;
+  }
+
+  /* fixed width so the menu contents don't reflow while the column animates */
+  .ttahub-admin-layout__nav > nav {
+    width: 16rem;
+  }
+
+  .ttahub-admin-layout--collapsed .ttahub-admin-layout__nav {
+    flex-basis: 0;
+    margin-right: 0;
+    overflow: hidden;
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* match the specificity of the animated rules above */
+  .ttahub-admin-layout__nav,
+  .ttahub-admin-layout--collapsed .ttahub-admin-layout__nav,
+  .ttahub-admin-toggle__icon,
+  .ttahub-admin-section__icon {
+    transition: none;
+  }
+}
