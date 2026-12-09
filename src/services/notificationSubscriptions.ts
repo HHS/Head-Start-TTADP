@@ -238,7 +238,9 @@ export async function notificationSubscriptions({
 
   // index once so full exports (no limit) stay linear in the number of users
   const overrideKey = (userId: number, settingId: number) => `${userId}:${settingId}`;
-  const overridesByKey = new Map(overrides.map((o) => [overrideKey(o.userId, o.userSettingId), o]));
+  const overridesByKey = new Map<string, (typeof overrides)[number]>(
+    overrides.map((o) => [overrideKey(o.userId, o.userSettingId), o])
+  );
 
   const overrideFor = (userId: number, setting?: { id: number }) =>
     setting ? overridesByKey.get(overrideKey(userId, setting.id)) : null;
