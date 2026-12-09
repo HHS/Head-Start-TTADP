@@ -25,6 +25,9 @@ get:
                 duration:
                   type: number
                   description: Total TTA hours across ARs and TR sessions on this date
+                hasMonitoringGoal:
+                  type: boolean
+                  description: Whether an Activity Report on this date addresses a monitoring goal for the recipient
                 goals:
                   type: array
                   description: >

@@ -216,6 +216,9 @@ describe('RegionalCommunicationLogDashboard', () => {
     await waitFor(() =>
       expect(screen.getByRole('link', { name: 'R01-CL-0001' })).toBeInTheDocument()
     );
+    expect(await screen.findByTestId('pagination-card-legend')).toHaveTextContent(
+      'Multi-recipient log'
+    );
   });
 
   it('has the communication date filter applied by default', async () => {
@@ -235,6 +238,7 @@ describe('RegionalCommunicationLogDashboard', () => {
     await waitFor(() =>
       expect(screen.getByText(/you haven't logged any communication yet\./i)).toBeInTheDocument()
     );
+    expect(screen.queryByTestId('pagination-card-legend')).toBeNull();
   });
 
   it('has an actions menu with View and Delete - can Delete', async () => {

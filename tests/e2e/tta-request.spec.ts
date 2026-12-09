@@ -422,21 +422,19 @@ test.describe('TTA request review', () => {
       await expect(page.getByRole('button', { name: 'Print to PDF' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Copy URL Link' })).toHaveCount(0);
 
+      await expect(page.getByRole('heading', { name: 'TTA Request summary' })).toHaveCount(0);
       await expect(
-        page.getByRole('heading', { level: 2, name: 'TTA Request summary' })
-      ).toBeVisible();
-      await expect(
-        page.getByRole('heading', { level: 3, name: 'Who is the request for?' })
+        page.getByRole('heading', { level: 2, name: 'Who is this request for?' })
       ).toBeVisible();
 
-      // each section is the list right after its heading, as the reviewer laid it out
-      const assignment = page.locator('h2:text-is("TTA assignment") + dl');
-      await expect(assignment.locator('dt')).toHaveText('Assigned specialist');
-      await expect(assignment.locator('dd')).toHaveText(REVIEWER.fullName);
+      // the reviewer's sections, laid out as they saw them
+      await expect(page.getByRole('heading', { level: 2, name: 'TTA assignment' })).toBeVisible();
+      await expect(readOnlyValue(page, 'Assigned specialist')).toHaveText(REVIEWER.fullName);
 
-      const review = page.locator('h2:text-is("Review and submit") + dl');
-      await expect(review.locator('dt')).toHaveText('Date submitted');
-      await expect(review.locator('dd')).toHaveText(/^\d{2}\/\d{2}\/\d{4}$/);
+      await expect(
+        page.getByRole('heading', { level: 2, name: 'Review and submit' })
+      ).toBeVisible();
+      await expect(readOnlyValue(page, 'Date submitted')).toHaveText(/^\d{2}\/\d{2}\/\d{4}$/);
 
       // the reviewer's changes to the details were saved along with their review
       await expect(readOnlyValue(page, 'Recipient grant')).toContainText(OTHER_GRANT);
@@ -472,15 +470,13 @@ test.describe('TTA request review', () => {
       // everything on the request is read only, as the reviewer left it
       await expect(readOnlyValue(page, 'Recipient grant')).toContainText(OTHER_GRANT);
       await expect(readOnlyValue(page, "Recipient's Goal")).toHaveText(reviewerGoal);
-      await expect(page.locator('h2:text-is("TTA assignment") + dl dd')).toHaveText(
-        REVIEWER.fullName
-      );
+      await expect(readOnlyValue(page, 'Assigned specialist')).toHaveText(REVIEWER.fullName);
       await expect(page.getByRole('button', { name: 'Edit request' })).toHaveCount(0);
       await expect(page.getByLabel('Assign staff')).toHaveCount(0);
 
       await expect(noteEntries(page)).toHaveCount(4);
       await expectNote(noteEntries(page).nth(3), {
-        phase: 'TTA Request review - sent to COR for approval',
+        phase: 'Send to COR for approval',
         author: REVIEWER.fullName,
         role: 'Reviewer',
         note: 'Over to you',
@@ -504,7 +500,7 @@ test.describe('TTA request review', () => {
       await expect(page.getByLabel('Choose review status')).toBeVisible();
       await expect(noteEntries(page)).toHaveCount(5);
       await expectNote(noteEntries(page).nth(4), {
-        phase: 'TTA Request approval - needs action',
+        phase: 'TTA Request - needs action',
         author: BACKUP_COR.fullName,
         role: 'Approver',
         note: 'Please confirm the assigned specialist',
@@ -578,7 +574,7 @@ test.describe('TTA request review', () => {
       await expect(page.getByLabel('Choose approval status')).toHaveCount(0);
       await expect(noteEntries(page)).toHaveCount(9);
       await expectNote(noteEntries(page).nth(8), {
-        phase: 'TTA Request approval - approved',
+        phase: 'TTA Request - approved',
         author: BACKUP_COR.fullName,
         role: 'Approver',
         note: 'Approved',
