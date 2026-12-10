@@ -12,6 +12,7 @@ import {
   createTtaRequest as createTtaRequestService,
   getTtaRequests as getTtaRequestsService,
   lockTtaRequest,
+  lockTtaRequestGrants,
   reviewTtaRequest as reviewTtaRequestService,
   submitTtaRequest as submitTtaRequestService,
   type TtaRequestList,
@@ -375,6 +376,10 @@ export async function batchApproveTtaRequests(req: Request, res: Response) {
       res.sendStatus(httpCodes.FORBIDDEN);
       return;
     }
+
+    // each approval locks its grants until the batch commits, so all of them are locked first,
+    // in one order, or two batches sharing grants could each hold one the other needs
+    await lockTtaRequestGrants(ids);
 
     const approved = [];
     for (const ttaRequest of existing) {

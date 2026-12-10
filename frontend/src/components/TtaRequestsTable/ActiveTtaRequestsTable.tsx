@@ -2,7 +2,7 @@ import { Alert, Button, ModalToggleButton } from '@trussworks/react-uswds';
 import type { ModalRef } from '@trussworks/react-uswds/lib/components/Modal/Modal';
 import { TTA_REQUEST_STATUSES } from '@ttahub/common';
 import moment from 'moment';
-import React, { useCallback, useContext, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AppLoadingContext from '../../AppLoadingContext';
 import { DATE_DISPLAY_FORMAT } from '../../Constants';
 import {
@@ -306,6 +306,18 @@ export default function ActiveTtaRequestsTable({
   const [checkboxes, setCheckboxes] = useState<TtaRequestsTableCheckboxes>({});
   const [approveError, setApproveError] = useState('');
   const modalRef = useRef<ModalRef>(null);
+
+  // a selection only lasts while its request is in the table, so a filter that removes it
+  // also unselects it; paging doesn't refetch, so a selection on another page is kept
+  useEffect(() => {
+    const availableIds = new Set((data || NO_REQUESTS).rows.map((request) => String(request.id)));
+    setCheckboxes((previous) => {
+      const kept = Object.fromEntries(
+        Object.entries(previous).filter(([id]) => availableIds.has(id))
+      );
+      return Object.keys(kept).length === Object.keys(previous).length ? previous : kept;
+    });
+  }, [data]);
 
   const selectedRequests = useMemo(
     () => (data || NO_REQUESTS).rows.filter((request) => checkboxes[request.id]),

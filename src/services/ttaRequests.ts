@@ -77,6 +77,36 @@ export async function lockTtaRequest(id: number) {
   });
 }
 
+/**
+ * Locks the grants' rows for the rest of the caller's transaction, always in ascending id order
+ * so that two transactions locking overlapping grants can't deadlock.
+ */
+async function lockGrants(grantIds: number[]) {
+  if (!grantIds.length) {
+    return;
+  }
+  await Grant.unscoped().findAll({
+    attributes: ['id'],
+    where: { id: grantIds },
+    order: [['id', 'ASC']],
+    lock: Transaction.LOCK.NO_KEY_UPDATE,
+  });
+}
+
+/**
+ * Locks every grant on any of the requests, before a batch approves them. Each approval locks
+ * its own grants and holds them until the batch commits, so locking them request by request
+ * would let two batches each hold a grant the other is waiting on. Taking all of them at once,
+ * in grant id order, keeps every approval's locks in one global order.
+ */
+export async function lockTtaRequestGrants(ttaRequestIds: number[]) {
+  const requestGrants = await TtaRequestGrant.findAll({
+    attributes: ['grantId'],
+    where: { ttaRequestId: ttaRequestIds },
+  });
+  await lockGrants([...new Set(requestGrants.map(({ grantId }) => grantId))]);
+}
+
 const userWithRoles = (as: string) => ({
   model: User,
   as,
@@ -750,14 +780,9 @@ async function createGoalsForApprovedRequest(ttaRequestId: number, userId: numbe
   }
 
   // Other requests and reports for the same grants may be saved at the same time, and each
-  // would find no goal and create one. Locking the grants (in order, so two approvals can't
-  // deadlock) makes approvals take turns for the rest of the caller's transaction.
-  await Grant.unscoped().findAll({
-    attributes: ['id'],
-    where: { id: grantIds },
-    order: [['id', 'ASC']],
-    lock: Transaction.LOCK.NO_KEY_UPDATE,
-  });
+  // would find no goal and create one. Locking the grants makes approvals take turns for the
+  // rest of the caller's transaction.
+  await lockGrants(grantIds);
 
   const openGoals = await Goal.findAll({
     attributes: ['id', 'grantId', 'status', 'createdVia', 'onApprovedAR'],

@@ -11,6 +11,7 @@ import {
   createTtaRequest as createTtaRequestService,
   getTtaRequests as getTtaRequestsService,
   lockTtaRequest,
+  lockTtaRequestGrants,
   reviewTtaRequest as reviewTtaRequestService,
   submitTtaRequest as submitTtaRequestService,
   ttaRequestApprovingCors,
@@ -42,6 +43,7 @@ jest.mock('../../services/ttaRequests', () => ({
   createTtaRequest: jest.fn(),
   getTtaRequests: jest.fn(),
   lockTtaRequest: jest.fn(),
+  lockTtaRequestGrants: jest.fn(),
   reviewTtaRequest: jest.fn(),
   submitTtaRequest: jest.fn(),
   ttaRequestApprovingCors: jest.fn(),
@@ -771,6 +773,11 @@ describe('TTA request handlers', () => {
       }));
       await batchApproveTtaRequests(req as Request, res as Response);
       expect((lockTtaRequest as jest.Mock).mock.calls).toEqual([[1], [3]]);
+      // every request's grants are locked together before any of them is approved
+      expect(lockTtaRequestGrants).toHaveBeenCalledWith([1, 3]);
+      expect((lockTtaRequestGrants as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
+        (approveTtaRequestService as jest.Mock).mock.invocationCallOrder[0]
+      );
       expect(approveTtaRequestService).toHaveBeenCalledTimes(2);
       expect(approveTtaRequestService).toHaveBeenNthCalledWith(
         1,

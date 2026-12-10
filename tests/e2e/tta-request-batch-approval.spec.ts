@@ -301,11 +301,11 @@ test.describe('TTA request batch approval', () => {
 
     await actAs(page, BACKUP_COR.id);
     await page.goto('/tta-requests');
-    // other specs' requests share these tables, so every row is shown rather than one page
-    for (const title of ['Active TTA requests', 'Approved TTA requests']) {
-      // eslint-disable-next-line no-await-in-loop
-      await requestsTable(page, title).getByLabel('Select per page').selectOption('all');
-    }
+    // other specs' requests share this table, so every row is shown rather than one page; the
+    // approved table may still be empty, with no page size to pick, until these are approved
+    await requestsTable(page, 'Active TTA requests')
+      .getByLabel('Select per page')
+      .selectOption('all');
     for (const ttaRequest of [...mine, ...notMine]) {
       // eslint-disable-next-line no-await-in-loop
       await expect(requestRow(page, ttaRequest.displayId)).toBeVisible();
@@ -376,6 +376,9 @@ test.describe('TTA request batch approval', () => {
       );
       await page.getByRole('dialog').getByRole('button', { name: 'Continue' }).click();
       expect((await approved).ok()).toBe(true);
+      await requestsTable(page, 'Approved TTA requests')
+        .getByLabel('Select per page')
+        .selectOption('all');
 
       // they move from the active table to the approved one, and the selection is cleared
       for (const ttaRequest of mine) {

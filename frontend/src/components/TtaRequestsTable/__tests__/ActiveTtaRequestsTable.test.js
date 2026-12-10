@@ -786,6 +786,38 @@ describe('ActiveTtaRequestsTable', () => {
       }
     });
 
+    it('drops selections the new filters no longer show, keeping the rest', async () => {
+      fetchMock.get(ALL_REGIONS_URL, listOf(ROWS));
+      const table = (filters) => (
+        <UserContext.Provider value={{ user: COR }}>
+          <MemoryRouter>
+            <ActiveTtaRequestsTable showRecipientColumns filters={filters} canCreate />
+          </MemoryRouter>
+        </UserContext.Provider>
+      );
+      const { rerender } = render(table(REGION_FILTERS));
+      await waitForRows();
+
+      await select(MINE[0]);
+      await select(OTHER_CORS);
+      expect(screen.getByText('2 selected')).toBeVisible();
+      expect(screen.getByText(NOT_APPROVER)).toBeVisible();
+
+      fetchMock.get(ALL_REGIONS_URL, listOf(MINE), { overwriteRoutes: true });
+      rerender(table([{ ...REGION_FILTERS[0], query: '15' }]));
+
+      await waitFor(() => expect(screen.getByText('1 selected')).toBeVisible());
+      expect(screen.queryByText(NOT_APPROVER)).not.toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: `Select ${MINE[0].displayId}` })).toBeChecked();
+
+      await showActions();
+      await userEvent.click(approveItem());
+      fetchMock.put(BATCH_URL, []);
+      await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      await waitFor(() => expect(fetchMock.called(BATCH_URL)).toBe(true));
+      expect(JSON.parse(fetchMock.lastOptions(BATCH_URL).body)).toEqual({ ids: [MINE[0].id] });
+    });
+
     it('offers to approve only once the COR has selected requests awaiting them', async () => {
       renderForUser(COR);
       await waitForRows();
