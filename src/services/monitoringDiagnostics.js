@@ -1,9 +1,6 @@
 import { Op } from 'sequelize';
+import escapeLike from '../lib/escapeLike';
 import db from '../models';
-
-function escapeLike(value) {
-  return value.replace(/[\\%_]/g, '\\$&');
-}
 
 const INTEGER_TYPE_KEYS = ['INTEGER', 'BIGINT'];
 const INTEGER_FILTER_PATTERN = /^-?\d+$/;

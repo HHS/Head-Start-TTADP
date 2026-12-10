@@ -289,6 +289,83 @@ describe('download', () => {
       });
     });
 
+    it('should resolve the pinned host key fingerprint from the environment', () => {
+      process.env = {
+        ...process.env,
+        SFTP_HOST: 'example.com',
+        SFTP_PORT: '22',
+        SFTP_USER: 'user',
+        SFTP_PASS: 'pass',
+        SFTP_HOST_KEY: 'SHA256:abc',
+      };
+      const settings = collectServerSettings(1, {
+        host: 'SFTP_HOST',
+        port: 'SFTP_PORT',
+        username: 'SFTP_USER',
+        password: 'SFTP_PASS',
+        hostKeySha256: 'SFTP_HOST_KEY',
+      });
+
+      expect(settings.hostKeySha256).toBe('SHA256:abc');
+    });
+
+    it('should leave the host key fingerprint unset when not configured', () => {
+      process.env = {
+        ...process.env,
+        SFTP_HOST: 'example.com',
+        SFTP_PORT: '22',
+        SFTP_USER: 'user',
+        SFTP_PASS: 'pass',
+      };
+      const settings = collectServerSettings(1, {
+        host: 'SFTP_HOST',
+        port: 'SFTP_PORT',
+        username: 'SFTP_USER',
+        password: 'SFTP_PASS',
+        hostKeySha256: 'SFTP_HOST_KEY_MISSING',
+      });
+
+      expect(settings.hostKeySha256).toBeUndefined();
+    });
+
+    it('should fall back to the ITAMS pin env var for the legacy ITAMS settings', () => {
+      process.env = {
+        ...process.env,
+        ITAMS_MD_HOST: 'example.com',
+        ITAMS_MD_PORT: '22',
+        ITAMS_MD_USERNAME: 'user',
+        ITAMS_MD_PASSWORD: 'pass',
+        ITAMS_MD_HOST_KEY_SHA256: 'SHA256:itams',
+      };
+      const settings = collectServerSettings(1, {
+        host: 'ITAMS_MD_HOST',
+        port: 'ITAMS_MD_PORT',
+        username: 'ITAMS_MD_USERNAME',
+        password: 'ITAMS_MD_PASSWORD',
+      });
+
+      expect(settings.hostKeySha256).toBe('SHA256:itams');
+    });
+
+    it('should not apply the ITAMS pin fallback to other imports', () => {
+      process.env = {
+        ...process.env,
+        SFTP_HOST: 'example.com',
+        SFTP_PORT: '22',
+        SFTP_USER: 'user',
+        SFTP_PASS: 'pass',
+        ITAMS_MD_HOST_KEY_SHA256: 'SHA256:itams',
+      };
+      const settings = collectServerSettings(1, {
+        host: 'SFTP_HOST',
+        port: 'SFTP_PORT',
+        username: 'SFTP_USER',
+        password: 'SFTP_PASS',
+      });
+
+      expect(settings.hostKeySha256).toBeUndefined();
+    });
+
     it('should throw an error if any of the environment variables are not set', () => {
       process.env = {
         ...process.env,

@@ -1,4 +1,9 @@
-import { APPROVER_STATUSES, TTA_REQUEST_STATUSES } from '@ttahub/common';
+import {
+  APPROVER_STATUSES,
+  TTA_REQUEST_NOTE_ACTIONS,
+  TTA_REQUEST_STATUSES,
+  TTA_REQUEST_STEPS,
+} from '@ttahub/common';
 import moment from 'moment';
 import React, { useCallback, useContext } from 'react';
 import { Helmet } from 'react-helmet';
@@ -99,6 +104,16 @@ export default function ViewTtaRequest({
   // it is only finished, and so worth sharing or printing, once its COR has approved it
   const approver = ttaRequest.approvers?.[0];
   const isApproved = approver?.status === APPROVER_STATUSES.APPROVED;
+  // the COR's approval is the last thing recorded in the request's history
+  const approvedAt = isApproved
+    ? [...(ttaRequest.notes ?? [])]
+        .reverse()
+        .find(
+          (note) =>
+            note.step === TTA_REQUEST_STEPS.APPROVER &&
+            note.action === TTA_REQUEST_NOTE_ACTIONS.APPROVED
+        )?.createdAt
+    : null;
   const userName = (stepUser?: { name: string; fullName?: string } | null) =>
     stepUser?.fullName ?? stepUser?.name;
 
@@ -131,10 +146,20 @@ export default function ViewTtaRequest({
               <strong>Date submitted:</strong> {formatDate(ttaRequest.submittedAt)}
             </p>
           )}
+          {approvedAt && (
+            <p>
+              <strong>Date approved:</strong> {formatDate(approvedAt)}
+            </p>
+          )}
         </div>
-        <h2 className="font-serif-xl margin-top-0 margin-bottom-1">TTA Request summary</h2>
         {/* 24px below the request's context, whichever section comes next */}
-        <TtaRequestDetails ttaRequest={ttaRequest} headingLevel={3} compactEnd />
+        <TtaRequestDetails
+          ttaRequest={ttaRequest}
+          headingLevel={2}
+          requestForTitle="Who is this request for?"
+          compactEnd
+          approved={isApproved}
+        />
         <TtaRequestAssignmentSummary ttaRequest={ttaRequest} flushTop />
         {notesSummary}
       </Container>
