@@ -26,6 +26,7 @@ import {
   checkCreateTtaRequestBody,
   checkReviewTtaRequestBody,
   checkSubmitTtaRequestBody,
+  checkTtaRequestListQuery,
   checkUpdateTtaRequestBody,
 } from './middleware';
 
@@ -37,10 +38,10 @@ const router = express.Router();
  */
 
 // getTtaRequests
-router.get('/', transactionWrapper(getTtaRequests));
+router.get('/', checkTtaRequestListQuery, transactionWrapper(getTtaRequests));
 
 // getApprovedTtaRequests; before the request routes, which would take it for a request id
-router.get('/approved', transactionWrapper(getApprovedTtaRequests));
+router.get('/approved', checkTtaRequestListQuery, transactionWrapper(getApprovedTtaRequests));
 
 // getApprovedTtaRequestsByRecipient
 router.get(

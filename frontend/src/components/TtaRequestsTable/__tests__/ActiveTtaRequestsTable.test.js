@@ -341,6 +341,32 @@ describe('ActiveTtaRequestsTable', () => {
     );
   });
 
+  it('shows the staff the reviewer assigned to a request awaiting approval', async () => {
+    renderTable([
+      apiRequest(1, {
+        status: 'awaiting_approval',
+        approvers: [{ id: 1, userId: 5, status: null, user: { id: 5, name: 'Chandler Bing' } }],
+        assignedStaff: [
+          { id: 7, name: 'Monica Geller' },
+          { id: 8, name: 'Phoebe Buffay' },
+        ],
+      }),
+    ]);
+    await waitForRows();
+
+    const cells = within(screen.getAllByRole('row')[1]).getAllByRole('cell');
+    // Request ID, Created date, Goal, Reviewer, Approver, Assigned staff, Status
+    expect(cells[5]).toHaveTextContent('Monica Geller, Phoebe Buffay');
+  });
+
+  it('leaves assigned staff blank when the list has none for the request', async () => {
+    renderTable([apiRequest(1, { status: 'submitted', assignedStaff: [] })]);
+    await waitForRows();
+
+    const cells = within(screen.getAllByRole('row')[1]).getAllByRole('cell');
+    expect(cells[5]).toHaveTextContent('-');
+  });
+
   it('links a request the COR sent back to its reviewer', async () => {
     renderTable(
       [

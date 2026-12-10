@@ -8,21 +8,11 @@ import {
 import useFetch from '../../hooks/useFetch';
 import type { WidgetSortConfig } from '../../hooks/useWidgetSorting';
 import { ttaRequestViewPath } from '../../pages/TtaRequestForm/constants';
-import type { ActiveTtaRequest } from './ActiveTtaRequestsTable';
-import TtaRequestsTable, { recipientRecordUrl, type TtaRequestsTableRow } from './index';
+import { RECIPIENT_COLUMN, recipientCell, stateCodes } from './cells';
+import TtaRequestsTable, { type TtaRequestsTableRow } from './index';
+import type { TtaRequestListItem, TtaRequestListResponse } from './types';
 
-/** an approved request as the approved list endpoints return it */
-export interface ApprovedTtaRequest extends ActiveTtaRequest {
-  approvedAt: string | null;
-  assignedStaff: { id: number; name: string }[];
-}
-
-interface ApprovedTtaRequestsResponse {
-  count: number;
-  rows: ApprovedTtaRequest[];
-}
-
-const NO_REQUESTS: ApprovedTtaRequestsResponse = { count: 0, rows: [] };
+const NO_REQUESTS: TtaRequestListResponse = { count: 0, rows: [] };
 
 // a value a request doesn't have is left blank, which the table shows as a dash
 const BLANK = '';
@@ -37,7 +27,7 @@ const EMPTY_STATE = (
 
 export const COLUMNS = {
   REQUEST_ID: 'Request ID',
-  RECIPIENT: 'Recipient',
+  RECIPIENT: RECIPIENT_COLUMN,
   REGION: 'Region',
   APPROVED_DATE: 'Approved date',
   CREATOR: 'Creator',
@@ -70,25 +60,9 @@ const DEFAULT_SORT_CONFIG: WidgetSortConfig = {
   offset: 0,
 };
 
-// an approved request always has a recipient, but the shape allows for none
-const recipientCell = (request: ApprovedTtaRequest) =>
-  request.recipient
-    ? {
-        title: COLUMNS.RECIPIENT,
-        value: request.recipient.name,
-        isUrl: true,
-        isInternalLink: true,
-        link: recipientRecordUrl(request.recipient.id, request.regionId),
-      }
-    : { title: COLUMNS.RECIPIENT, value: BLANK };
-
-// the states the request's grants are in
-const stateCodes = (request: ApprovedTtaRequest) =>
-  [...new Set(request.grants.map((grant) => grant.stateCode).filter(Boolean))].join(', ');
-
 /** an approved request can't be changed, so its id always opens it read only */
 const toTableRow = (
-  request: ApprovedTtaRequest,
+  request: TtaRequestListItem,
   viewUrl: (requestId: number) => string,
   showRecipientColumns: boolean
 ): TtaRequestsTableRow => ({
@@ -146,7 +120,7 @@ export default function ApprovedTtaRequestsTable({
 
   // across recipients the page's filters pick the regions; a recipient's tab is its own
   const fetcher = useCallback(
-    (): Promise<ApprovedTtaRequestsResponse> =>
+    (): Promise<TtaRequestListResponse> =>
       showRecipientColumns
         ? getApprovedTtaRequests(filters)
         : getApprovedTtaRequestsByRecipient(regionId, recipientId),
