@@ -157,7 +157,7 @@ export function AdminSideNav({ sections }: { sections: AdminSection[] }) {
     >
       {sections.map((section, index) => (
         <div key={section.heading} className={index === 0 ? '' : 'margin-top-3'}>
-          <h2 className="font-sans-3xs text-uppercase text-base-dark text-normal letter-spacing-1 margin-top-0 margin-bottom-1">
+          <h2 className="font-sans-3xs text-uppercase text-base-dark letter-spacing-1 margin-top-0 margin-bottom-1">
             {section.heading}
           </h2>
           <ul className="usa-sidenav">
