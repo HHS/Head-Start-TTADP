@@ -25,6 +25,10 @@ Boundary(aws, "AWS GovCloud") {
         Container(worker_app, "<&layers> TTA Hub Worker Application", "NodeJS, Bull", "Perform background work and data processing")
         Container(clamav, "File scanning API", "ClamAV", "Internal application for scanning user uploads\n\n docker: ajilaag/clamav-rest:20211026")
         Container(maintenance_app, "Maintenance Page", "Static", "Static page served in place of the TTA Hub during incident response or blocking maintenance. The primary hostname is remapped to this application so users cannot reach the live site while work is in progress.")
+        note right of maintenance_app
+        Static page shown in place of the TTA Hub during maintenance or incidents.
+        No user input, credentials, data or connections to other services.
+        end note
         Container(www_jwks, ".well-known/jwks.json (JWKS)", "HTTP JSON", "Publishes public JWK (kid) for token client-auth verification")
       }
       Boundary(auto, "Automation") {
