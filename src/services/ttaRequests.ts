@@ -104,7 +104,7 @@ export async function lockTtaRequestGrants(ttaRequestIds: number[]) {
     attributes: ['grantId'],
     where: { ttaRequestId: ttaRequestIds },
   });
-  await lockGrants([...new Set(requestGrants.map(({ grantId }) => grantId))]);
+  await lockGrants([...new Set<number>(requestGrants.map(({ grantId }) => grantId))]);
 }
 
 const userWithRoles = (as: string) => ({
