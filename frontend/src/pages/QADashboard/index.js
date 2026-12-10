@@ -65,9 +65,8 @@ export default function QADashboard() {
 
   // This widget only supports region filtering; other filters are ignored by the API.
   const regionFilters = sanitizedFilters.filter((filter) => filter.topic === 'region');
-  const showApprovalRateFiltersNotApplicable = containsFiltersThatAreNotApplicable(
-    'qa-dashboard',
-    sanitizedFilters
+  const showApprovalRateFiltersNotApplicable = sanitizedFilters.some(
+    (filter) => filter.topic !== 'region'
   );
 
   useDeepCompareEffect(() => {

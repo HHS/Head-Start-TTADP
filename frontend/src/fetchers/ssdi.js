@@ -31,10 +31,10 @@ const allowedTopicsForQuery = {
   ],
   'qa-dashboard': [
     'activityReportGoalResponse',
-    'goalName',
     'group',
     'programType',
     'region',
+    'standard',
     'stateCode',
     'topic',
     'ttaType',

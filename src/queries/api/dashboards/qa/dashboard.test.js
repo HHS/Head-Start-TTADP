@@ -1,5 +1,10 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { QueryTypes } from 'sequelize';
+import { CREATION_METHOD } from '../../../../constants';
+import db, { ActivityReportGoal, Goal, GoalTemplate, Grant, Recipient } from '../../../../models';
+import { setFilters } from '../../../../services/ssdi';
+import { createReport, destroyReport, getUniqueId } from '../../../../testUtils';
 
 describe('QA dashboard SQL parity guards', () => {
   const sql = readFileSync(path.join(__dirname, 'dashboard.sql'), 'utf8');
@@ -124,5 +129,170 @@ describe('QA dashboard SQL parity guards', () => {
     expect(sql).toContain('state_code_filter IS NULL');
     expect(sql).toContain('COALESCE(state_code_filter, \'[]\')::jsonb @> to_jsonb(gr."stateCode")');
     expect(sql).toContain('AND state_code_filter IS NULL');
+  });
+});
+
+describe('dashboard.sql goal category (standard) filter', () => {
+  const sqlContent = readFileSync(path.join(__dirname, 'dashboard.sql'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//, '')
+    .trim();
+
+  const runWithFilters = (filterValues) =>
+    db.sequelize.transaction(async () => {
+      await setFilters(filterValues);
+      return db.sequelize.query(sqlContent, { type: QueryTypes.SELECT });
+    });
+
+  const getDataset = (result, dataSet) =>
+    result.find((d) => d.data_set === dataSet && Number(d.records) > 0);
+
+  const filteredReportCount = (result) =>
+    result.find((d) => d.data_set === 'activity_widget').data[0].filtered_reports;
+
+  const roleCount = (result) =>
+    (getDataset(result, 'role_graph')?.data || []).reduce((sum, r) => sum + r.role_count, 0);
+
+  const deliveryTotals = (result) =>
+    (getDataset(result, 'delivery_method_graph')?.data || []).find((r) => r.month === 'Total');
+
+  const suffix = getUniqueId();
+  const matchingStandard = `QA Goal Category Match ${suffix}`;
+  const otherStandard = `QA Goal Category Other ${suffix}`;
+
+  let recipient;
+  let grant;
+  let templates;
+  let goals;
+  let reports;
+  let activityReportGoals;
+
+  beforeAll(async () => {
+    recipient = await Recipient.create({
+      id: getUniqueId(),
+      name: `QA Goal Category Recipient ${suffix}`,
+      uei: `QAGC${getUniqueId(1000, 9999)}`,
+    });
+
+    grant = await Grant.create(
+      {
+        id: getUniqueId(),
+        number: `QAGC-${suffix}`,
+        regionId: 1,
+        recipientId: recipient.id,
+        status: 'Active',
+        startDate: new Date('2024-01-01'),
+        endDate: new Date('2026-12-31'),
+      },
+      { individualHooks: true }
+    );
+
+    templates = await Promise.all(
+      [matchingStandard, otherStandard].map((standard) =>
+        // "standard" is a generated column: the "(Category)" prefix of a curated template name.
+        GoalTemplate.create({
+          hash: `qa-goal-category-${standard}`,
+          templateName: `(${standard}) QA goal category test template`,
+          creationMethod: CREATION_METHOD.CURATED,
+          templateNameModifiedAt: new Date(),
+        })
+      )
+    );
+
+    goals = await Promise.all(
+      templates.map((template) =>
+        Goal.create({
+          name: template.templateName,
+          status: 'In Progress',
+          grantId: grant.id,
+          goalTemplateId: template.id,
+          isFromSmartsheetTtaPlan: false,
+        })
+      )
+    );
+
+    // One approved report per goal category, with distinct delivery methods so the
+    // graphs show which report survived the filter.
+    reports = await Promise.all(
+      [
+        { deliveryMethod: 'virtual', creatorRole: 'Health Specialist' },
+        { deliveryMethod: 'hybrid', creatorRole: 'Grantee Specialist' },
+      ].map((fields) =>
+        createReport({
+          ...fields,
+          activityRecipients: [{ grantId: grant.id }],
+          regionId: 1,
+          startDate: '2025-03-15T12:00:00Z',
+          endDate: '2025-03-15T12:00:00Z',
+        })
+      )
+    );
+
+    activityReportGoals = await Promise.all(
+      reports.map((report, i) =>
+        ActivityReportGoal.create({
+          activityReportId: report.id,
+          goalId: goals[i].id,
+          isActivelyEdited: false,
+        })
+      )
+    );
+  });
+
+  afterAll(async () => {
+    await ActivityReportGoal.destroy({
+      where: { id: activityReportGoals.map(({ id }) => id) },
+      individualHooks: false,
+    });
+    await Promise.all(reports.map((report) => destroyReport(report)));
+    await Goal.destroy({ where: { id: goals.map(({ id }) => id) }, force: true });
+    await GoalTemplate.destroy({ where: { id: templates.map(({ id }) => id) }, force: true });
+    await Grant.destroy({ where: { id: grant.id }, force: true, individualHooks: true });
+    await Recipient.destroy({ where: { id: recipient.id }, force: true });
+  });
+
+  const baseFilters = () => ({
+    region: [1],
+    grantNumber: [grant.number],
+    dataSetSelection: ['activity_widget', 'role_graph', 'delivery_method_graph'],
+  });
+
+  it('includes both reports without a goal category filter', async () => {
+    const result = await runWithFilters(baseFilters());
+
+    expect(filteredReportCount(result)).toBe(2);
+    expect(roleCount(result)).toBe(2);
+  });
+
+  it('limits the role and delivery method data to reports with the selected goal category', async () => {
+    const result = await runWithFilters({ ...baseFilters(), standard: [matchingStandard] });
+
+    expect(filteredReportCount(result)).toBe(1);
+    // Only the matching report's creator role (Health Specialist) remains.
+    const roleRows = getDataset(result, 'role_graph').data;
+    expect(roleRows).toHaveLength(1);
+    expect(roleRows[0].role_count).toBe(1);
+    expect(['HS', 'Health Specialist']).toContain(roleRows[0].role_name);
+    expect(deliveryTotals(result)).toEqual(
+      expect.objectContaining({ virtual_count: 1, hybrid_count: 0, in_person_count: 0 })
+    );
+    expect(result[0].active_filters).toContain('standard');
+  });
+
+  it('matches any of several selected goal categories', async () => {
+    const result = await runWithFilters({
+      ...baseFilters(),
+      standard: [matchingStandard, otherStandard],
+    });
+
+    expect(filteredReportCount(result)).toBe(2);
+  });
+
+  it('excludes reports with the goal category when the filter is negated', async () => {
+    const result = await runWithFilters({ ...baseFilters(), 'standard.not': [matchingStandard] });
+
+    expect(filteredReportCount(result)).toBe(1);
+    expect(deliveryTotals(result)).toEqual(
+      expect.objectContaining({ virtual_count: 0, hybrid_count: 1 })
+    );
   });
 });
