@@ -532,7 +532,9 @@ components:
               nullable: true
         assignedStaff:
           type: array
-          description: The staff assigned to the request; only on the approved lists
+          description: >-
+            The staff the reviewer assigned when sending the request on to the
+            COR; empty until then
           items:
             type: object
             properties:

@@ -7,10 +7,6 @@ import './TtaRequestsTable.css';
 
 export const PER_PAGE = 10;
 
-/** the recipient record a request's recipient column links to - profile is its first tab */
-export const recipientRecordUrl = (recipientId: number, regionId: number) =>
-  `/recipient-tta-records/${recipientId}/region/${regionId}/profile`;
-
 // these tables have no row checkboxes, so there is never a subset to export
 const NO_CHECKBOXES = {};
 
