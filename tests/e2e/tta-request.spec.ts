@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { query } from '../utils/common';
+import { actAs, api, query, rowsOf } from '../utils/common';
+import { requestRow } from '../utils/ttaRequests';
 
 // Seeded users (see src/seeders/20201124160449-users.js): the creator writes TTA requests in
 // region 1, the reviewer reviews them there, and a backup COR approves them there; the COR is
@@ -43,14 +44,6 @@ let ttaRequestId: number | null = null;
 // the goals the request's grants already had, so cleanup removes only the ones its approval created
 let existingGoalIds: number[] = [];
 
-const rowsOf = async (response: Awaited<ReturnType<typeof query>>) => {
-  const [rows] = await response.json();
-  return rows as Record<string, unknown>[];
-};
-
-const actAs = (page: Page, userId: number) =>
-  page.setExtraHTTPHeaders({ 'playwright-user-id': String(userId) });
-
 /** picks the option that matches `option` in the react-select with this input id */
 async function chooseOption(page: Page, inputId: string, option: string | RegExp) {
   await page.locator(`#${inputId}`).click();
@@ -89,18 +82,6 @@ async function expectNote(
 /** the value under a label in a read-only section of the request */
 const readOnlyValue = (page: Page, label: string): Locator =>
   page.locator(`div:text-is("${label}") + div`);
-
-/** the TTA requests table with this title, Active or Approved */
-const requestsTable = (page: Page, title: string) =>
-  page
-    .locator('.ttahub-tta-requests-table')
-    .filter({ has: page.getByRole('heading', { name: title, exact: true }) });
-
-/** the request's row in the TTA requests table with this title */
-const requestRow = (page: Page, displayId: string, table = 'Active TTA requests') =>
-  requestsTable(page, table)
-    .getByRole('row')
-    .filter({ has: page.getByRole('link', { name: displayId, exact: true }) });
 
 test.describe('TTA request review', () => {
   test.beforeAll(async ({ request }) => {
@@ -642,16 +623,6 @@ test.describe('TTA request review', () => {
     const grantNumber = `01PW${suffix.slice(-7)}`;
     let requestId: number | null = null;
 
-    const api = async (userId: number, method: 'POST' | 'PUT', path: string, data: unknown) => {
-      const response = await request.fetch(`/api/${path}`, {
-        method,
-        headers: { 'playwright-user-id': String(userId) },
-        data,
-      });
-      expect(response.ok(), `${method} ${path}: ${await response.text()}`).toBe(true);
-      return response.json();
-    };
-
     // React reports the loop as an error on the page, then renders nothing
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -675,9 +646,9 @@ test.describe('TTA request review', () => {
         )
       );
 
-      const draft = await api(CREATOR.id, 'POST', 'tta-requests', { regionId: REGION_ID });
+      const draft = await api(request, CREATOR.id, 'POST', 'tta-requests', { regionId: REGION_ID });
       requestId = Number(draft.id);
-      await api(CREATOR.id, 'PUT', `tta-requests/${requestId}/submit`, {
+      await api(request, CREATOR.id, 'PUT', `tta-requests/${requestId}/submit`, {
         recipientId,
         grantIds: [grantId],
         recipientAware: true,

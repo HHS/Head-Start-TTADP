@@ -225,7 +225,7 @@ export default function TtaRequestsTable({
       ) : (
         <>
           {enableCheckboxes && (
-            <div className="ttahub-tta-requests-table__selection display-flex flex-align-center padding-x-3 padding-y-2">
+            <div className="ttahub-tta-requests-table__selection display-flex flex-align-center padding-left-2 padding-right-3 padding-y-2">
               <Checkbox
                 id={`${sortStorageKey}-select-all`}
                 name={`${sortStorageKey}-select-all`}

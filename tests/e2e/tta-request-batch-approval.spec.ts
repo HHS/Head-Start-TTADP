@@ -1,5 +1,6 @@
-import { type APIRequestContext, expect, type Locator, type Page, test } from '@playwright/test';
-import { query } from '../utils/common';
+import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+import { actAs, api, callApi, sql } from '../utils/common';
+import { requestRow, requestsTable } from '../utils/ttaRequests';
 
 /**
  * A COR approving several TTA requests at once from the Active TTA requests table (TTAHUB-6021).
@@ -43,46 +44,7 @@ const requestIds: number[] = [];
 let grantId: number;
 let recipientId: number;
 
-type Row = Record<string, unknown>;
 type TtaRequest = { id: number; displayId: string };
-
-const rowsOf = async (response: Awaited<ReturnType<typeof query>>) => {
-  const [rows] = await response.json();
-  return rows as Row[];
-};
-
-const sql = async (request: APIRequestContext, command: string) =>
-  rowsOf(await query(request, command));
-
-const actAs = (page: Page, userId: number) =>
-  page.setExtraHTTPHeaders({ 'playwright-user-id': String(userId) });
-
-/** calls the API as this user */
-const callApi = (
-  request: APIRequestContext,
-  userId: number,
-  method: 'POST' | 'PUT',
-  path: string,
-  data?: unknown
-) =>
-  request.fetch(`/api/${path}`, {
-    method,
-    headers: { 'playwright-user-id': String(userId) },
-    data,
-  });
-
-/** calls the API as this user, failing the test on anything but a success */
-async function api(
-  request: APIRequestContext,
-  userId: number,
-  method: 'POST' | 'PUT',
-  path: string,
-  data?: unknown
-) {
-  const response = await callApi(request, userId, method, path, data);
-  expect(response.ok(), `${method} ${path}: ${await response.text()}`).toBe(true);
-  return response.json();
-}
 
 /** a request the creator has submitted to the reviewer */
 async function submitted(request: APIRequestContext): Promise<TtaRequest> {
@@ -146,18 +108,6 @@ const awaitingState = (corId: number) => ({
   goalCount: 0,
   approverNoteCount: 0,
 });
-
-/** the TTA requests table with this title, Active or Approved */
-const requestsTable = (page: Page, title: string): Locator =>
-  page
-    .locator('.ttahub-tta-requests-table')
-    .filter({ has: page.getByRole('heading', { name: title, exact: true }) });
-
-/** the request's row in the TTA requests table with this title */
-const requestRow = (page: Page, displayId: string, table = 'Active TTA requests') =>
-  requestsTable(page, table)
-    .getByRole('row')
-    .filter({ has: page.getByRole('link', { name: displayId, exact: true }) });
 
 /** the request's checkbox in the active table */
 const checkbox = (page: Page, ttaRequest: TtaRequest) =>
