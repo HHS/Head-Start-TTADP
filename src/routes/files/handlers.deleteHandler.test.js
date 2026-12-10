@@ -374,6 +374,56 @@ describe('deleteHandler authorization and orphan cleanup', () => {
     expect(removeOrphanedFiles).not.toHaveBeenCalled();
   });
 
+  it('returns 404 when the file is attached to a different report', async () => {
+    const res = mockRes();
+    getFileById.mockResolvedValue({
+      ...reportFile,
+      reportFiles: [{ id: 9, activityReportId: 2 }],
+    });
+    ActivityReportPolicy.mockImplementation(() => ({ canUpdate: () => true }));
+
+    const req = await runInTransaction(deleteHandler, { params: { reportId: 1, fileId: 1 } }, res);
+
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(deleteActivityReportFile).not.toHaveBeenCalled();
+    expect(removeOrphanedFiles).not.toHaveBeenCalled();
+    expect(req.transactionCommittedCallbacks).toHaveLength(0);
+  });
+
+  it('returns 204 without orphan cleanup when a repeated delete finds the link already removed', async () => {
+    const res = mockRes();
+    getFileById.mockResolvedValue(reportFile);
+    ActivityReportPolicy.mockImplementation(() => ({ canUpdate: () => true }));
+    // A concurrent or retried request already destroyed the ActivityReportFile row.
+    deleteActivityReportFile.mockResolvedValue(0);
+
+    const req = await runInTransaction(deleteHandler, { params: { reportId: 1, fileId: 1 } }, res);
+
+    expect(deleteActivityReportFile).toHaveBeenCalledWith(9);
+    expect(removeOrphanedFiles).not.toHaveBeenCalled();
+    expect(req.transactionCommittedCallbacks).toHaveLength(0);
+    expect(res.status).toHaveBeenCalledWith(204);
+  });
+
+  it('passes an unexpected error to handleErrors instead of responding directly', async () => {
+    const res = mockRes();
+    const error = new Error('unlink failed');
+    getFileById.mockResolvedValue(reportFile);
+    ActivityReportPolicy.mockImplementation(() => ({ canUpdate: () => true }));
+    deleteActivityReportFile.mockRejectedValue(error);
+
+    const req = await runInTransaction(deleteHandler, { params: { reportId: 1, fileId: 1 } }, res);
+
+    expect(handleErrors).toHaveBeenCalledWith(
+      expect.objectContaining({ params: req.params }),
+      res,
+      error,
+      expect.anything()
+    );
+    expect(removeOrphanedFiles).not.toHaveBeenCalled();
+    expect(res.status).not.toHaveBeenCalledWith(204);
+  });
+
   it('returns 403 for an unauthorized report delete and deletes nothing', async () => {
     const res = mockRes();
     getFileById.mockResolvedValue(reportFile);
