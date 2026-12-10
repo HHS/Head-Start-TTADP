@@ -15,6 +15,9 @@ import {
 
 const { Import } = db;
 
+const ITAMS_HOST_ENV = 'ITAMS_MD_HOST';
+const ITAMS_HOST_KEY_ENV = 'ITAMS_MD_HOST_KEY_SHA256';
+
 /**
  * Collects the next file for import.
  *
@@ -151,7 +154,8 @@ const collectNextFile = async (
 
 /**
  * Collects and returns the FTP server settings from environment variables.
- * The settings include the host, port, username, and password.
+ * The settings include the host, port, username, password, and the pinned host key
+ * fingerprint.
  *
  * @returns An object containing the host, port, username, and password for the FTP server.
  * @throws Will throw an error if any of the environment variables for the host, port, username,
@@ -159,13 +163,23 @@ const collectNextFile = async (
  */
 const collectServerSettings = (
   importId: number,
-  ftpSettings: { host: string; port: string; username: string; password }
+  ftpSettings: {
+    host: string;
+    port: string;
+    username: string;
+    password: string;
+    hostKeySha256?: string;
+  }
 ) => {
   const {
     host: hostEnv, // The environment variable name for the FTP server host
     port: portEnv, // The environment variable name for the FTP server port
     username: userEnv, // The environment variable name for the FTP server username
     password: passwordEnv, // The environment variable name for the FTP server password
+    // The environment variable name for the pinned SHA256 host key fingerprint. The ITAMS row
+    // predates this setting, and the app is deployed before migrations run, so fall back to the
+    // ITAMS env var for that row until the data migration has added it.
+    hostKeySha256: hostKeySha256Env = hostEnv === ITAMS_HOST_ENV ? ITAMS_HOST_KEY_ENV : undefined,
   } = ftpSettings;
   // Retrieve the FTP server password from the environment variable
   const {
@@ -196,6 +210,8 @@ const collectServerSettings = (
     port: parseInt(port, 10),
     username,
     password,
+    // Left undefined when not configured; SftpClient refuses to connect without it.
+    hostKeySha256: hostKeySha256Env ? process.env[hostKeySha256Env] : undefined,
   };
 };
 

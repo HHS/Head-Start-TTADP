@@ -20,7 +20,7 @@ import UserContext from '../../../UserContext';
 import RecipientsWithOhsStandardFeiGoalWidget from '../../../widgets/RecipientsWithOhsStandardFeiGoalWidget';
 import { QA_DASHBOARD_FILTER_CONFIG, QA_DASHBOARD_FILTER_KEY } from '../constants';
 
-const ALLOWED_SUBFILTERS = ['region', 'createDate', 'grantNumber', 'recipient', 'stateCode'];
+const ALLOWED_SUBFILTERS = ['region', 'stateCode'];
 
 export const mapGoalStatusKey = (status) => {
   const statusMap = {

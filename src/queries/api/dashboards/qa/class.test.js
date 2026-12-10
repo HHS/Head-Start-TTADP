@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { GROUP_SHARED_WITH } from '@ttahub/common';
 import { QueryTypes } from 'sequelize';
 import { AUTOMATIC_CREATION } from '../../../../constants';
 import db, {
@@ -8,6 +9,8 @@ import db, {
   GoalTemplate,
   Grant,
   GrantNumberLink,
+  Group,
+  GroupGrant,
   MonitoringClassSummary,
   MonitoringGranteeLink,
   MonitoringReview,
@@ -331,6 +334,51 @@ describe('class.sql dataset selection', () => {
         }),
       ])
     );
+  });
+
+  it('filters by group membership', async () => {
+    const group = await Group.create({
+      name: `QA CLASS Group ${getUniqueId()}`,
+      sharedWith: GROUP_SHARED_WITH.EVERYONE,
+    });
+    await GroupGrant.create({ groupId: group.id, grantId: grant.id });
+
+    // set_config() is session-scoped; clear the group settings on the same connection
+    // so they don't leak into later tests that reuse it.
+    const runWithGroupFilters = (filterValues) =>
+      db.sequelize.transaction(async () => {
+        await setFilters(filterValues);
+        const result = await db.sequelize.query(sqlContent, { type: QueryTypes.SELECT });
+        await db.sequelize.query(
+          "SELECT set_config('ssdi.group', '', false), set_config('ssdi.group.not', '', false)"
+        );
+        return result;
+      });
+
+    try {
+      const included = await runWithGroupFilters({
+        region: [1],
+        grantNumber: [grant.number],
+        group: [group.id],
+        dataSetSelection: ['with_class_page'],
+      });
+      expect(getDataset(included, 'with_class_page').data).toEqual(
+        expect.arrayContaining([expect.objectContaining({ grantNumber: grant.number })])
+      );
+
+      const excluded = await runWithGroupFilters({
+        region: [1],
+        grantNumber: [grant.number],
+        'group.not': [group.id],
+        dataSetSelection: ['with_class_page'],
+      });
+      expect(getDataset(excluded, 'with_class_page').data).not.toEqual(
+        expect.arrayContaining([expect.objectContaining({ grantNumber: grant.number })])
+      );
+    } finally {
+      await GroupGrant.destroy({ where: { groupId: group.id } });
+      await Group.destroy({ where: { id: group.id } });
+    }
   });
 
   it('returns page data with a blank last AR start date when the grant has a class goal and score but no AR', async () => {
