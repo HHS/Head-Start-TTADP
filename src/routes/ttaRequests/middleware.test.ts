@@ -6,6 +6,7 @@ import {
   checkCreateTtaRequestBody,
   checkReviewTtaRequestBody,
   checkSubmitTtaRequestBody,
+  checkTtaRequestListQuery,
   checkUpdateTtaRequestBody,
 } from './middleware';
 
@@ -22,6 +23,16 @@ const run = (middleware, body) => {
   const res = { status } as unknown as Response;
   const next = jest.fn() as NextFunction;
   middleware(req, res, next);
+  return { req, status, send, next };
+};
+
+const runQuery = (query) => {
+  const req = { query } as unknown as Request;
+  const send = jest.fn();
+  const status = jest.fn(() => ({ send }));
+  const res = { status } as unknown as Response;
+  const next = jest.fn() as NextFunction;
+  checkTtaRequestListQuery(req, res, next);
   return { req, status, send, next };
 };
 
@@ -261,6 +272,7 @@ describe('TTA request body middleware', () => {
       expect(auditLogger.error).toHaveBeenCalled();
     });
   });
+
   describe('checkBatchApproveTtaRequestsBody', () => {
     it('accepts the selected ids, dropping a note, which batch approval has none of', () => {
       const { req, next } = run(checkBatchApproveTtaRequestsBody, {
@@ -281,6 +293,46 @@ describe('TTA request body middleware', () => {
       { ids: 1 },
     ])('rejects %j', (body) => {
       const { status, next } = run(checkBatchApproveTtaRequestsBody, body);
+      expect(status).toHaveBeenCalledWith(400);
+      expect(next).not.toHaveBeenCalled();
+      expect(auditLogger.error).toHaveBeenCalled();
+    });
+  });
+
+  describe('checkTtaRequestListQuery', () => {
+    it('reads the regions from the query string as ids', () => {
+      const { req, next, status } = runQuery({ 'region.in': ['1', '2'], 'region.nin': ['3'] });
+      expect(next).toHaveBeenCalled();
+      expect(status).not.toHaveBeenCalled();
+      expect(req.query).toEqual({ 'region.in': [1, 2], 'region.nin': [3] });
+    });
+
+    it('reads a single region as a list of one', () => {
+      const { req, next } = runQuery({ 'region.in': '4' });
+      expect(next).toHaveBeenCalled();
+      expect(req.query).toEqual({ 'region.in': [4] });
+    });
+
+    it('accepts no filters', () => {
+      const { req, next } = runQuery({});
+      expect(next).toHaveBeenCalled();
+      expect(req.query).toEqual({});
+    });
+
+    it("drops topics the lists don't filter on", () => {
+      const { req, next } = runQuery({ 'region.in': ['1'], 'goal.in': ['x'] });
+      expect(next).toHaveBeenCalled();
+      expect(req.query).toEqual({ 'region.in': [1] });
+    });
+
+    it.each([
+      { 'region.in': ['abc'] },
+      { 'region.nin': ['abc'] },
+      { 'region.in': ['1.5'] },
+      { 'region.in': ['-1'] },
+      { 'region.nin': '1; DROP TABLE "TtaRequests"' },
+    ])('rejects %j', (query) => {
+      const { status, next } = runQuery(query);
       expect(status).toHaveBeenCalledWith(400);
       expect(next).not.toHaveBeenCalled();
       expect(auditLogger.error).toHaveBeenCalled();

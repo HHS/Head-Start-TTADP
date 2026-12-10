@@ -2,10 +2,14 @@ import fetchMock from 'fetch-mock';
 import {
   approveTtaRequest,
   batchApproveTtaRequests,
+  createTtaRequest,
+  getApprovedTtaRequests,
+  getApprovedTtaRequestsByRecipient,
   getTtaRequest,
   getTtaRequestApprovers,
   getTtaRequestAssignableStaff,
   getTtaRequestReviewers,
+  getTtaRequests,
   getTtaRequestsByRecipient,
   reviewTtaRequest,
   saveTtaRequest,
@@ -33,6 +37,33 @@ describe('TTA requests fetcher', () => {
   it("fetches the region's approving CORs", async () => {
     fetchMock.get('/api/tta-requests/region/14/approvers', [{ id: 8, isBackup: true }]);
     expect(await getTtaRequestApprovers(14)).toEqual([{ id: 8, isBackup: true }]);
+  });
+
+  const regionFilters = [{ id: '1', topic: 'region', condition: 'is', query: [1, 2] }];
+
+  it('creates a request', async () => {
+    fetchMock.post('/api/tta-requests', { id: 42 });
+    expect(await createTtaRequest({ regionId: 1 })).toEqual({ id: 42 });
+    expect(JSON.parse(fetchMock.lastOptions().body)).toEqual({ regionId: 1 });
+  });
+
+  it("fetches the requests in the filters' regions", async () => {
+    fetchMock.get('begin:/api/tta-requests?', { count: 0, rows: [] });
+    expect(await getTtaRequests(regionFilters)).toEqual({ count: 0, rows: [] });
+    const url = decodeURIComponent(fetchMock.lastUrl());
+    expect(url).toContain('region.in[]=1');
+    expect(url).toContain('region.in[]=2');
+  });
+
+  it("fetches the approved requests in the filters' regions", async () => {
+    fetchMock.get('begin:/api/tta-requests/approved?', { count: 0, rows: [] });
+    expect(await getApprovedTtaRequests(regionFilters)).toEqual({ count: 0, rows: [] });
+    expect(decodeURIComponent(fetchMock.lastUrl())).toContain('region.in[]=1');
+  });
+
+  it("fetches a recipient's approved requests in a region", async () => {
+    fetchMock.get('/api/tta-requests/region/14/recipient/3/approved', { count: 0, rows: [] });
+    expect(await getApprovedTtaRequestsByRecipient(14, 3)).toEqual({ count: 0, rows: [] });
   });
 
   it("fetches a recipient's requests in a region", async () => {

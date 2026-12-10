@@ -234,7 +234,8 @@ const ACTIVE_STATUSES = [
  * The requests the scopes allow, optionally for one recipient. The active list has the user's
  * own drafts, since drafts are private to their creator until they are submitted, and anyone's
  * requests that have been submitted, including those sent back for changes. The approved list
- * has the requests the COR has approved, with the staff assigned to them.
+ * has the requests the COR has approved. Both carry the staff assigned to each request, which
+ * a request awaiting approval already has.
  */
 export async function getTtaRequests(
   scopes: WhereOptions[],
@@ -305,16 +306,13 @@ export async function getTtaRequests(
         attributes: ['id', 'stateCode'],
         through: { attributes: [] },
       },
-      ...(approved
-        ? [
-            {
-              model: User,
-              as: 'assignedStaff',
-              attributes: ['id', 'name'],
-              through: { attributes: [] },
-            },
-          ]
-        : []),
+      {
+        // the reviewer assigns staff when they send the request on to the COR
+        model: User,
+        as: 'assignedStaff',
+        attributes: ['id', 'name'],
+        through: { attributes: [] },
+      },
     ],
     order: [[approved ? 'approvedAt' : 'createdAt', 'DESC']],
     distinct: true,

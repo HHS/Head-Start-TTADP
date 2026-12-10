@@ -83,6 +83,24 @@ async function expectNote(
 const readOnlyValue = (page: Page, label: string): Locator =>
   page.locator(`div:text-is("${label}") + div`);
 
+/** the request's cell in this column of the TTA requests table with this title */
+const requestCell = (
+  page: Page,
+  displayId: string,
+  column: string,
+  table = 'Active TTA requests'
+) => requestRow(page, displayId, table).locator(`td[data-label="${column}"]`);
+
+/** the recipient the request is for, which the recipient record's tables are scoped to */
+async function requestRecipientId(request: Parameters<typeof query>[0], id: number) {
+  const [{ recipientId }] = await rowsOf(
+    await query(request, `SELECT "recipientId" FROM "TtaRequests" WHERE id = ${id};`)
+  );
+  return Number(recipientId);
+}
+
+const DATE = /^\d{2}\/\d{2}\/\d{4}$/;
+
 test.describe('TTA request review', () => {
   test.beforeAll(async ({ request }) => {
     for (const { userId, scopeId } of PERMISSIONS) {
@@ -220,6 +238,17 @@ test.describe('TTA request review', () => {
       ttaRequestId = Number(displayId.split('-').pop());
 
       await expect(requestRow(page, displayId)).toContainText('TTAC/Manager review pending');
+
+      // across recipients the table names the request's recipient, region and creator, and
+      // until the reviewer sends it on there is no approver or assigned staff
+      await expect(requestCell(page, displayId, 'Recipient')).toHaveText(RECIPIENT);
+      await expect(requestCell(page, displayId, 'Region')).toHaveText(String(REGION_ID));
+      await expect(requestCell(page, displayId, 'Created date')).toHaveText(DATE);
+      await expect(requestCell(page, displayId, 'Creator')).toHaveText(CREATOR.name);
+      await expect(requestCell(page, displayId, 'Goal')).toHaveText('FEI');
+      await expect(requestCell(page, displayId, 'Reviewer')).toHaveText(REVIEWER.name);
+      await expect(requestCell(page, displayId, 'Approver')).toHaveText('-');
+      await expect(requestCell(page, displayId, 'Assigned staff')).toHaveText('-');
     });
 
     await test.step('the reviewer sends it back for changes', async () => {
@@ -391,6 +420,25 @@ test.describe('TTA request review', () => {
         `You sent request ${displayId} to the COR for approval on`
       );
       await expect(requestRow(page, displayId)).toContainText('COR approval pending');
+
+      // the COR it went to, and the staff the reviewer assigned, now show on the active table
+      await expect(requestCell(page, displayId, 'Approver')).toHaveText(BACKUP_COR.name);
+      await expect(requestCell(page, displayId, 'Assigned staff')).toHaveText(REVIEWER.name);
+    });
+
+    await test.step("the request is in the recipient record's active table", async () => {
+      const recipientId = await requestRecipientId(request, ttaRequestId as number);
+      await page.goto(`/recipient-tta-records/${recipientId}/region/${REGION_ID}/tta-request`);
+
+      const row = requestRow(page, displayId);
+      await expect(row).toBeVisible();
+      await expect(requestCell(page, displayId, 'Status')).toHaveText('COR approval pending');
+      await expect(requestCell(page, displayId, 'Reviewer')).toHaveText(REVIEWER.name);
+      await expect(requestCell(page, displayId, 'Approver')).toHaveText(BACKUP_COR.name);
+      await expect(requestCell(page, displayId, 'Assigned staff')).toHaveText(REVIEWER.name);
+      // the recipient record is already one recipient's, so it doesn't name them on each row
+      await expect(row.locator('td[data-label="Recipient"]')).toHaveCount(0);
+      await expect(requestRow(page, displayId, 'Approved TTA requests')).toHaveCount(0);
     });
 
     await test.step('the creator sees the request read only while it awaits approval', async () => {
@@ -546,8 +594,14 @@ test.describe('TTA request review', () => {
       // an approved request moves from the active table to the approved one
       const approvedRow = requestRow(page, displayId, 'Approved TTA requests');
       await expect(approvedRow).toBeVisible();
-      await expect(approvedRow).toContainText(REVIEWER.name);
-      await expect(approvedRow).toContainText(/\d{2}\/\d{2}\/\d{4}/);
+      const approvedCell = (column: string) =>
+        requestCell(page, displayId, column, 'Approved TTA requests');
+      await expect(approvedCell('Recipient')).toHaveText(RECIPIENT);
+      await expect(approvedCell('Region')).toHaveText(String(REGION_ID));
+      await expect(approvedCell('Approved date')).toHaveText(DATE);
+      await expect(approvedCell('Creator')).toHaveText(CREATOR.name);
+      await expect(approvedCell('Assigned staff')).toHaveText(REVIEWER.name);
+      await expect(approvedCell('State')).not.toHaveText('');
       await expect(requestRow(page, displayId)).toHaveCount(0);
 
       // read only for everyone now, with the approval the last note
@@ -590,14 +644,17 @@ test.describe('TTA request review', () => {
     });
 
     await test.step("the request is in the recipient record's approved table", async () => {
-      const [{ recipientId }] = await rowsOf(
-        await query(request, `SELECT "recipientId" FROM "TtaRequests" WHERE id = ${ttaRequestId};`)
-      );
+      const recipientId = await requestRecipientId(request, ttaRequestId as number);
       await page.goto(`/recipient-tta-records/${recipientId}/region/${REGION_ID}/tta-request`);
 
       const approvedRow = requestRow(page, displayId, 'Approved TTA requests');
       await expect(approvedRow).toBeVisible();
-      await expect(approvedRow).toContainText(REVIEWER.name);
+      const approvedCell = (column: string) =>
+        requestCell(page, displayId, column, 'Approved TTA requests');
+      await expect(approvedCell('Approved date')).toHaveText(DATE);
+      await expect(approvedCell('Creator')).toHaveText(CREATOR.name);
+      await expect(approvedCell('Assigned staff')).toHaveText(REVIEWER.name);
+      await expect(approvedRow.locator('td[data-label="Recipient"]')).toHaveCount(0);
       await expect(requestRow(page, displayId)).toHaveCount(0);
 
       // an approved request opens read only, under the recipient's record

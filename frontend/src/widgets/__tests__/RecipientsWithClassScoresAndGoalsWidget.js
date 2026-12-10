@@ -157,6 +157,23 @@ describe('Recipients With Class and Scores and Goals Widget', () => {
     expect(screen.getByText(recipientData.pageData[0].goals[1].collaborator)).toBeInTheDocument();
   });
 
+  it('keeps recipient card layers within the list for large result sets', () => {
+    const data = {
+      ...recipientData,
+      pageData: Array.from({ length: 101 }, (_, index) => ({
+        ...recipientData.pageData[0],
+        id: `${index + 1}:QA-REVIEW-A`,
+        recipientId: index + 1,
+      })),
+    };
+
+    renderRecipientsWithClassScoresAndGoalsWidget(data);
+
+    const firstCard = screen.getAllByTestId('recipientCard')[0];
+    expect(firstCard).toHaveStyle({ zIndex: '101' });
+    expect(firstCard.parentElement).toHaveClass('position-relative', 'z-0');
+  });
+
   it('exports grant and review identifying values', async () => {
     renderRecipientsWithClassScoresAndGoalsWidget(recipientData);
 
