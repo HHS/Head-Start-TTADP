@@ -183,6 +183,8 @@ CircleCI's project-based "environment variables" are used for secret management.
 - The application `SESSION_SECRET`.
 - The application `JWT_SECRET`.
 - NewRelic license key, passed to the application as `NEW_RELIC_LICENSE_KEY`
+- Amazon SES SMTP credentials, passed to the application as `SMTP_USER` and `SMTP_PASSWORD`. See
+  [Rotating the SES SMTP credential](#rotating-the-ses-smtp-credential).
 
 Exception:
 
@@ -340,6 +342,86 @@ application is bound to causes downtime, so plan a window and put the app into [
     `unset PGPASSWORD DBNAME DBUSER`, and clear your terminal scrollback. Note the date, the instance, and that the old
     credential was rejected, in the ticket and the incident report. Record conclusions only: never the credential,
     connection string, username or hostname.
+
+### Rotating the SES SMTP credential
+
+Rotate the SMTP credential at least every 365 days, and right away if it may have been exposed. Last rotated:
+December 10, 2026 (TTAHUB-6198). Next due: December 10, 2027.
+
+TTA Hub sends email through Amazon SES in the ACF AWS GovCloud account. The application signs in to the SES SMTP endpoint
+with credentials that belong to a dedicated IAM user (`ses-smtp-user-<date>`). That user can only send email and has no
+console access. Dev, staging and production all read the same CircleCI variables, `SMTP_USER` and `SMTP_PASSWORD`
+(see `deployment_config/*_vars.yml`). Dev and staging connect to `STAGING_SMTP_HOST`, and production connects to
+`SMTP_HOST`.
+
+The old and new credentials both work until the old access key is deactivated, so the environments can switch to the new
+credential at different times and nothing goes down during the rotation.
+
+> **Never print the credential.** Don't paste the SMTP username or password into chat, tickets, pull requests or command
+> arguments, and don't run `cf env` on a deployed app. CI logs on this project are publicly readable.
+
+1. **Check SES sending policies.** In the GovCloud console, open Amazon SES, then **Identities**, then each verified
+   identity, then **Authorization**. If a policy names the current SMTP user, plan to add the new user to it.
+
+2. **Create the new credential.** In Amazon SES, open **SMTP settings** and choose **Create SMTP credentials**. Name the
+   user `ses-smtp-user-<YYYYMMDD>`. AWS creates a new IAM user and shows the SMTP username and password once, so store
+   both in the team password vault right away. Keep in mind:
+   - The SMTP username is the access key ID shown on that page, not the IAM user name.
+   - The SMTP password is not the IAM secret access key. Use the SMTP password from that page or its CSV download.
+   - SMTP passwords only work in the region where they were created. Create the credential in the same region as the
+     SMTP endpoint shown on the **SMTP settings** page.
+   - Confirm the new user's policy only allows sending email, matching the old user.
+
+3. **Test the new credential from your machine before changing CircleCI.** From the repository root, run the command
+   below. It prompts for each value, so nothing ends up on screen or in your shell history, and sends one email to you.
+   Use the SMTP endpoint from the SES **SMTP settings** page and the from address the application uses (the sender on
+   any TTA Hub notification email).
+
+   ```bash
+   read "SMTP_HOST?SMTP host: " && read "SMTP_USER?SMTP username: " && read -s "SMTP_PASSWORD?SMTP password: " && echo && read "FROM?From address: " && read "TO?Your email: " && SMTP_HOST="$SMTP_HOST" SMTP_USER="$SMTP_USER" SMTP_PASSWORD="$SMTP_PASSWORD" FROM="$FROM" TO="$TO" node -e "require('nodemailer').createTransport({host:process.env.SMTP_HOST,port:587,secure:false,auth:{user:process.env.SMTP_USER,pass:process.env.SMTP_PASSWORD}}).sendMail({from:process.env.FROM,to:process.env.TO,subject:'SES SMTP test',text:'New credential test'}).then(r=>console.log('SENT:',r.response),e=>console.log('FAILED:',e.response||e.message))"; unset SMTP_HOST SMTP_USER SMTP_PASSWORD FROM TO
+   ```
+
+   - `SENT: 250 Ok ...` means the credential works. Check that the email arrives.
+   - `535 Authentication Credentials Invalid` means the username, password or region is wrong (see step 2).
+   - `554` with "not authorized" means the user can sign in but can't send. Check the user's IAM policy and the sending
+     policies from step 1.
+
+   The `read` prompts are zsh syntax. In bash use `read -p "SMTP host: " SMTP_HOST` and
+   `read -s -p "SMTP password: " SMTP_PASSWORD`.
+
+4. **Update CircleCI.** In the CircleCI
+   [project settings](https://app.circleci.com/settings/project/github/HHS/Head-Start-TTADP/environment-variables),
+   replace `SMTP_USER` and `SMTP_PASSWORD` with the values you just tested. Paste them exactly, with no spaces or line
+   breaks before or after. CircleCI shows the last four characters of each variable, so compare those with your values.
+
+5. **Test in a dev environment.** Deploy `main` to a dev environment so it picks up the new variables, then trigger a
+   notification email. The simplest is having someone add you as a collaborator on an activity report.
+   - **Set your notification preference in that environment first.** The collaborator email is only queued when the
+     recipient has "I'm added as a collaborator on an activity report" saved as **Immediately**, and each environment has
+     its own database. Without a saved preference the app queues nothing and logs nothing, which looks like an email
+     failure. Open Notification Preferences on that environment as yourself (not while impersonating), save, then have
+     the author remove you as a collaborator and add you back.
+   - **Check the worker log.** Every email job logs either `Successfully sent`, `Did not send` (preferences) or `failed`
+     (with the SMTP error):
+
+     ```bash
+     cf logs tta-smarthub-<env> --recent | grep -E "Successfully sent|Did not send|failed"
+     ```
+
+   Staging uses the same SMTP settings as dev, so it needs a deploy but not its own test.
+
+6. **Deploy staging and production.** Each environment switches to the new credential on its next deploy. After the
+   production deploy, confirm notification emails still go out.
+
+7. **Confirm the old key is idle.** In IAM, open **Users**. After the production deploy, the old user's last activity
+   should stop changing, and the new user's should keep updating.
+
+8. **Deactivate the old key.** Only do this after dev, staging and production have all been deployed with the new
+   credential. Keep it deactivated for at least one day. It can be reactivated in seconds if an environment still needs
+   it. Then delete the old access key and the old IAM user.
+
+9. **Record the rotation.** Note the date in the ticket, update the "Last rotated" and "Next due" dates at the top of this
+   section, and remove the old credential from the password vault.
 
 ## Interacting with a deployed application or database
 
