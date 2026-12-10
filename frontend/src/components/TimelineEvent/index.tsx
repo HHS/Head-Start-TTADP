@@ -91,7 +91,7 @@ function TimelineEvent({
 
   return (
     <article
-      className="ttahub-timeline-event display-flex flex-gap-3 padding-top-1 padding-x-2 bg-white"
+      className="ttahub-timeline-event no-break-within display-flex flex-gap-3 padding-top-1 padding-x-2 bg-white"
       aria-labelledby={`${id}-title`}
     >
       <div
@@ -185,7 +185,7 @@ function TimelineEvent({
             <Button
               type="button"
               unstyled
-              className="ttahub-timeline-event__toggle display-flex flex-align-center flex-gap-1 margin-top-2"
+              className="ttahub-timeline-event__toggle no-print display-flex flex-align-center flex-gap-1 margin-top-2"
               aria-expanded={expanded}
               aria-controls={`${id}-details`}
               onClick={() => setExpanded((value) => !value)}

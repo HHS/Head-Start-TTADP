@@ -102,7 +102,7 @@ export default function TtaRequestApproval({
           {requester} is asking for a review of this TTA request. Please view all information, then
           select an approval status.
         </Alert>
-        <TtaRequestDetails ttaRequest={ttaRequest} />
+        <TtaRequestDetails ttaRequest={ttaRequest} flushEnd />
         <TtaRequestAssignmentSummary ttaRequest={ttaRequest} />
         {children}
         <div className="margin-top-4">
