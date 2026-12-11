@@ -12,7 +12,6 @@ import {
   goalNameFilter,
   grantNumberFilter,
   participantsFilter,
-  reasonsFilter,
   statusFilter,
   topicsFilter,
 } from '../goalFilters';
@@ -54,22 +53,6 @@ describe('goalFilters', () => {
       const dateInput = await screen.findByLabelText('date');
       userEvent.type(dateInput, '02/01/2025');
       await waitFor(() => expect(apply).toHaveBeenCalled());
-    });
-  });
-
-  describe('reasonsFilter', () => {
-    it('renders correctly', async () => {
-      renderFilter(() => reasonsFilter.renderInput('1', 'test', ['reason'], () => {}));
-      const reasonInput = await screen.findByLabelText('Select reasons to filter by');
-      expect(reasonInput).toBeInTheDocument();
-    });
-
-    it('calls onApply', async () => {
-      const apply = jest.fn();
-      renderFilter(() => reasonsFilter.renderInput('1', 'test', ['reason'], apply));
-      const reasonInput = await screen.findByLabelText('Select reasons to filter by');
-      await selectEvent.select(reasonInput, ['Complaint']);
-      expect(apply).toHaveBeenCalled();
     });
   });
 
