@@ -15,6 +15,7 @@ import {
   getMonitoringDiagnostics,
 } from './monitoringHandlers';
 import nationalCenterRouter from './nationalCenter';
+import notificationSubscriptionsRouter from './notificationSubscriptions';
 import recipientRouter from './recipient';
 import redisRouter from './redis';
 import roleRouter from './role';
@@ -42,6 +43,7 @@ router.use('/alerts', siteAlertRouter);
 router.use('/redis', redisRouter);
 router.use('/email-testing', emailTestingRouter);
 router.use('/national-center', nationalCenterRouter);
+router.use('/notification-subscriptions', notificationSubscriptionsRouter);
 router.use('/training-reports', trainingReportRouter);
 router.use('/legacy-reports', legacyReportRouter);
 router.use('/courses', courseRouter);

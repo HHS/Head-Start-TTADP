@@ -150,3 +150,45 @@ export const updateLegacyUsers = async (id, data) => {
   const result = await put(join('/', 'api', 'admin', 'legacy-reports', String(id), 'users'), data);
   return result.json();
 };
+
+export const getNotificationSubscriptions = async (
+  notification,
+  {
+    regions = [],
+    roles = [],
+    name = '',
+    changedOnly = false,
+    emailFrequencies = [],
+    inApp = '',
+    offset = 0,
+    limit = 10,
+    all = false,
+  } = {}
+) => {
+  const params = new URLSearchParams({ notification });
+  regions.forEach((region) => {
+    params.append('region.in', String(region));
+  });
+  roles.forEach((role) => {
+    params.append('role.in', String(role));
+  });
+  emailFrequencies.forEach((frequency) => {
+    params.append('email.in', frequency);
+  });
+  if (inApp) {
+    params.set('inApp.in', inApp);
+  }
+  if (name) {
+    params.set('name.ctn', name);
+  }
+  params.set('changedOnly.in', String(changedOnly));
+  params.set('offset', String(offset));
+  params.set('limit', String(limit));
+  if (all) {
+    params.set('all', 'true');
+  }
+  const response = await get(
+    `${join('/', 'api', 'admin', 'notification-subscriptions')}?${params.toString()}`
+  );
+  return response.json();
+};
