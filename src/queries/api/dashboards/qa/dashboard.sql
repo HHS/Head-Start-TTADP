@@ -1044,19 +1044,31 @@ BEGIN
             ) != topic_not_filter
           )
         )
-        -- Filter for goal category if ssdi.standard is defined
+        -- Filter for goal category if ssdi.standard is defined.
+        -- Selecting every curated goal category is treated as no filter ("is") or as
+        -- excluding everything ("is not"), matching src/scopes/goals/standard.js.
         AND (
           standard_filter IS NULL
           OR (
-            EXISTS (
-              SELECT 1
-              FROM "ActivityReportGoals" arg
-              JOIN "Goals" g
-              ON arg."goalId" = g.id
-              JOIN "GoalTemplates" gt
-              ON g."goalTemplateId" = gt.id
-              WHERE arg."activityReportId" = a.id
-              AND COALESCE(standard_filter, '[]')::jsonb @> to_jsonb(gt.standard)
+            (
+              EXISTS (
+                SELECT 1
+                FROM "ActivityReportGoals" arg
+                JOIN "Goals" g
+                ON arg."goalId" = g.id
+                JOIN "GoalTemplates" gt
+                ON g."goalTemplateId" = gt.id
+                WHERE arg."activityReportId" = a.id
+                AND COALESCE(standard_filter, '[]')::jsonb @> to_jsonb(gt.standard)
+              )
+              OR NOT EXISTS (
+                SELECT 1
+                FROM "GoalTemplates" cgt
+                WHERE cgt."creationMethod" = 'Curated'
+                AND cgt."deletedAt" IS NULL
+                AND NULLIF(cgt.standard, '') IS NOT NULL
+                AND NOT COALESCE(standard_filter, '[]')::jsonb @> to_jsonb(cgt.standard)
+              )
             ) != standard_not_filter
           )
         )

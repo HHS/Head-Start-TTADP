@@ -139,6 +139,10 @@ describe('dashboard.sql goal category (standard) filter', () => {
 
   const runWithFilters = (filterValues) =>
     db.sequelize.transaction(async () => {
+      // setFilters uses session-level set_config, so clear values left by earlier tests.
+      await db.sequelize.query(
+        "SELECT set_config('ssdi.standard', '', false), set_config('ssdi.standard.not', '', false)"
+      );
       await setFilters(filterValues);
       return db.sequelize.query(sqlContent, { type: QueryTypes.SELECT });
     });
@@ -294,5 +298,46 @@ describe('dashboard.sql goal category (standard) filter', () => {
     expect(deliveryTotals(result)).toEqual(
       expect.objectContaining({ virtual_count: 0, hybrid_count: 1 })
     );
+  });
+
+  describe('when every curated goal category is selected', () => {
+    let reportWithoutGoals;
+    let allStandards;
+
+    beforeAll(async () => {
+      const [report, curated] = await Promise.all([
+        createReport({
+          deliveryMethod: 'in-person',
+          creatorRole: 'Health Specialist',
+          activityRecipients: [{ grantId: grant.id }],
+          regionId: 1,
+          startDate: '2025-03-15T12:00:00Z',
+          endDate: '2025-03-15T12:00:00Z',
+        }),
+        GoalTemplate.findAll({
+          attributes: ['standard'],
+          where: { creationMethod: CREATION_METHOD.CURATED },
+          raw: true,
+        }),
+      ]);
+      reportWithoutGoals = report;
+      allStandards = [...new Set(curated.map(({ standard }) => standard).filter(Boolean))];
+    });
+
+    afterAll(async () => {
+      await destroyReport(reportWithoutGoals);
+    });
+
+    it('does not filter out any reports, including ones without goals', async () => {
+      const result = await runWithFilters({ ...baseFilters(), standard: allStandards });
+
+      expect(filteredReportCount(result)).toBe(3);
+    });
+
+    it('filters out every report when the filter is negated', async () => {
+      const result = await runWithFilters({ ...baseFilters(), 'standard.not': allStandards });
+
+      expect(filteredReportCount(result)).toBe(0);
+    });
   });
 });
