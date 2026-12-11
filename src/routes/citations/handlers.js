@@ -8,6 +8,7 @@ import TtaRequest from '../../policies/ttaRequest';
 import User from '../../policies/user';
 import { getCitationsByGrantIds, textByCitation } from '../../services/citations';
 import { currentUserId } from '../../services/currentUser';
+import { grantRegionsById } from '../../services/grant';
 import { userById } from '../../services/users';
 
 const namespace = 'SERVICE:CITATIONS';
@@ -76,8 +77,20 @@ export const getCitationsByGrants = async (req, res) => {
       return;
     }
 
+    // The checks above authorize the URL region only. Every requested grant must exist and
+    // belong to that region, so the URL region cannot be used to read another region's citations.
+    const uniqueGrantIds = [...new Set(parsedGrantIds)];
+    const grants = await grantRegionsById(uniqueGrantIds);
+    if (
+      grants.length !== uniqueGrantIds.length ||
+      grants.some((grant) => grant.regionId !== regionNumber)
+    ) {
+      res.sendStatus(403);
+      return;
+    }
+
     // Get the citations for the grant.
-    const citations = await getCitationsByGrantIds(parsedGrantIds, reportStartDate);
+    const citations = await getCitationsByGrantIds(uniqueGrantIds, reportStartDate);
 
     // Return the citations.
     res.status(httpCodes.OK).send(citations);
