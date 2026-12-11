@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "vite",
+    "start:gtm": "cross-env REACT_APP_GTM_ENABLED=true vite",
     "build:local": "cross-env VITE_LOCAL_BUILD=true vite build",
     "build": "vite build",
     "test": "cross-env TZ=America/New_York jest --watch",

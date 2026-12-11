@@ -56,10 +56,12 @@ MONITORING_GATE_HALT_CHECKS: "${DEV_GATE_HALT_CHECKS}"
 
 SMARTSHEET_ACCESS_TOKEN: "${SMARTSHEET_ACCESS_TOKEN}"
 
-REACT_APP_GTM_ENABLED: "${DEV_GTM_ENABLED}"
-REACT_APP_GTM_ID: "${GLOBAL_GTM_ID}"
-REACT_APP_GTM_AUTH: "${DEV_GTM_AUTH}"
-REACT_APP_GTM_PREVIEW: "${DEV_GTM_PREVIEW}"
+# Google Tag Manager is off in the color dev environments so they never send data to Google Analytics.
+# Test tag changes in staging with GTM Preview instead. manifest.yml still requires these keys.
+REACT_APP_GTM_ENABLED: "false"
+REACT_APP_GTM_ID: ""
+REACT_APP_GTM_AUTH: ""
+REACT_APP_GTM_PREVIEW: ""
 REACT_APP_WEBSOCKET_URL: ws://tta-smarthub-${full_env}.app.cloud.gov
 REACT_APP_INCLUDE_ACCESSIBILITY_CSS: "false"
 FONTAWESOME_NPM_AUTH_TOKEN: "${FONTAWESOME_NPM_AUTH_TOKEN}"
