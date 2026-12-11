@@ -433,6 +433,7 @@ list_all_backup_files() {
                 sub("\\." ext "$","",base);
               }
               if (ext == "zip" || ext == "zenc") {
+                sub("\\." ext "$","",base);
                 fmt[base]=ext; sz[base]=size; d[base]=date; t[base]=time;
               }
               if (ext == "pwd") { pwd[base]=1; }
@@ -458,7 +459,7 @@ list_all_backup_files() {
           line_time=$(echo "${line}" | awk '{print $8}')
           line_date_epoch=""
 
-          backup_file=$(basename "${backup_path}")
+          backup_file="$(basename "${backup_path}").${format}"
           has_pwd=$([ "$has_pwd_flag" = "1" ] && echo "x" || echo "")
           has_md5=$([ "$has_md5_flag" = "1" ] && echo "x" || echo "")
           has_sha256=$([ "$has_sha256_flag" = "1" ] && echo "x" || echo "")
