@@ -5754,6 +5754,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"draftjs-filters@npm:^3.0.1":
+  version: 3.0.1
+  resolution: "draftjs-filters@npm:3.0.1"
+  peerDependencies:
+    draft-js: ^0.10.4 || ^0.11.0 || ^0.12.0
+  checksum: 10c0/22a36d9f4e18f69fc1d9eff558d829c2ab909dc819bd204bdd999e5e18a40b9937ce97a0d5c317772be495c2b9e06f4ab2fc95504893c8659faf5fd73103a88a
+  languageName: node
+  linkType: hard
+
 "draftjs-to-html@npm:^0.9.1":
   version: 0.9.1
   resolution: "draftjs-to-html@npm:0.9.1"
@@ -6684,6 +6693,7 @@ __metadata:
     detect-file-encoding-and-language: "npm:^2.4.0"
     dompurify: "npm:^3.5.1"
     draft-js: "npm:^0.11.7"
+    draftjs-filters: "npm:^3.0.1"
     draftjs-to-html: "npm:^0.9.1"
     ejs: "npm:^3.1.7"
     fetch-mock: "npm:^9.11.0"

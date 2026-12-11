@@ -1,61 +1,9 @@
 import PropTypes from 'prop-types';
 import React from 'react';
-import { Editor } from 'react-draft-wysiwyg';
-import { v4 as uuidv4 } from 'uuid';
 import { OBJECTIVE_STATUS } from '../../Constants';
 import RenderReviewCitations from '../../pages/ActivityReport/Pages/components/RenderReviewCitations';
-import { getEditorState } from '../../utils';
 
-function renderEditor(heading, data) {
-  /**
-   * sometimes, we may receive JSX
-   */
-  if (typeof data === 'object') {
-    return data;
-  }
-
-  let wrapperId = '';
-
-  if (typeof heading === 'string') {
-    wrapperId = `${heading.toLowerCase().replace(' ', '-')}-${uuidv4()}`;
-  } else {
-    wrapperId = uuidv4();
-  }
-
-  /**
-   * otherwise, we render the contents via react-draft
-   */
-  // Controlled (editorState, not defaultEditorState): the editor stays mounted when the report
-  // is refreshed or replaced, and defaultEditorState would keep showing the old text.
-  const editorState = getEditorState(data || '');
-
-  return (
-    <Editor
-      readOnly
-      toolbarHidden
-      editorState={editorState}
-      wrapperId={wrapperId}
-      ariaLabel={typeof heading === 'string' ? heading : 'Content'}
-    />
-  );
-}
-
-export function renderData(heading, data) {
-  if (Array.isArray(data)) {
-    const cleanData = data.filter((d) => d);
-    return (
-      <ul>
-        {cleanData.map((line, index) => (
-          <li key={`${heading}-${index}`} className="margin-bottom-1">
-            {renderEditor(heading, line)}
-          </li>
-        ))}
-      </ul>
-    );
-  }
-
-  return renderEditor(heading, data);
-}
+export { default as renderData } from '../renderReadOnlyContentData';
 
 export function formatSimpleArray(arr) {
   return arr ? arr.sort().join(', ') : '';

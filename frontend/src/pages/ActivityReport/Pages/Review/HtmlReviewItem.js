@@ -2,9 +2,8 @@
 
 import PropTypes from 'prop-types';
 import React from 'react';
-import { Editor } from 'react-draft-wysiwyg';
 import { useFormContext } from 'react-hook-form';
-import { getEditorState } from '../../../../utils';
+import RichTextContent from '../../../../components/RichTextContent';
 
 /**
  * A near identical copy of `ReviewItem` but specifically for the Rich Editor.
@@ -24,13 +23,10 @@ const HtmlReviewItem = ({ label, name }) => {
   values = values.map((v, index) => {
     // eslint-disable-next-line no-param-reassign
     if (v === '<p></p>' || v === '') v = 'None provided';
-    const defaultEditorState = getEditorState(v || 'None provided');
     return (
-      <Editor
+      <RichTextContent
         key={`editor_${label}${v}`}
-        readOnly
-        toolbarHidden
-        defaultEditorState={defaultEditorState}
+        value={v || 'None provided'}
         ariaLabel={values.length > 1 ? `${label} ${index + 1}` : label}
       />
     );

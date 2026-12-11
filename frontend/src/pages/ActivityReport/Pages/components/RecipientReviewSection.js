@@ -4,10 +4,9 @@ import React from 'react';
 import { useFormContext } from 'react-hook-form';
 import { v4 as uuidv4 } from 'uuid';
 import { reportIsEditable } from '../../../../utils';
-import Section from '../Review/ReviewSection';
-import './RecipientReviewSection.scss';
 import ReviewItem from '../Review/ReviewItem';
 import ReviewObjectiveCitation from '../Review/ReviewObjectiveCitation';
+import Section from '../Review/ReviewSection';
 
 const RecipientReviewSection = () => {
   const { watch } = useFormContext();
