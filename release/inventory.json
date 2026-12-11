@@ -515,15 +515,15 @@
       "tier": "reconciled",
       "locator": {
         "type": "cloudFoundryBuildpack",
-        "value": "1.9.8",
+        "value": "1.9.9",
         "pinned": true
       },
       "authorization": {
         "type": "repositoryConfiguration",
         "reference": "manifest.yml",
-        "note": "manifest.yml references https://github.com/cloudfoundry/nodejs-buildpack.git#v1.9.8, the released v1.9.8 tag, which currently resolves to commit a4c87a2e5d56fa4dcd47238d0e09dd9d873bad89. Upstream tags are mutable, so this does not by itself guarantee the staged code cannot change."
+        "note": "manifest.yml references https://github.com/cloudfoundry/nodejs-buildpack.git#v1.9.9, the released v1.9.9 tag, which currently resolves to commit 6373db0e851dd8a7320ccaa27070250abd597746. Upstream tags are mutable, so this does not by itself guarantee the staged code cannot change."
       },
-      "notes": "Pinned by TTAHUB-5732 to a released tag (now v1.9.8, which ships the Node 24.22.3 build that matches package.json engines; bumped from v1.9.6 by TTAHUB-2958 after the cloud.gov buildpack security update notice, with Node moved from 24.22.1 to 24.22.3 because v1.9.8 no longer ships 24.22.1). The nightly automation app (automation/configs/process.yml) is pinned to the same tag. Closes the known gap recorded by ADR 0029. See disposition INV-2026-0005."
+      "notes": "Pinned by TTAHUB-5732 to a released tag (now v1.9.9, bumped from v1.9.8 by TTAHUB-6096 because v1.9.9 detects Yarn 4 before installing Yarn, so the app installs from the committed yarn.lock; v1.9.9 still ships the Node 24.22.3 build that matches package.json engines. Earlier bumped from v1.9.6 by TTAHUB-2958 after the cloud.gov buildpack security update notice, with Node moved from 24.22.1 to 24.22.3 because v1.9.8 no longer ships 24.22.1). The nightly automation app (automation/configs/process.yml) is pinned to the same tag. Closes the known gap recorded by ADR 0029. See disposition INV-2026-0005."
     },
     {
       "id": "platform.nodeVersion",
@@ -572,7 +572,7 @@
         "type": "repositoryFile",
         "value": "manifest.yml"
       },
-      "sha256": "35c9d2dc82d2a06d5f9748bcc6b1d01addc3f5e51065707e3300519dc191f46a",
+      "sha256": "2ff2d226bf6f4f8565cbed0099d5f0cecf748d98983eabe8cbca0a7141305c66",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0003-configuration-by-environment-variable.md"
@@ -640,7 +640,7 @@
         "type": "repositoryFile",
         "value": "yarn.lock"
       },
-      "sha256": "3ec727bf6ed6e2485fb6244f4ede0271ec9c618d05c4136ca5b3765fd564ba6a",
+      "sha256": "38a5441e05fbea0e8bef2eecf043d7b675ad701f39042dea54d1aceb3f783f3f",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0029-release-inventory-baseline-reconciliation.md",
