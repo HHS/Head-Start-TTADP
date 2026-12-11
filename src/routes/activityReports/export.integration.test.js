@@ -65,7 +65,7 @@ describe('POST /api/activity-reports/export', () => {
     expect(getUserReadRegions).toHaveBeenCalledWith(USER_ID);
   });
 
-  it('renders timestamp columns as ISO 8601 with UTC offsets', async () => {
+  it('renders timestamp columns as text, not epoch milliseconds', async () => {
     // Raw update so no model hook rewrites the timestamps.
     await db.sequelize.query(
       `UPDATE "ActivityReports"
@@ -81,9 +81,9 @@ describe('POST /api/activity-reports/export', () => {
       .send({ dataSet: 'activity-reports', reportIds: [report.id] });
 
     expect(res.status).toBe(200);
-    expect(res.text).toContain('"2026-03-09T14:05:12-04:00"'); // created_at_et (EDT)
-    expect(res.text).toContain('"2026-01-15T12:30:00-05:00"'); // approved_at_et (EST)
-    expect(res.text).toContain('"2026-01-15T06:30:00-11:00"'); // approved_at_local (Samoa)
+    expect(res.text).toContain('"2026-03-09 14:05:12-04"'); // created_at_et (EDT)
+    expect(res.text).toContain('"2026-01-15 12:30:00-05"'); // approved_at_et (EST)
+    expect(res.text).toContain('"2026-01-15 06:30:00"'); // approved_at_local (Samoa)
     expect(res.text).not.toMatch(/"\d{13}"/); // no epoch-millisecond values
   });
 

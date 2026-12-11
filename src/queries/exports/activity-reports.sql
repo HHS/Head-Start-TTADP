@@ -69,9 +69,9 @@ JSON: {
       { "columnName": "goals", "type": "string", "nullable": true, "description": "gid: full goal name, per line (bulky; kept at the end of the row)." },
       { "columnName": "obj_titles", "type": "string", "nullable": true, "description": "goalId.objId: full objective title, per line (bulky; kept at the end of the row)." },
       { "columnName": "objective_tta_provided", "type": "string", "nullable": true, "description": "goalId.objId: full TTA provided (raw HTML; strip at app layer)." },
-      { "columnName": "created_at_et", "type": "timestamp", "nullable": true, "description": "Full report creation timestamp, US Eastern, as ISO 8601 with UTC offset (e.g. 2026-03-09T14:05:12-04:00)." },
-      { "columnName": "approved_at_et", "type": "timestamp", "nullable": true, "description": "Full report approval timestamp, US Eastern, as ISO 8601 with UTC offset." },
-      { "columnName": "approved_at_local", "type": "timestamp", "nullable": true, "description": "Full report approval timestamp in the report's own approval timezone (approvedAtTimezone), as ISO 8601 with that zone's UTC offset; blank when not recorded." }
+      { "columnName": "created_at_et", "type": "timestamp", "nullable": true, "description": "Full report creation timestamp, US Eastern, with UTC offset (e.g. 2026-03-09 14:05:12.123-04)." },
+      { "columnName": "approved_at_et", "type": "timestamp", "nullable": true, "description": "Full report approval timestamp, US Eastern, with UTC offset." },
+      { "columnName": "approved_at_local", "type": "timestamp", "nullable": true, "description": "Full report approval timestamp in the report's own approval timezone (approvedAtTimezone); blank when not recorded." }
     ],
     "sorting": {
       "default": [ { "name": "region", "order": "ASC" } ],
@@ -106,8 +106,8 @@ JSON: {
 -- trailing partial-tag strip; objective_tta_provided and context are raw HTML, stripped at
 -- the app layer.
 -- Dates/timestamps are rendered in US Eastern (a reasonable default — there's no per-user
--- timezone). The session tz is set here so ::date casts and TO_CHAR offsets come out Eastern.
--- Timestamp columns are emitted as ISO 8601 text, not timestamp values: node-pg hands those
+-- timezone). The session tz is set here so ::date and ::text casts come out Eastern.
+-- Timestamp columns are emitted as text, not timestamp values: node-pg hands those
 -- back as JS Dates, which the CSV writer serializes as epoch milliseconds.
 SET LOCAL TIME ZONE 'America/New_York';
 
@@ -163,16 +163,9 @@ SELECT
   ar."submittedDate" submitted_date,
   ar."approvedAt"::date approved_date,
   ar."updatedAt"::date last_saved,
-  TO_CHAR(ar."createdAt", 'YYYY-MM-DD"T"HH24:MI:SSTZH:TZM') created_at_et,
-  TO_CHAR(ar."approvedAt", 'YYYY-MM-DD"T"HH24:MI:SSTZH:TZM') approved_at_et,
-  -- TO_CHAR's offset follows the session tz, so the report zone's offset is derived from
-  -- the gap between its wall-clock time and UTC's
-  TO_CHAR(ar."approvedAt" AT TIME ZONE ar."approvedAtTimezone", 'YYYY-MM-DD"T"HH24:MI:SS')
-    || CASE
-      WHEN (ar."approvedAt" AT TIME ZONE ar."approvedAtTimezone") < (ar."approvedAt" AT TIME ZONE 'UTC')
-        THEN '-' || TO_CHAR((ar."approvedAt" AT TIME ZONE 'UTC') - (ar."approvedAt" AT TIME ZONE ar."approvedAtTimezone"), 'HH24:MI')
-      ELSE '+' || TO_CHAR((ar."approvedAt" AT TIME ZONE ar."approvedAtTimezone") - (ar."approvedAt" AT TIME ZONE 'UTC'), 'HH24:MI')
-    END approved_at_local,
+  ar."createdAt"::text created_at_et,
+  ar."approvedAt"::text approved_at_et,
+  (ar."approvedAt" AT TIME ZONE ar."approvedAtTimezone")::text approved_at_local,
   -- precise timestamps, used only as sort keys (not output)
   ar."createdAt" created_at_sort,
   ar."approvedAt" approved_at_sort,
@@ -521,7 +514,7 @@ SELECT
   goals,
   obj_titles,
   objective_tta_provided,
-  -- Full ISO 8601 timestamps for fine-grained comparison
+  -- Full timestamps for fine-grained comparison
   created_at_et,
   approved_at_et,
   approved_at_local
