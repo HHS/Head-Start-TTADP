@@ -300,6 +300,102 @@ describe('dashboard.sql goal category (standard) filter', () => {
     );
   });
 
+  describe('with soft-deleted goals and goal templates', () => {
+    const deletedTemplateStandard = `QA Goal Category Deleted ${suffix}`;
+    let deletedTemplate;
+    let extraGoals;
+    let extraReports;
+    let extraLinks;
+
+    beforeAll(async () => {
+      deletedTemplate = await GoalTemplate.create({
+        hash: `qa-goal-category-${deletedTemplateStandard}`,
+        templateName: `(${deletedTemplateStandard}) QA goal category test template`,
+        creationMethod: CREATION_METHOD.CURATED,
+        templateNameModifiedAt: new Date(),
+      });
+
+      // One goal in the matching category that gets deleted, and one goal on a
+      // template that gets deleted.
+      extraGoals = await Promise.all(
+        [templates[0], deletedTemplate].map((template) =>
+          Goal.create({
+            name: `${template.templateName} (deleted case)`,
+            // Closed so it doesn't collide with the open goal on the same grant and template.
+            status: 'Closed',
+            grantId: grant.id,
+            goalTemplateId: template.id,
+            isFromSmartsheetTtaPlan: false,
+          })
+        )
+      );
+
+      extraReports = await Promise.all(
+        extraGoals.map(() =>
+          createReport({
+            deliveryMethod: 'in-person',
+            creatorRole: 'Health Specialist',
+            activityRecipients: [{ grantId: grant.id }],
+            regionId: 1,
+            startDate: '2025-03-15T12:00:00Z',
+            endDate: '2025-03-15T12:00:00Z',
+          })
+        )
+      );
+
+      extraLinks = await Promise.all(
+        extraReports.map((report, i) =>
+          ActivityReportGoal.create({
+            activityReportId: report.id,
+            goalId: extraGoals[i].id,
+            isActivelyEdited: false,
+          })
+        )
+      );
+
+      await Promise.all([
+        Goal.destroy({ where: { id: extraGoals[0].id }, individualHooks: false }),
+        GoalTemplate.destroy({ where: { id: deletedTemplate.id } }),
+      ]);
+    });
+
+    afterAll(async () => {
+      await ActivityReportGoal.destroy({
+        where: { id: extraLinks.map(({ id }) => id) },
+        individualHooks: false,
+      });
+      await Promise.all(extraReports.map((report) => destroyReport(report)));
+      await Goal.destroy({
+        where: { id: extraGoals.map(({ id }) => id) },
+        force: true,
+        paranoid: false,
+      });
+      await GoalTemplate.destroy({ where: { id: deletedTemplate.id }, force: true });
+    });
+
+    it('does not match a report through a deleted goal', async () => {
+      const result = await runWithFilters({ ...baseFilters(), standard: [matchingStandard] });
+
+      expect(filteredReportCount(result)).toBe(1);
+    });
+
+    it('keeps a report whose only matching goal is deleted when the filter is negated', async () => {
+      const result = await runWithFilters({ ...baseFilters(), 'standard.not': [matchingStandard] });
+
+      // The other-category report plus both reports from this block.
+      expect(filteredReportCount(result)).toBe(3);
+    });
+
+    it('does not match a report through a deleted goal template', async () => {
+      const result = await runWithFilters({
+        ...baseFilters(),
+        standard: [deletedTemplateStandard],
+      });
+
+      expect(filteredReportCount(result)).toBe(0);
+    });
+  });
+
   describe('when every curated goal category is selected', () => {
     let reportWithoutGoals;
     let allStandards;

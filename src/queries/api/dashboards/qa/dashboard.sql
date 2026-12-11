@@ -1059,6 +1059,8 @@ BEGIN
                 JOIN "GoalTemplates" gt
                 ON g."goalTemplateId" = gt.id
                 WHERE arg."activityReportId" = a.id
+                AND g."deletedAt" IS NULL
+                AND gt."deletedAt" IS NULL
                 AND COALESCE(standard_filter, '[]')::jsonb @> to_jsonb(gt.standard)
               )
               OR NOT EXISTS (
