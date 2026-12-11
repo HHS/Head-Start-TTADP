@@ -3,10 +3,10 @@ get:
     - admin
   operationId: getNotificationSubscriptions
   description: >
-    Lists a page of active users (those with SITE_ACCESS) signed up for a notification on at
-    least one channel or who changed either of its settings (including users who turned every
-    channel off), sorted by name, with the total count. A user's value is their saved preference if they changed it, otherwise the
-    setting's default.
+    Lists a page of active users (those with SITE_ACCESS) with their settings for a
+    notification, whether on or off, sorted by name, with the total count. Filters narrow the
+    list. A user's value is their saved preference if they changed it, otherwise the setting's
+    default.
   parameters:
     - in: query
       name: notification
@@ -88,7 +88,7 @@ get:
         default: false
   responses:
     200:
-      description: Users signed up for the notification
+      description: Active users' settings for the notification
       content:
         application/json:
           schema:

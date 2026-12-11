@@ -176,6 +176,18 @@ describe('notificationSubscription scopes', () => {
     expect(unknown.count).toBe(0);
   });
 
+  it('finds users at an "off" default for an email-only notification', async () => {
+    const byEmail = (frequencies: string[]) =>
+      query('WhenUnplannedOutage', { 'name.ctn': [NAME], 'email.in': frequencies });
+
+    // the outage alert defaults to "never" and nobody in the test set changed it
+    const off = await byEmail([USER_SETTINGS.EMAIL.VALUES.NEVER]);
+    expect(ids(off)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID, OPTED_OUT_ID]);
+
+    const on = await byEmail([USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY]);
+    expect(on.count).toBe(0);
+  });
+
   it('filters by effective in-app value with inApp.in, counting defaults', async () => {
     const on = await query('WhenReportApproval', { 'name.ctn': [NAME], 'inApp.in': ['true'] });
     expect(ids(on)).toEqual([DEFAULTS_ID]);

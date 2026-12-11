@@ -41,7 +41,7 @@ const parseInteger = (value: unknown, fallback: number, min: number, max = Infin
 };
 
 /**
- * Lists active users signed up for one notification (email and/or in-app).
+ * Lists active users with their settings for one notification (email and/or in-app).
  * Query params: notification (required, e.g. "WhenReportApproval"), the filters
  * region.in (repeatable home region id), role.in (repeatable role id), name.ctn (search on name, email or HSES username),
  * changedOnly.in ("true" to only include users who changed the setting from its default),

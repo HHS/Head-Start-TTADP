@@ -635,7 +635,7 @@ export default function NotificationSubscriptions() {
       >
         {!loading && !error && (
           <HorizontalTableWidget
-            caption="Users signed up for the selected notification"
+            caption="User settings for the selected notification"
             headers={TABLE_HEADERS}
             data={rows}
             firstHeading="Name"

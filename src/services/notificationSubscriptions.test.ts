@@ -116,7 +116,7 @@ describe('notificationSubscriptions', () => {
     expect(emailOnly.inAppSetting).toBeUndefined();
   });
 
-  it('returns active users signed up on either channel or who opted out, counting defaults', async () => {
+  it('returns every active user, whether their settings are on or off', async () => {
     const result = await subscriptions('WhenReportApproval');
 
     expect(result.hasEmail).toBe(true);
@@ -141,7 +141,7 @@ describe('notificationSubscriptions', () => {
       homeRegionId: 2,
       roles: [],
     });
-    // turned off every channel, so only included because they changed a setting
+    // turned off every channel, but still listed
     expect(optedOut).toMatchObject({
       emailFrequency: USER_SETTINGS.EMAIL.VALUES.NEVER,
       emailIsDefault: true,
@@ -182,12 +182,20 @@ describe('notificationSubscriptions', () => {
     expect(all.users.map((u) => u.id)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID, OPTED_OUT_ID]);
   });
 
-  it('reports a missing channel as null', async () => {
+  it('lists users at an "off" default and reports a missing channel as null', async () => {
     const result = await subscriptions('WhenUnplannedOutage');
     expect(result.hasEmail).toBe(true);
     expect(result.hasInApp).toBe(false);
-    // email defaults to "never", so nobody in the test set is signed up
-    expect(result.users).toEqual([]);
+    // email defaults to "never" and nobody changed it, but every active user is listed
+    expect(result.count).toBe(3);
+    expect(result.users.map((u) => u.id)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID, OPTED_OUT_ID]);
+    for (const user of result.users) {
+      expect(user).toMatchObject({
+        emailFrequency: USER_SETTINGS.EMAIL.VALUES.NEVER,
+        emailIsDefault: true,
+        inApp: null,
+      });
+    }
   });
 
   it('returns no users for an unknown notification', async () => {
