@@ -635,7 +635,7 @@ export async function createOrUpdateGoals(goals) {
   return goalsByIdAndRecipient(goalIds, recipient);
 }
 
-export async function goalsForGrants(grantIds) {
+export async function goalsForGrants(grantIds, readRegions) {
   /**
    * get all the matching grants
    */
@@ -732,6 +732,8 @@ export async function goalsForGrants(grantIds) {
         '$grant.grantRelationships.grantId$': ids,
         '$grant.grantRelationships.activeGrantId$': ids,
       },
+      // A predecessor grant can be in a different region from the requested active grant.
+      ...(readRegions === null ? {} : { '$grant.regionId$': readRegions }),
       status: {
         [Op.notIn]: ['Closed', 'Suspended'],
       },
