@@ -25,6 +25,7 @@ function BarGraph({
 }) {
   const parentRef = useRef(null);
   const [width, setWidth] = useState(850);
+  const hasData = Array.isArray(data) && data.length > 0;
 
   // more nightmarish stuff here
   // fires when screen is repainted
@@ -42,7 +43,7 @@ function BarGraph({
 
     // removes the event listener when the component is unmounted
     return () => window.removeEventListener('resize', updateSize);
-  }, []);
+  }, [hasData]);
 
   if (!data || !Array.isArray(data)) {
     return null;
