@@ -6,7 +6,6 @@ import { Controller, useFormContext } from 'react-hook-form';
 import ActivityReportFileUploader from '../../../components/FileUploader/ActivityReportFileUploader';
 import NavigatorButtons from '../../../components/Navigator/components/NavigatorButtons';
 import ReviewPage from './Review/ReviewPage';
-import './supportingAttachments.scss';
 
 const SupportingAttachments = ({ reportId }) => {
   const [fileError, setFileError] = useState();

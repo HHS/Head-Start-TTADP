@@ -18,6 +18,7 @@ import { Editor } from 'react-draft-wysiwyg';
 import 'react-draft-wysiwyg/dist/react-draft-wysiwyg.css';
 
 import { getEditorState } from '../utils';
+import { filterPastedContent } from '../utils/richTextPasteFilter';
 
 const BASE_EDITOR_HEIGHT = '10rem';
 
@@ -85,7 +86,9 @@ const RichEditor = ({
     editable.setAttribute('aria-invalid', ariaInvalid ? 'true' : 'false');
   }, [ariaRequired, ariaInvalid]);
 
-  const handleEditorChange = (state) => {
+  const handleEditorChange = (nextState) => {
+    // turn pasted "• item" lines into real list items and drop unsupported formatting
+    const state = filterPastedContent(editorState, nextState);
     setEditorState(state);
     const html = toHtml(state);
     const sanitizedHtml = html === EMPTY_HTML ? '' : html;

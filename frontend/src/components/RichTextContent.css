@@ -1,0 +1,78 @@
+/* Read-only rich text (RichTextContent.tsx). Keep it close to how the editor shows it. */
+.ttahub-rich-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+
+  & p,
+  & h1,
+  & h2,
+  & h3,
+  & h4,
+  & h5,
+  & h6,
+  & blockquote,
+  & pre {
+    margin: 0 0 0.5rem;
+  }
+
+  /* blank lines are used for spacing; don't let them collapse to nothing */
+  & p:empty::before {
+    content: "\00a0";
+  }
+
+  & ul,
+  & ol {
+    margin: 0 0 0.5rem;
+    padding-left: 1.5rem;
+  }
+
+  & ul {
+    list-style-type: disc;
+  }
+
+  & ol {
+    list-style-type: decimal;
+  }
+
+  & li {
+    margin-bottom: 0.25rem;
+  }
+
+  & li > p {
+    margin: 0;
+  }
+
+  /* line rows up with the other fields */
+  & > :first-child {
+    margin-top: 0;
+  }
+
+  & > :last-child,
+  & li:last-child {
+    margin-bottom: 0;
+  }
+}
+
+/* nested list levels, as the editor shows them */
+.ttahub-rich-text ul ul {
+  list-style-type: circle;
+}
+
+.ttahub-rich-text ul ul ul {
+  list-style-type: square;
+}
+
+.ttahub-rich-text ol ol {
+  list-style-type: lower-alpha;
+}
+
+.ttahub-rich-text ol ol ol {
+  list-style-type: lower-roman;
+}
+
+.ttahub-rich-text ul ul,
+.ttahub-rich-text ol ol,
+.ttahub-rich-text ul ol,
+.ttahub-rich-text ol ul {
+  margin: 0.25rem 0 0;
+}

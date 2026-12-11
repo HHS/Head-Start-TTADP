@@ -25,12 +25,15 @@ describe('ObjectiveTta', () => {
 
   it('correctly renders as read only', async () => {
     renderTta();
-    expect(document.querySelector('[contenteditable="false"')).toBeTruthy();
+    expect(screen.getByLabelText('TTA provided')).toHaveTextContent(
+      'What a wondrous amount of TTA that was provided'
+    );
+    expect(document.querySelector('[contenteditable]')).toBeNull();
   });
 
   it('handles a null tta provided value', async () => {
     renderTta(null);
-    expect(document.querySelector('[contenteditable="false"')).toBeTruthy();
+    expect(document.querySelector('[contenteditable]')).toBeNull();
     expect(await screen.findByText(/TTA provided/i)).toBeVisible();
   });
 

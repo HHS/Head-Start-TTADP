@@ -1,9 +1,9 @@
 import { isUndefined } from 'lodash';
 import React from 'react';
-import { Editor } from 'react-draft-wysiwyg';
 import { useFormContext } from 'react-hook-form';
 import { v4 as uuidv4 } from 'uuid';
-import { getEditorState, reportIsEditable } from '../../../../utils';
+import RichTextContent from '../../../../components/RichTextContent';
+import { reportIsEditable } from '../../../../utils';
 
 import Section from '../Review/ReviewSection';
 import AttachmentReviewSection from './AttachmentReviewSection';
@@ -53,12 +53,7 @@ const OtherEntityReviewSection = () => {
             <AttachmentReviewSection attachments={objective.files} />
             <div className="margin-top-1">
               <span className="text-bold">TTA provided:</span>{' '}
-              <Editor
-                readOnly
-                toolbarHidden
-                defaultEditorState={getEditorState(objective.ttaProvided)}
-                ariaLabel="TTA provided"
-              />
+              <RichTextContent value={objective.ttaProvided} ariaLabel="TTA provided" />
             </div>
             {objective.supportType && (
               <div className="margin-top-1">

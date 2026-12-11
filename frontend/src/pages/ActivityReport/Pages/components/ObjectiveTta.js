@@ -1,13 +1,12 @@
 import { FormGroup, Label } from '@trussworks/react-uswds';
 import PropTypes from 'prop-types';
 import React, { useRef } from 'react';
-import { Editor } from 'react-draft-wysiwyg';
 import ContentFromFeedByTag from '../../../../components/ContentFromFeedByTag';
 import Drawer from '../../../../components/Drawer';
 import DrawerTriggerButton from '../../../../components/DrawerTriggerButton';
 import Req from '../../../../components/Req';
 import RichEditor from '../../../../components/RichEditor';
-import { getEditorState } from '../../../../utils';
+import RichTextContent from '../../../../components/RichTextContent';
 import './ObjectiveTta.scss';
 
 export default function ObjectiveTta({
@@ -22,11 +21,10 @@ export default function ObjectiveTta({
   const hasError = !!error.props.children;
   const errorId = `${inputName}-error`;
   if (isOnApprovedReport) {
-    const defaultEditorState = getEditorState(ttaProvided || '');
     return (
       <>
         <p className="usa-prose margin-bottom-0 text-bold">TTA provided</p>
-        <Editor readOnly toolbarHidden defaultEditorState={defaultEditorState} />
+        <RichTextContent value={ttaProvided || ''} ariaLabel="TTA provided" />
       </>
     );
   }
