@@ -116,15 +116,15 @@ describe('notificationSubscriptions', () => {
     expect(emailOnly.inAppSetting).toBeUndefined();
   });
 
-  it('returns active users signed up on either channel, counting defaults', async () => {
+  it('returns active users signed up on either channel or who opted out, counting defaults', async () => {
     const result = await subscriptions('WhenReportApproval');
 
     expect(result.hasEmail).toBe(true);
     expect(result.hasInApp).toBe(true);
-    expect(result.count).toBe(2);
-    expect(result.users.map((u) => u.id)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID]);
+    expect(result.count).toBe(3);
+    expect(result.users.map((u) => u.id)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID, OPTED_OUT_ID]);
 
-    const [defaults, emailOnly] = result.users;
+    const [defaults, emailOnly, optedOut] = result.users;
     expect(defaults).toMatchObject({
       emailFrequency: USER_SETTINGS.EMAIL.VALUES.NEVER,
       emailIsDefault: true,
@@ -140,6 +140,13 @@ describe('notificationSubscriptions', () => {
       inAppIsDefault: false,
       homeRegionId: 2,
       roles: [],
+    });
+    // turned off every channel, so only included because they changed a setting
+    expect(optedOut).toMatchObject({
+      emailFrequency: USER_SETTINGS.EMAIL.VALUES.NEVER,
+      emailIsDefault: true,
+      inApp: false,
+      inAppIsDefault: false,
     });
   });
 
@@ -164,15 +171,15 @@ describe('notificationSubscriptions', () => {
 
   it('pages results while counting every match', async () => {
     const first = await subscriptions('WhenReportApproval', { limit: 1 });
-    expect(first.count).toBe(2);
+    expect(first.count).toBe(3);
     expect(first.users.map((u) => u.id)).toEqual([DEFAULTS_ID]);
 
     const second = await subscriptions('WhenReportApproval', { limit: 1, offset: 1 });
-    expect(second.count).toBe(2);
+    expect(second.count).toBe(3);
     expect(second.users.map((u) => u.id)).toEqual([EMAIL_ONLY_ID]);
 
     const all = await subscriptions('WhenReportApproval', { limit: null });
-    expect(all.users.map((u) => u.id)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID]);
+    expect(all.users.map((u) => u.id)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID, OPTED_OUT_ID]);
   });
 
   it('reports a missing channel as null', async () => {

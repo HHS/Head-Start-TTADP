@@ -4,7 +4,8 @@ get:
   operationId: getNotificationSubscriptions
   description: >
     Lists a page of active users (those with SITE_ACCESS) signed up for a notification on at
-    least one channel, sorted by name, with the total count. A user's value is their saved preference if they changed it, otherwise the
+    least one channel or who changed either of its settings (including users who turned every
+    channel off), sorted by name, with the total count. A user's value is their saved preference if they changed it, otherwise the
     setting's default.
   parameters:
     - in: query

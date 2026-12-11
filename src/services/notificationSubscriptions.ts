@@ -6,6 +6,7 @@ import {
   channelIs,
   isOn,
   type NotificationSubscriptionScopeOptions,
+  overrideUserIds,
 } from '../scopes/notificationSubscription/utils';
 
 const { Role, User, UserRole, UserSettingOverrides, UserSettings } = db;
@@ -83,10 +84,11 @@ export async function notificationSettings(
 
 /**
  * Returns a page of active users (those with SITE_ACCESS) who are signed up for a
- * notification on at least one channel, plus the total count. A user's value is their
- * override if they have one, otherwise the setting's default, so users who never changed
- * their preferences are included when the default is "on". Overrides that match the default
- * are deleted when saved, so having an override means the user changed the setting.
+ * notification on at least one channel or who changed either of its settings, plus the total
+ * count. A user's value is their override if they have one, otherwise the setting's default,
+ * so users who never changed their preferences are included when the default is "on".
+ * Overrides that match the default are deleted when saved, so having an override means the
+ * user changed the setting; users who turned every channel off are included that way.
  */
 export async function notificationSubscriptions({
   notification,
@@ -122,6 +124,8 @@ export async function notificationSubscriptions({
       [Op.or]: [
         ...(emailSetting ? [channelIs(emailSetting, 'email')] : []),
         ...(inAppSetting ? [channelIs(inAppSetting, 'inApp')] : []),
+        // users who changed a setting, including those who turned every channel off
+        { id: { [Op.in]: overrideUserIds(settingIds) } },
       ],
     },
     ...scopes,

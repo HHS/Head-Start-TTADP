@@ -101,14 +101,14 @@ describe('notificationSubscription scopes', () => {
       'name.ctn': [NAME],
       'changedOnly.in': ['true'],
     });
-    // OPTED_OUT_ID changed in-app but isn't signed up on either channel
-    expect(ids(result)).toEqual([EMAIL_ONLY_ID]);
+    // OPTED_OUT_ID turned every channel off, but changed a setting
+    expect(ids(result)).toEqual([EMAIL_ONLY_ID, OPTED_OUT_ID]);
 
     const unchanged = await query('WhenReportApproval', {
       'name.ctn': [NAME],
       'changedOnly.in': ['false'],
     });
-    expect(ids(unchanged)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID]);
+    expect(ids(unchanged)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID, OPTED_OUT_ID]);
   });
 
   it('treats LIKE wildcards in name.ctn literally', async () => {
@@ -138,7 +138,7 @@ describe('notificationSubscription scopes', () => {
       'name.ctn': [NAME],
       'region.in': ['1', '2'],
     });
-    expect(ids(both)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID]);
+    expect(ids(both)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID, OPTED_OUT_ID]);
   });
 
   it('filters by role with role.in, matching any of the given roles', async () => {
@@ -161,15 +161,15 @@ describe('notificationSubscription scopes', () => {
     const changed = await byEmail([USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY]);
     expect(ids(changed)).toEqual([EMAIL_ONLY_ID]);
 
-    // DEFAULTS_ID is "never" by default; OPTED_OUT_ID is too, but isn't signed up for anything
+    // DEFAULTS_ID and OPTED_OUT_ID are both "never" by default
     const byDefault = await byEmail([USER_SETTINGS.EMAIL.VALUES.NEVER]);
-    expect(ids(byDefault)).toEqual([DEFAULTS_ID]);
+    expect(ids(byDefault)).toEqual([DEFAULTS_ID, OPTED_OUT_ID]);
 
     const either = await byEmail([
       USER_SETTINGS.EMAIL.VALUES.NEVER,
       USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY,
     ]);
-    expect(ids(either)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID]);
+    expect(ids(either)).toEqual([DEFAULTS_ID, EMAIL_ONLY_ID, OPTED_OUT_ID]);
 
     // unknown frequencies match no one
     const unknown = await byEmail(["never' OR 1=1"]);
@@ -181,7 +181,7 @@ describe('notificationSubscription scopes', () => {
     expect(ids(on)).toEqual([DEFAULTS_ID]);
 
     const off = await query('WhenReportApproval', { 'name.ctn': [NAME], 'inApp.in': ['false'] });
-    expect(ids(off)).toEqual([EMAIL_ONLY_ID]);
+    expect(ids(off)).toEqual([EMAIL_ONLY_ID, OPTED_OUT_ID]);
   });
 
   it('matches no one when filtering on a channel the notification lacks', async () => {
