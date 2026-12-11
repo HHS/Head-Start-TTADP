@@ -14,7 +14,8 @@ module.exports = {
         -- this repairs the two remaining goals.
         -- 1: Find the goals still Not Started, the earliest approval of an AR
         --    they are on, and that AR's author
-        -- 2: Record the Not Started -> In Progress change as of that approval
+        -- 2: Record the Not Started -> In Progress change, with performedAt set
+        --    to that AR's start date (as the app does on approval)
         -- 3: Set the goals In Progress
         ----------------------------------------------------------------------
 
@@ -26,7 +27,8 @@ module.exports = {
         WITH first_approved_ars AS (
         SELECT DISTINCT ON (g.id)
           g.id gid,
-          ar."approvedAt" approved_at,
+          -- startDate is a date; the app stores it as UTC midnight
+          (ar."startDate"::timestamp AT TIME ZONE 'UTC') start_datetime,
           ar."userId" author_id
         FROM "Goals" g
         JOIN "ActivityReportGoals" arg
@@ -42,7 +44,7 @@ module.exports = {
         )
         SELECT
           fa.gid,
-          fa.approved_at,
+          fa.start_datetime,
           u.id author_id,
           u.name author_name,
           ARRAY_AGG(ro.name ORDER BY ro.name) FILTER (WHERE ro.name IS NOT NULL) author_roles
@@ -56,7 +58,7 @@ module.exports = {
         GROUP BY 1,2,3,4
         ;
 
-        -- 2: Record the Not Started -> In Progress change as of that approval
+        -- 2: Record the Not Started -> In Progress change
         DROP TABLE IF EXISTS inserted_goal_status_changes;
         CREATE TEMP TABLE inserted_goal_status_changes
         AS
@@ -81,7 +83,7 @@ module.exports = {
           'Not Started',
           'In Progress',
           'Activity Report approved',
-          approved_at,
+          start_datetime,
           NOW(),
           NOW()
         FROM goals_to_start
