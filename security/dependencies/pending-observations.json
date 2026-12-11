@@ -1,5 +1,19 @@
 {
   "items": {
+    "SCA-BACKEND-GHSA-c6wh-w8c3-cv3g-glob-7.2.3": {
+      "id": "SCA-BACKEND-GHSA-c6wh-w8c3-cv3g-glob-7.2.3",
+      "scanType": "sca",
+      "scanner": "yarn-audit",
+      "scope": "backend",
+      "scannerFindingId": "GHSA-c6wh-w8c3-cv3g",
+      "module": "glob",
+      "affectedVersion": "7.2.3",
+      "sourceSeverity": "moderate",
+      "severity": "moderate",
+      "firstSeen": "2026-12-11",
+      "lastObserved": "2026-12-11",
+      "escalationState": "warning"
+    },
     "SCA-FRONTEND-GHSA-qr28-fpjm-wq7f-decode-uri-component-0.2.2": {
       "id": "SCA-FRONTEND-GHSA-qr28-fpjm-wq7f-decode-uri-component-0.2.2",
       "scanType": "sca",

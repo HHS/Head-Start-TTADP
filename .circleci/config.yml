@@ -544,9 +544,11 @@ jobs:
           command: yarn build
       - run:
           name: Audit backend packages
+          # All dependency groups: the backend deploys its devDependencies (Yarn 4 has no
+          # production-only install).
           command: |
             chmod 744 ./tools/run-yarn-audit.js
-            ./tools/run-yarn-audit.js;
+            ./tools/run-yarn-audit.js --environment all;
       - run:
           name: Build frontend
           command: |

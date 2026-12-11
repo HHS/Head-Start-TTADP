@@ -35,7 +35,9 @@ const dispositionsSchema = JSON.parse(
 /**
  * Shaped like the /v3 payloads cloud.gov returns for the ttahub-prod space,
  * recorded during the first reconciliation. Used so the space half can be
- * tested without a live session.
+ * tested without a live session. The droplet's buildpack version is updated
+ * by hand when the pin changes; the "buildpack pin" tests below check the pin
+ * itself against the deployment files.
  */
 const productionSpaceState = {
   spaceGuid: 'space-guid',
@@ -1269,4 +1271,29 @@ describe('the committed inventory against the recorded production space', () => 
     expect(maintenanceResult.undocumented).toEqual([]);
     expect(maintenanceResult.missing).toEqual([]);
   });
+});
+
+describe('buildpack pin', () => {
+  const BUILDPACK_TAG = /nodejs-buildpack\.git#v(\d+\.\d+\.\d+)/g;
+  const declaredVersion = inventory.components.find((c) => c.id === 'platform.buildpack').locator
+    .value;
+
+  const pinnedVersions = (relativePath) => {
+    const contents = fs.readFileSync(path.join(__dirname, '..', relativePath), 'utf8');
+    return [...contents.matchAll(BUILDPACK_TAG)].map((match) => match[1]);
+  };
+
+  // The web/worker manifest and the nightly automation app are bumped by hand alongside the
+  // inventory; a partial bump would deploy two different buildpacks.
+  it.each(['manifest.yml', 'automation/configs/process.yml'])(
+    '%s pins the buildpack tag recorded in the inventory',
+    (relativePath) => {
+      const versions = pinnedVersions(relativePath);
+
+      expect(versions.length).toBeGreaterThan(0);
+      for (const version of versions) {
+        expect(version).toBe(declaredVersion);
+      }
+    }
+  );
 });
