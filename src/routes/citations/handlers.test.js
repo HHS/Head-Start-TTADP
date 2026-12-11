@@ -3,11 +3,13 @@ import SCOPES from '../../middleware/scopeConstants';
 import User from '../../policies/user';
 import { getCitationsByGrantIds, textByCitation } from '../../services/citations';
 import { currentUserId } from '../../services/currentUser';
+import { grantRegionsById } from '../../services/grant';
 import { userById } from '../../services/users';
 import { getCitationsByGrants, getTextByCitation } from './handlers';
 
 jest.mock('../../models');
 jest.mock('../../services/currentUser');
+jest.mock('../../services/grant');
 jest.mock('../../services/users');
 jest.mock('../../policies/user');
 jest.mock('../../lib/apiErrorHandler');
@@ -108,6 +110,11 @@ describe('Citation handlers', () => {
   });
 
   describe('getCitationsByGrantS', () => {
+    beforeEach(() => {
+      // By default every requested grant exists in region 1, the region these tests request.
+      grantRegionsById.mockImplementation(async (ids) => ids.map((id) => ({ id, regionId: 1 })));
+    });
+
     afterEach(() => {
       jest.clearAllMocks();
     });
@@ -232,6 +239,7 @@ describe('Citation handlers', () => {
       await getCitationsByGrants(req, res);
 
       expect(res.sendStatus).toHaveBeenCalledWith(400);
+      expect(grantRegionsById).not.toHaveBeenCalled();
       expect(getCitationsByGrantIds).not.toHaveBeenCalled();
       expect(handleErrors).not.toHaveBeenCalled();
     });
@@ -353,6 +361,79 @@ describe('Citation handlers', () => {
       await getCitationsByGrants(req, res);
 
       expect(res.sendStatus).toHaveBeenCalledWith(403);
+    });
+
+    describe('grant region authorization', () => {
+      let res;
+
+      const requestFor = (grantIds) => ({
+        query: { grantIds, reportStartDate: '2024-10-01' },
+        params: { regionId: '1' },
+      });
+
+      beforeEach(() => {
+        res = {
+          sendStatus: jest.fn(),
+          status: jest.fn().mockReturnThis(),
+          send: jest.fn(),
+        };
+        User.mockImplementation(() => ({
+          canWriteInRegion: () => true,
+        }));
+        currentUserId.mockResolvedValue(1);
+        userById.mockResolvedValue({ id: 1 });
+        getCitationsByGrantIds.mockResolvedValue([]);
+      });
+
+      it('looks up each requested grant once', async () => {
+        await getCitationsByGrants(requestFor(['1', '2', '1']), res);
+
+        expect(grantRegionsById).toHaveBeenCalledWith([1, 2]);
+        expect(getCitationsByGrantIds).toHaveBeenCalledWith([1, 2], '2024-10-01');
+        expect(res.status).toHaveBeenCalledWith(200);
+      });
+
+      it('returns a 403 when a grant is in a different region from the URL', async () => {
+        grantRegionsById.mockResolvedValue([{ id: 7, regionId: 2 }]);
+
+        await getCitationsByGrants(requestFor('7'), res);
+
+        expect(res.sendStatus).toHaveBeenCalledWith(403);
+        expect(getCitationsByGrantIds).not.toHaveBeenCalled();
+      });
+
+      it('returns a 403 for a mixed list without returning partial results', async () => {
+        grantRegionsById.mockResolvedValue([
+          { id: 1, regionId: 1 },
+          { id: 7, regionId: 2 },
+        ]);
+
+        await getCitationsByGrants(requestFor(['1', '7']), res);
+
+        expect(res.sendStatus).toHaveBeenCalledWith(403);
+        expect(getCitationsByGrantIds).not.toHaveBeenCalled();
+      });
+
+      it('returns a 403 when a requested grant does not exist', async () => {
+        grantRegionsById.mockResolvedValue([{ id: 1, regionId: 1 }]);
+
+        await getCitationsByGrants(requestFor(['1', '999']), res);
+
+        expect(res.sendStatus).toHaveBeenCalledWith(403);
+        expect(getCitationsByGrantIds).not.toHaveBeenCalled();
+      });
+
+      it('checks the region before looking up grants', async () => {
+        User.mockImplementation(() => ({
+          canWriteInRegion: () => false,
+        }));
+        userById.mockResolvedValue({ id: 1, permissions: [] });
+
+        await getCitationsByGrants(requestFor('1'), res);
+
+        expect(res.sendStatus).toHaveBeenCalledWith(403);
+        expect(grantRegionsById).not.toHaveBeenCalled();
+      });
     });
   });
 });
