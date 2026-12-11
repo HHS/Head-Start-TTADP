@@ -17,7 +17,7 @@ describe('RichTextContent', () => {
         ariaLabel="TTA provided"
       />
     );
-    const content = screen.getByLabelText('TTA provided');
+    const content = screen.getByRole('group', { name: 'TTA provided' });
     expect(content).toHaveClass('ttahub-rich-text');
     expect(content.querySelectorAll('li')).toHaveLength(3);
     expect(content.querySelector('ol li')).toHaveTextContent('First');

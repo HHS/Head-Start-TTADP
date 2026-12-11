@@ -50,6 +50,33 @@ describe('filterPastedContent', () => {
     ]);
   });
 
+  it('keeps numbering past 19', () => {
+    const { previous, next } = paste(['19. Nineteen', '20. Twenty', '120. Hundred twenty']);
+    expect(blocksOf(filterPastedContent(previous, next)).map((b) => [b.text, b.type])).toEqual([
+      ['Nineteen', 'ordered-list-item'],
+      ['Twenty', 'ordered-list-item'],
+      ['Hundred twenty', 'ordered-list-item'],
+    ]);
+  });
+
+  it('only filters the pasted blocks, not text already in the editor', () => {
+    const previous = EditorState.createWithContent(contentFrom(['• typed by hand']));
+    const existing = previous.getCurrentContent();
+    const pasted = contentFrom(['· pasted']).getFirstBlock().set('key', 'pasted');
+    const next = EditorState.push(
+      previous,
+      existing.merge({
+        blockMap: existing.getBlockMap().set('pasted', pasted),
+      }) as typeof existing,
+      'insert-fragment'
+    );
+
+    expect(blocksOf(filterPastedContent(previous, next))).toEqual([
+      { text: '• typed by hand', type: 'unstyled', depth: 0 },
+      { text: 'pasted', type: 'unordered-list-item', depth: 0 },
+    ]);
+  });
+
   it('nests "o" bullets one level down', () => {
     const { previous, next } = paste(['· Parent', 'o Child']);
     expect(blocksOf(filterPastedContent(previous, next))).toEqual([

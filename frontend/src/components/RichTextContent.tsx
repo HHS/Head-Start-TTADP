@@ -46,8 +46,8 @@ export default function RichTextContent({
   const classes = ['ttahub-rich-text', className].filter(Boolean).join(' ');
 
   return (
-    // biome-ignore lint/a11y/useAriaPropsSupportedByRole: requires aria-label for accessibility
-    <div className={classes} aria-label={ariaLabel}>
+    // biome-ignore lint/a11y/useSemanticElements: fieldset is for form controls; this is read-only content that needs a name
+    <div className={classes} role="group" aria-label={ariaLabel}>
       {parse(sanitizeRichText(value as string))}
     </div>
   );

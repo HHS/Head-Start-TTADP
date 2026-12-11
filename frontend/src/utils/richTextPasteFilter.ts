@@ -1,4 +1,4 @@
-import type { EditorState } from 'draft-js';
+import { EditorState } from 'draft-js';
 import { filterEditorState } from 'draftjs-filters';
 
 /**
@@ -22,7 +22,8 @@ export const PASTE_BLOCK_TEXT_RULES = [
   { test: '^(· |•\t|•|📷 |\t| \t)', type: 'unordered-list-item', depth: 0 },
   { test: '^(◦|o |o\t)', type: 'unordered-list-item', depth: 1 },
   { test: '^(§ |\t|◾)', type: 'unordered-list-item', depth: 2 },
-  { test: '^1{0,1}\\d\\.[ \t]', type: 'ordered-list-item', depth: 0 },
+  // the library's default only matches 0-19; match any number so long lists convert fully
+  { test: '^\\d+\\.[ \t]', type: 'ordered-list-item', depth: 0 },
   {
     test: '^x{0,1}(i|ii|iii|iv|v|vi|vii|viii|ix|x)\\.[ \t]',
     type: 'ordered-list-item',
@@ -52,6 +53,8 @@ export const PASTE_FILTER_CONFIG = {
 
 /**
  * Filters the editor state if the change was a paste, otherwise returns it as is.
+ * Only the blocks the paste created or changed are filtered; the rest of the
+ * document is kept exactly as it was.
  */
 export const filterPastedContent = (
   previousState: EditorState | null,
@@ -65,5 +68,24 @@ export const filterPastedContent = (
     return nextState;
   }
 
-  return filterEditorState(PASTE_FILTER_CONFIG, nextState);
+  const filteredState = filterEditorState(PASTE_FILTER_CONFIG, nextState);
+  if (!previousState) {
+    return filteredState;
+  }
+
+  const previousContent = previousState.getCurrentContent();
+  const filteredContent = filteredState.getCurrentContent();
+  // Draft keeps the same block object for every block the paste didn't touch
+  const isUntouched = (key: string) =>
+    previousContent.getBlockForKey(key) === nextState.getCurrentContent().getBlockForKey(key);
+
+  const blockMap = nextState
+    .getCurrentContent()
+    .getBlockMap()
+    .filter((_block, key) => isUntouched(key) || filteredContent.getBlockMap().has(key))
+    .map((block, key) => (isUntouched(key) ? block : filteredContent.getBlockForKey(key)));
+
+  return EditorState.set(filteredState, {
+    currentContent: filteredContent.merge({ blockMap }),
+  });
 };
