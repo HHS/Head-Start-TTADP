@@ -124,6 +124,8 @@
   $ref: './tta-requests/index.yaml'
 '/tta-requests/approved':
   $ref: './tta-requests/approved.yaml'
+'/tta-requests/approve':
+  $ref: './tta-requests/batch-approve.yaml'
 '/tta-requests/{ttaRequestId}':
   $ref: './tta-requests/id.yaml'
 '/tta-requests/{ttaRequestId}/submit':

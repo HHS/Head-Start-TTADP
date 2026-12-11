@@ -8,6 +8,7 @@ import { nameTransactionByBase } from '../../middleware/newRelicMiddleware';
 import transactionWrapper from '../transactionWrapper';
 import {
   approveTtaRequest,
+  batchApproveTtaRequests,
   createTtaRequest,
   getApprovedTtaRequests,
   getApprovedTtaRequestsByRecipient,
@@ -23,9 +24,11 @@ import {
 } from './handlers';
 import {
   checkApproveTtaRequestBody,
+  checkBatchApproveTtaRequestsBody,
   checkCreateTtaRequestBody,
   checkReviewTtaRequestBody,
   checkSubmitTtaRequestBody,
+  checkTtaRequestListQuery,
   checkUpdateTtaRequestBody,
 } from './middleware';
 
@@ -37,10 +40,10 @@ const router = express.Router();
  */
 
 // getTtaRequests
-router.get('/', transactionWrapper(getTtaRequests));
+router.get('/', checkTtaRequestListQuery, transactionWrapper(getTtaRequests));
 
 // getApprovedTtaRequests; before the request routes, which would take it for a request id
-router.get('/approved', transactionWrapper(getApprovedTtaRequests));
+router.get('/approved', checkTtaRequestListQuery, transactionWrapper(getApprovedTtaRequests));
 
 // getApprovedTtaRequestsByRecipient
 router.get(
@@ -112,6 +115,13 @@ router.put(
   checkTtaRequestIdParam,
   checkApproveTtaRequestBody,
   transactionWrapper(approveTtaRequest)
+);
+
+// batchApproveTtaRequests; before saveTtaRequest, which would take "approve" for a request id
+router.put(
+  '/approve',
+  checkBatchApproveTtaRequestsBody,
+  transactionWrapper(batchApproveTtaRequests)
 );
 
 // saveTtaRequest

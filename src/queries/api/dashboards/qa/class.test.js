@@ -381,6 +381,58 @@ describe('class.sql dataset selection', () => {
     }
   });
 
+  it('applies a negated group filter per grant, not per group membership', async () => {
+    const [groupA, groupB] = await Promise.all([
+      Group.create({
+        name: `QA CLASS Group A ${getUniqueId()}`,
+        sharedWith: GROUP_SHARED_WITH.EVERYONE,
+      }),
+      Group.create({
+        name: `QA CLASS Group B ${getUniqueId()}`,
+        sharedWith: GROUP_SHARED_WITH.EVERYONE,
+      }),
+    ]);
+
+    // set_config() is session-scoped; clear the group settings on the same connection
+    // so they don't leak into later tests that reuse it.
+    const grantIsReturnedForNotGroupA = async () => {
+      const result = await db.sequelize.transaction(async () => {
+        await setFilters({
+          region: [1],
+          grantNumber: [grant.number],
+          'group.not': [groupA.id],
+          dataSetSelection: ['with_class_page'],
+        });
+        const rows = await db.sequelize.query(sqlContent, { type: QueryTypes.SELECT });
+        await db.sequelize.query(
+          "SELECT set_config('ssdi.group', '', false), set_config('ssdi.group.not', '', false)"
+        );
+        return rows;
+      });
+      return getDataset(result, 'with_class_page').data.some((d) => d.grantNumber === grant.number);
+    };
+
+    try {
+      // Grant in both A and B: excluded, even though its B membership is not A
+      await GroupGrant.bulkCreate([
+        { groupId: groupA.id, grantId: grant.id },
+        { groupId: groupB.id, grantId: grant.id },
+      ]);
+      expect(await grantIsReturnedForNotGroupA()).toBe(false);
+
+      // Grant in B only: retained
+      await GroupGrant.destroy({ where: { groupId: groupA.id, grantId: grant.id } });
+      expect(await grantIsReturnedForNotGroupA()).toBe(true);
+
+      // Grant in no group: retained
+      await GroupGrant.destroy({ where: { groupId: groupB.id, grantId: grant.id } });
+      expect(await grantIsReturnedForNotGroupA()).toBe(true);
+    } finally {
+      await GroupGrant.destroy({ where: { groupId: [groupA.id, groupB.id] } });
+      await Group.destroy({ where: { id: [groupA.id, groupB.id] } });
+    }
+  });
+
   it('returns page data with a blank last AR start date when the grant has a class goal and score but no AR', async () => {
     const noArRecipient = await Recipient.create({
       id: getUniqueId(),

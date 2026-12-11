@@ -22,6 +22,7 @@ export default function HorizontalTableWidget({
   enableCheckboxes,
   checkboxes,
   setCheckboxes,
+  hideHeaderCheckbox,
   showTotalColumn,
   hideFirstColumnBorder,
   caption,
@@ -242,14 +243,17 @@ export default function HorizontalTableWidget({
           <tr className="bg-white border-bottom-0 text-bold">
             {enableCheckboxes && (
               <th className="width-8 checkbox-column">
-                <Checkbox
-                  id={`${selectAllIdPrefix}check-all-checkboxes`}
-                  name="check-all-checkboxes"
-                  label=""
-                  onChange={toggleSelectAll}
-                  checked={allCheckBoxesChecked}
-                  aria-label="Select or de-select all"
-                />
+                {/* a table with its own select all control above it leaves this cell empty */}
+                {!hideHeaderCheckbox && (
+                  <Checkbox
+                    id={`${selectAllIdPrefix}check-all-checkboxes`}
+                    name="check-all-checkboxes"
+                    label=""
+                    onChange={toggleSelectAll}
+                    checked={allCheckBoxesChecked}
+                    aria-label="Select or de-select all"
+                  />
+                )}
               </th>
             )}
             {enableSorting ? (
@@ -471,6 +475,7 @@ HorizontalTableWidget.propTypes = {
   enableCheckboxes: PropTypes.bool,
   checkboxes: PropTypes.shape({}),
   setCheckboxes: PropTypes.func,
+  hideHeaderCheckbox: PropTypes.bool,
   showTotalColumn: PropTypes.bool,
   hideFirstColumnBorder: PropTypes.bool,
   caption: PropTypes.string,
@@ -501,6 +506,7 @@ HorizontalTableWidget.defaultProps = {
   enableCheckboxes: false,
   checkboxes: {},
   setCheckboxes: () => {},
+  hideHeaderCheckbox: false,
   showTotalColumn: true,
   hideFirstColumnBorder: false,
   caption: '',
