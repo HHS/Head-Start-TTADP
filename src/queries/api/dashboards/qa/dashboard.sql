@@ -315,6 +315,13 @@ JSON: {
       "supportsFuzzyMatch": true
     },
     {
+      "name": "standard",
+      "type": "string[]",
+      "display": "Goal category",
+      "description": "Filter based on the goal category (goal template standard) of goals on the report.",
+      "supportsExclusion": true
+    },
+    {
       "name": "singleOrMultiRecipients",
       "type": "string[]",
       "display": "Single or multiple recipients",
@@ -346,6 +353,7 @@ DECLARE
     topic_filter TEXT := NULLIF(current_setting('ssdi.topic', true), '');
     recipient_single_or_multi_filter TEXT := NULLIF(current_setting('ssdi.singleOrMultiRecipients', true), '');
     roles_filter TEXT := NULLIF(current_setting('ssdi.role', true), '');
+    standard_filter TEXT := NULLIF(current_setting('ssdi.standard', true), '');
 
     -- Declare `.not` variables
     recipient_not_filter BOOLEAN := COALESCE(current_setting('ssdi.recipient.not', true), 'false') = 'true';
@@ -367,6 +375,7 @@ DECLARE
     topic_not_filter BOOLEAN := COALESCE(current_setting('ssdi.topic.not', true), 'false') = 'true';
     recipient_single_or_multi_not_filter BOOLEAN := COALESCE(current_setting('ssdi.singleOrMultiRecipients.not', true), 'false') = 'true';
     roles_not_filter BOOLEAN := COALESCE(current_setting('ssdi.role.not', true), 'false') = 'true';
+    standard_not_filter BOOLEAN := COALESCE(current_setting('ssdi.standard.not', true), 'false') = 'true';
 
 BEGIN
   IF tta_type_filter IS NOT NULL THEN
@@ -942,10 +951,11 @@ BEGIN
       GROUP BY 1;
   END IF;
 ---------------------------------------------------------------------------------------------------
--- Step 3.3: If activity reports filters (set 2), delete from filtered_activity_reports for any activity reports filtered, delete from filtered_goals using filterd_activity_reports, delete from filtered_grants using filtered_goals
+-- Step 3.3: If activity reports filters (set 2: report text, topic, goal category), delete from filtered_activity_reports for any activity reports filtered, delete from filtered_goals using filterd_activity_reports, delete from filtered_grants using filtered_goals
   IF
         report_text_filter IS NOT NULL OR
-    topic_filter IS NOT NULL
+    topic_filter IS NOT NULL OR
+    standard_filter IS NOT NULL
     THEN
     WITH
       report_text_search AS (
@@ -1032,6 +1042,36 @@ BEGIN
                 AND COALESCE(topic_filter, '[]')::jsonb @> to_jsonb(t.name)
               )
             ) != topic_not_filter
+          )
+        )
+        -- Filter for goal category if ssdi.standard is defined.
+        -- Selecting every curated goal category is treated as no filter ("is") or as
+        -- excluding everything ("is not"), matching src/scopes/goals/standard.js.
+        AND (
+          standard_filter IS NULL
+          OR (
+            (
+              EXISTS (
+                SELECT 1
+                FROM "ActivityReportGoals" arg
+                JOIN "Goals" g
+                ON arg."goalId" = g.id
+                JOIN "GoalTemplates" gt
+                ON g."goalTemplateId" = gt.id
+                WHERE arg."activityReportId" = a.id
+                AND g."deletedAt" IS NULL
+                AND gt."deletedAt" IS NULL
+                AND COALESCE(standard_filter, '[]')::jsonb @> to_jsonb(gt.standard)
+              )
+              OR NOT EXISTS (
+                SELECT 1
+                FROM "GoalTemplates" cgt
+                WHERE cgt."creationMethod" = 'Curated'
+                AND cgt."deletedAt" IS NULL
+                AND NULLIF(cgt.standard, '') IS NOT NULL
+                AND NOT COALESCE(standard_filter, '[]')::jsonb @> to_jsonb(cgt.standard)
+              )
+            ) != standard_not_filter
           )
         )
         GROUP BY 1
@@ -1337,7 +1377,8 @@ WITH
       CASE WHEN NULLIF(current_setting('ssdi.reportText', true), '') IS NOT NULL THEN 'reportText' END,
       CASE WHEN NULLIF(current_setting('ssdi.topic', true), '') IS NOT NULL THEN 'topic' END,
       CASE WHEN NULLIF(current_setting('ssdi.singleOrMultiRecipients', true), '') IS NOT NULL THEN 'singleOrMultiRecipients' END,
-      CASE WHEN NULLIF(current_setting('ssdi.role', true), '') IS NOT NULL THEN 'role' END
+      CASE WHEN NULLIF(current_setting('ssdi.role', true), '') IS NOT NULL THEN 'role' END,
+      CASE WHEN NULLIF(current_setting('ssdi.standard', true), '') IS NOT NULL THEN 'standard' END
     ], NULL) AS active_filters
 ),
   activity_widget AS (

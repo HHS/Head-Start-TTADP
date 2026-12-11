@@ -140,6 +140,29 @@ describe('SSDI fetcher', () => {
     ).toContain('group');
   });
 
+  it('sends the goal category filter to qa-dashboard only', () => {
+    const filters = [
+      { id: '1', topic: 'region', condition: 'is', query: '1' },
+      { id: '2', topic: 'standard', condition: 'is', query: ['Child Safety'] },
+    ];
+    expect(containsFiltersThatAreNotApplicable('qa-dashboard', filters)).toBe(false);
+    expect(getSelfServiceDataQueryString('qa-dashboard', filters)).toContain('standard.in');
+
+    [
+      'recipients-with-no-tta',
+      'recipients-with-ohs-standard-fei-goal',
+      'recipients-with-class-scores-and-goals',
+    ].forEach((name) => {
+      expect(containsFiltersThatAreNotApplicable(name, filters)).toBe(true);
+      expect(getSelfServiceDataQueryString(name, filters)).not.toContain('standard');
+    });
+  });
+
+  it('goal text is not an allowed filter for qa-dashboard', () => {
+    const filters = [{ id: '1', topic: 'goalName', condition: 'contains', query: 'literacy' }];
+    expect(containsFiltersThatAreNotApplicable('qa-dashboard', filters)).toBe(true);
+  });
+
   it('containsFiltersThatAreNotApplicable throws for an invalid filterName', () => {
     expect(() => containsFiltersThatAreNotApplicable('not-a-valid-filter', [])).toThrow(
       'Invalid filter name'

@@ -184,6 +184,10 @@ const ROOT_CAUSE_FEI_GOALS_DATA = [
 
 describe('QA Dashboard page', () => {
   beforeEach(() => {
+    // Filters persist in session storage and the URL; start every test from the default filters.
+    window.sessionStorage.clear();
+    history.replace({ search: '' });
+
     // Mock Recipients with no TTA data.
     fetchMock.get(noTtaApi, RECIPIENTS_WITH_NO_TTA_DATA);
 
@@ -249,10 +253,10 @@ describe('QA Dashboard page', () => {
     expect(optionValues.sort()).toEqual(
       [
         'activityReportGoalResponse',
-        'goalName',
         'group',
         'programType',
         'region',
+        'standard',
         'stateCode',
         'topic',
         'ttaType',
@@ -318,6 +322,67 @@ describe('QA Dashboard page', () => {
       // Explicitly assert no SSDI request carried the removed startDate filter.
       const requestedStartDate = fetchMock.calls().some(([url]) => url.includes('startDate'));
       expect(requestedStartDate).toBe(false);
+    } finally {
+      history.push({ search: '' });
+    }
+  });
+
+  it('applies the goal category filter to the AR widgets but not to approval rate by deadline', async () => {
+    const persistedFilters = [
+      { id: '1', topic: 'region', condition: 'is', query: 1 },
+      { id: '2', topic: 'region', condition: 'is', query: 2 },
+      { id: '3', topic: 'standard', condition: 'is', query: ['Child Safety'] },
+    ];
+    history.push({ search: `?${filtersToQueryString(persistedFilters)}` });
+
+    fetchMock.get(
+      (url) => url.startsWith(`${baseSsdiApi}dashboard.sql`) && url.includes('standard.in'),
+      DASHBOARD_DATA
+    );
+    fetchMock.get('begin:/api/widgets/approvalRateByDeadline', {
+      regions: [],
+      records: [],
+      showDashboardFiltersNotApplicable: false,
+    });
+
+    try {
+      renderQADashboard();
+
+      expect(await screen.findByText('55.35%')).toBeVisible();
+
+      // Goal category is sent to the AR dashboard script only.
+      const ssdiCalls = fetchMock.calls().map(([url]) => url);
+      const dashboardCall = ssdiCalls.find((url) => url.includes('dashboard.sql'));
+      expect(dashboardCall).toContain('standard.in');
+      const otherSsdiCalls = ssdiCalls.filter(
+        (url) => url.includes('/api/ssdi/') && !url.includes('dashboard.sql')
+      );
+      expect(otherSsdiCalls.length).toBeGreaterThan(0);
+      for (const url of otherSsdiCalls) {
+        expect(url).not.toContain('standard');
+      }
+
+      // Approval rate only supports region, so it shows the "filters not applied" message.
+      const approvalSubtitle = await screen.findByText(
+        'Percentage of activity reports approved by the expected deadline.'
+      );
+      await waitFor(() => {
+        expect(approvalSubtitle.closest('.approval-rate-subtitle')).toHaveTextContent(
+          'Filters not applied'
+        );
+      });
+
+      // Delivery method and role widgets apply the filter, so they show no message.
+      const deliveryHeading = await screen.findByRole('heading', { name: /delivery method/i });
+      expect(deliveryHeading.closest('.smart-hub-widget-container')).not.toHaveTextContent(
+        'Filters not applied'
+      );
+      const roleHeading = await screen.findByRole('heading', {
+        name: /percentage of activity reports by role/i,
+      });
+      expect(roleHeading.closest('.smart-hub-widget-container')).not.toHaveTextContent(
+        'Filters not applied'
+      );
     } finally {
       history.push({ search: '' });
     }
