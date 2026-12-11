@@ -17,7 +17,6 @@ import FilterFEIRootCause from './FilterFEIRootCause';
 import FilterGoalStandard from './FilterGoalStandard';
 import FilterInput from './FilterInput';
 import FilterParticipantsSelect from './FilterParticipantsSelect';
-import FilterReasonSelect from './FilterReasonSelect';
 import FilterRegionSelect from './FilterRegionSelect';
 import FilterRoles from './FilterRoles';
 import FilterSelect from './FilterSelect';
@@ -69,21 +68,6 @@ export const createDateFilter = {
       query={query}
       updateSingleDate={onApplyQuery}
       onApplyDateRange={onApplyQuery}
-    />
-  ),
-};
-
-export const reasonsFilter = {
-  id: 'reason',
-  display: 'Reasons',
-  conditions: FILTER_CONDITIONS,
-  defaultValues: EMPTY_MULTI_SELECT,
-  displayQuery: handleArrayQuery,
-  renderInput: (id, condition, query, onApplyQuery) => (
-    <FilterReasonSelect
-      inputId={`reason-${condition}-${id}`}
-      onApply={onApplyQuery}
-      query={query}
     />
   ),
 };

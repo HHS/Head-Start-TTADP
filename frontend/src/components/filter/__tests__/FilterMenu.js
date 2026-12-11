@@ -19,7 +19,6 @@ import {
   participantsFilter,
   programSpecialistFilter,
   programTypeFilter,
-  reasonsFilter,
   recipientFilter,
   reportTextFilter,
   singleOrMultiRecipientsFilter,
@@ -31,7 +30,6 @@ import {
 import FilterMenu from '../FilterMenu';
 import {
   createDateFilter,
-  reasonsFilter as goalReasonsFilter,
   topicsFilter as goalTopicsFilter,
   statusFilter,
 } from '../goalFilters';
@@ -384,14 +382,6 @@ describe('Filter Menu', () => {
         condition: 'Is',
       },
       {
-        id: 'filter-6',
-        display: '',
-        conditions: [],
-        topic: 'reason',
-        query: ['COVID-19 response'],
-        condition: 'Is',
-      },
-      {
         id: 'filter-7',
         display: '',
         conditions: [],
@@ -434,7 +424,7 @@ describe('Filter Menu', () => {
     userEvent.click(button);
 
     let topics = await screen.findAllByRole('combobox', { name: 'topic' });
-    expect(topics.length).toBe(9);
+    expect(topics.length).toBe(8);
 
     const clear = await screen.findByRole('button', { name: /Clear all filters/i });
     act(() => userEvent.click(clear));
@@ -483,7 +473,6 @@ describe('Filter Menu', () => {
       participantsFilter,
       programSpecialistFilter,
       programTypeFilter,
-      reasonsFilter,
       recipientFilter,
       stateCodeFilter,
       targetPopulationsFilter,
@@ -522,10 +511,6 @@ describe('Filter Menu', () => {
     userEvent.selectOptions(conditions, 'is');
 
     userEvent.selectOptions(topics, 'Date ended (AR)');
-    [conditions] = await screen.findAllByRole('combobox', { name: /condition/i });
-    userEvent.selectOptions(conditions, 'is');
-
-    userEvent.selectOptions(topics, 'Reasons');
     [conditions] = await screen.findAllByRole('combobox', { name: /condition/i });
     userEvent.selectOptions(conditions, 'is');
 
@@ -569,10 +554,6 @@ describe('Filter Menu', () => {
     [conditions] = await screen.findAllByRole('combobox', { name: /condition/i });
     userEvent.selectOptions(conditions, 'is');
 
-    userEvent.selectOptions(topics, 'Reasons');
-    [conditions] = await screen.findAllByRole('combobox', { name: /condition/i });
-    userEvent.selectOptions(conditions, 'is');
-
     userEvent.selectOptions(topics, 'Participants');
     [conditions] = await screen.findAllByRole('combobox', { name: /condition/i });
     userEvent.selectOptions(conditions, 'is');
@@ -606,7 +587,7 @@ describe('Filter Menu', () => {
   });
 
   it('renders goal filters', async () => {
-    const config = [createDateFilter, goalReasonsFilter, statusFilter, goalTopicsFilter];
+    const config = [createDateFilter, statusFilter, goalTopicsFilter];
 
     const filters = [];
     const onApply = jest.fn();
@@ -629,10 +610,6 @@ describe('Filter Menu', () => {
     [conditions] = await screen.findAllByRole('combobox', { name: /condition/i });
     userEvent.selectOptions(conditions, 'is within');
 
-    userEvent.selectOptions(topics, 'Reasons');
-    [conditions] = await screen.findAllByRole('combobox', { name: /condition/i });
-    userEvent.selectOptions(conditions, 'is');
-
     userEvent.selectOptions(topics, 'Topics');
     [conditions] = await screen.findAllByRole('combobox', { name: /condition/i });
     userEvent.selectOptions(conditions, 'is');
@@ -640,10 +617,6 @@ describe('Filter Menu', () => {
     userEvent.selectOptions(topics, 'Created on (goal)');
     [conditions] = await screen.findAllByRole('combobox', { name: /condition/i });
     userEvent.selectOptions(conditions, 'is within');
-
-    userEvent.selectOptions(topics, 'Reasons');
-    [conditions] = await screen.findAllByRole('combobox', { name: /condition/i });
-    userEvent.selectOptions(conditions, 'is');
 
     userEvent.selectOptions(topics, 'Topics');
     [conditions] = await screen.findAllByRole('combobox', { name: /condition/i });
