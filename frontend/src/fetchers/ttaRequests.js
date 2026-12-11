@@ -90,6 +90,12 @@ export const approveTtaRequest = async (ttaRequestId, data) => {
   return ttaRequest.json();
 };
 
+// the COR approves every request they selected, or none of them
+export const batchApproveTtaRequests = async (ids) => {
+  const ttaRequests = await put(join(ttaRequestsUrl, 'approve'), { ids });
+  return ttaRequests.json();
+};
+
 export const getApprovedTtaRequestsByRecipient = async (regionId, recipientId) => {
   const ttaRequests = await get(
     join(

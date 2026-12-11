@@ -846,6 +846,31 @@ describe('Horizontal Table Widget', () => {
     });
   });
 
+  it('leaves the select-all cell empty when the table has its own select all control', () => {
+    const data = [{ id: 'row-1', heading: 'Row 1', data: [{ title: 'col1', value: '10' }] }];
+
+    render(
+      <Router history={history}>
+        <HorizontalTableWidget
+          headers={['col1']}
+          data={data}
+          firstHeading="Category"
+          showTotalColumn={false}
+          enableCheckboxes
+          hideHeaderCheckbox
+          checkboxes={{ 'row-1': false }}
+          setCheckboxes={jest.fn()}
+          sortConfig={{}}
+          requestSort={() => {}}
+        />
+      </Router>
+    );
+
+    expect(screen.queryByLabelText('Select or de-select all')).not.toBeInTheDocument();
+    // the rows keep their own checkboxes
+    expect(screen.getByRole('checkbox', { name: 'Select Row 1' })).toBeInTheDocument();
+  });
+
   it('toggles all checkboxes off when select-all is unchecked', async () => {
     const setCheckboxes = jest.fn();
     const data = [{ id: 'row-1', heading: 'Row 1', data: [{ title: 'col1', value: '10' }] }];

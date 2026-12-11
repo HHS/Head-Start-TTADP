@@ -17,3 +17,63 @@
 .ttahub-tta-requests-table .ttahub-tta-requests-table--multiline {
   white-space: pre-line;
 }
+
+/*
+  A selectable table has its select all row (and any alert about the selection) between the
+  title group's border and the table, so the table drops its own top border, which would
+  otherwise sit as a second line under them.
+*/
+.ttahub-tta-requests-table--selectable
+  .smarthub-horizontal-table-widget.usa-table-container--scrollable
+  thead {
+  border-top: none;
+}
+
+/* USWDS gives a checkbox label a top margin, which would sit it below the selected pill */
+.ttahub-tta-requests-table__selection .usa-checkbox__label {
+  margin-top: 0;
+}
+
+/*
+  Centers each row's checkbox against the row's text, as the compliant follow-ups table
+  does; the widget's own rules sit it at the top of the cell.
+*/
+.ttahub-tta-requests-table .smarthub-horizontal-table-widget .usa-table th.checkbox-column,
+.ttahub-tta-requests-table .smarthub-horizontal-table-widget .usa-table td.checkbox-column {
+  vertical-align: middle;
+}
+
+.ttahub-tta-requests-table .smarthub-horizontal-table-widget td.checkbox-column .usa-checkbox {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.ttahub-tta-requests-table
+  .smarthub-horizontal-table-widget
+  td.checkbox-column
+  .usa-checkbox__label {
+  height: 1.25rem;
+  margin-top: 0;
+}
+
+.ttahub-tta-requests-table
+  .smarthub-horizontal-table-widget
+  td.checkbox-column
+  .usa-checkbox__label::before {
+  top: 0;
+}
+
+/*
+  The first heading keeps to one line, and leaves room for its sort arrows, which hang
+  past the end of its label, before the first column's border.
+*/
+.ttahub-tta-requests-table
+  .smarthub-horizontal-table-widget
+  .usa-table
+  th.smarthub-horizontal-table-first-column {
+  white-space: nowrap;
+  padding-right: 2rem;
+}

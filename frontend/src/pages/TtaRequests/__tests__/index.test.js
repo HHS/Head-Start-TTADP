@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { SCOPE_IDS } from '@ttahub/common';
 import fetchMock from 'fetch-mock';
 import React from 'react';
@@ -194,5 +195,38 @@ describe('TTA Requests', () => {
       'href',
       '/tta-requests/view/99'
     );
+  });
+
+  it('refetches both tables once a COR approves the requests they selected', async () => {
+    const cor = {
+      id: 30,
+      homeRegionId: 1,
+      permissions: [{ regionId: 1, scopeId: SCOPE_IDS.APPROVE_TTA_REQUESTS }],
+    };
+    const awaiting = {
+      ...DRAFT,
+      status: 'awaiting_approval',
+      approvers: [{ id: 1, userId: cor.id, status: null, user: { id: cor.id, name: 'A COR' } }],
+    };
+    fetchMock.restore();
+    fetchMock.get('begin:/api/tta-requests?', { count: 1, rows: [awaiting] });
+    fetchMock.get('begin:/api/tta-requests/approved', { count: 0, rows: [] });
+    fetchMock.put('/api/tta-requests/approve', [{ ...awaiting, status: 'approved' }]);
+
+    renderTtaRequests(['/tta-requests'], cor);
+
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select R01-REQ-7' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: /open actions for active tta requests/i })
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Approve selected requests' }));
+    expect(fetchMock.calls('begin:/api/tta-requests?')).toHaveLength(1);
+    expect(fetchMock.calls('begin:/api/tta-requests/approved')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    await waitFor(() => {
+      expect(fetchMock.calls('begin:/api/tta-requests?')).toHaveLength(2);
+      expect(fetchMock.calls('begin:/api/tta-requests/approved')).toHaveLength(2);
+    });
   });
 });

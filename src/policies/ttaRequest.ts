@@ -27,6 +27,8 @@ interface TtaRequestType {
   userId: number;
   reviewerId?: number | null;
   status: string;
+  /** the COR the reviewer sent the request to, once they have */
+  approvers?: { userId: number }[];
 }
 
 // the creator edits a request while it is a draft, and again when it is sent back for changes
@@ -142,13 +144,18 @@ export default class TtaRequest {
   }
 
   /**
-   * Any primary or backup COR in the request's region approves it, or sends it back to its
-   * reviewer, once the reviewer has sent it on for approval. The COR the reviewer picked is who
-   * is asked, but a backup can act in their place.
+   * Only the primary or backup COR the reviewer sent the request to approves it, or sends it
+   * back to its reviewer, once it is awaiting approval, and only while they can still approve
+   * in its region. No other COR can act in their place.
    */
   canApprove() {
     if (this.ttaRequest?.status !== TTA_REQUEST_STATUSES.AWAITING_APPROVAL) {
       this.logUnauthorizedAttempt('approve TTA request', 'request is not awaiting approval');
+      return false;
+    }
+
+    if (!this.isApprover()) {
+      this.logUnauthorizedAttempt('approve TTA request', 'user is not the assigned approver');
       return false;
     }
 
@@ -175,6 +182,11 @@ export default class TtaRequest {
   // two agree whenever the request is submitted, which is the only time it can be reviewed
   isReviewer() {
     return !!this.ttaRequest?.reviewerId && this.ttaRequest.reviewerId === this.user.id;
+  }
+
+  // the request has one approver row, which the reviewer sets when they send it on for approval
+  isApprover() {
+    return this.ttaRequest?.approvers?.[0]?.userId === this.user.id;
   }
 
   canReviewInRegion() {
