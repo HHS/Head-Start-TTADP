@@ -2,17 +2,22 @@ import { expect, type Page, test } from '@playwright/test';
 import { actAs, sql } from '../utils/common';
 
 // Seeded users (see src/seeders/20201124160449-users.js): Hermione is an admin, so she can manage
-// surveys and passes every feature flag check; Cucumber User is a regular user with access to
-// region 1 activity reports and no flags.
+// surveys and passes every feature flag check. User 6 is a regular user with region 2 and 3
+// activity report access and no flags. Not user 5: training-report.spec.ts makes them an admin.
 const ADMIN = { id: 1 };
-const USER = { id: 5 };
+const USER = { id: 6 };
+const ADMIN_SCOPE_ID = 2;
 const FEATURE_FLAG = 'feedback_survey';
 const PAGE_ID = 'activity-reports-landing';
 const PAGE_LABEL = 'Activity reports';
+// User 6 can only see regions 2 and 3
+const USER_PAGE_URL = '/activity-reports?region.in[]=2';
 const QUESTION = `Did the e2e survey work? ${Date.now()}`;
 const COMMENT = 'Works end to end';
 
 const surveyButton = (page: Page) => page.getByRole('button', { name: 'Was this page helpful?' });
+
+const touchpointsLink = (page: Page) => page.getByRole('link', { name: 'Please leave feedback' });
 
 const activeSurveyFor = (page: Page) =>
   page.request.get(`/api/feedback/survey/active?pageId=${PAGE_ID}`, {
@@ -32,6 +37,12 @@ test.describe
       expect(flagged, `user ${USER.id} should start without the ${FEATURE_FLAG} flag`).toHaveLength(
         0
       );
+
+      const admin = await sql(
+        request,
+        `SELECT 1 FROM "Permissions" WHERE "userId" = ${USER.id} AND "scopeId" = ${ADMIN_SCOPE_ID};`
+      );
+      expect(admin, `user ${USER.id} should not be an admin`).toHaveLength(0);
 
       // Only one survey can run on a page at a time
       const running = await sql(
@@ -102,7 +113,7 @@ test.describe
 
     test('the survey is hidden from users without the feature flag', async ({ page }) => {
       await actAs(page, USER.id);
-      await page.goto('/activity-reports');
+      await page.goto(USER_PAGE_URL);
       await expect(page.getByRole('heading', { name: /Activity reports - / })).toBeVisible();
       await expect(surveyButton(page)).toHaveCount(0);
 
@@ -118,7 +129,10 @@ test.describe
       addedFlag = true;
 
       await actAs(page, USER.id);
-      await page.goto('/activity-reports');
+      await page.goto(USER_PAGE_URL);
+      await expect(surveyButton(page)).toBeVisible();
+      // The survey replaces the site-wide Touchpoints feedback link while it's showing
+      await expect(touchpointsLink(page)).toBeHidden();
       await surveyButton(page).click();
 
       const modal = page.getByRole('dialog', { name: 'How did we do?' });
@@ -135,6 +149,8 @@ test.describe
 
       await expect(page.getByRole('button', { name: 'Submitted' })).toBeVisible();
       await expect(surveyButton(page)).toHaveCount(0);
+      // Once the survey is gone, the Touchpoints link comes back
+      await expect(touchpointsLink(page)).toBeVisible();
 
       // Completion is stored server-side, so the survey stays hidden after a reload
       await page.reload();
@@ -156,7 +172,7 @@ test.describe
       await expect(row.getByRole('link', { name: '1' })).toBeVisible();
       await row.getByRole('link', { name: '1' }).click();
 
-      await expect(page.getByLabel('Survey')).toHaveValue(String(surveyId));
+      await expect(page.getByLabel('Survey', { exact: true })).toHaveValue(String(surveyId));
       const response = page.getByRole('row').filter({ hasText: COMMENT });
       await expect(response).toContainText(QUESTION);
       await expect(response).toContainText('Yes');

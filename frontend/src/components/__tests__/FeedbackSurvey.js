@@ -2,6 +2,7 @@ import { render as rtlRender, screen, waitFor, within } from '@testing-library/r
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { getActiveFeedbackSurvey } from '../../fetchers/feedback';
+import FeedbackSurveyContext from '../../FeedbackSurveyContext';
 import UserContext from '../../UserContext';
 import FeedbackSurvey from '../FeedbackSurvey';
 
@@ -57,6 +58,35 @@ describe('FeedbackSurvey', () => {
       await screen.findByRole('button', { name: /was this page helpful\?/i })
     ).toBeInTheDocument();
     expect(getActiveFeedbackSurvey).toHaveBeenCalledWith('test-dashboard');
+  });
+
+  describe('survey visibility context', () => {
+    const renderWithContext = (setIsSurveyShowing) =>
+      render(
+        <FeedbackSurveyContext.Provider value={{ isSurveyShowing: false, setIsSurveyShowing }}>
+          <FeedbackSurvey {...defaultProps} />
+        </FeedbackSurveyContext.Provider>
+      );
+
+    it('reports the survey as showing while its button is on screen, and not after unmount', async () => {
+      const setIsSurveyShowing = jest.fn();
+      const { unmount } = renderWithContext(setIsSurveyShowing);
+
+      await screen.findByRole('button', { name: /was this page helpful\?/i });
+      expect(setIsSurveyShowing).toHaveBeenLastCalledWith(true);
+
+      unmount();
+      expect(setIsSurveyShowing).toHaveBeenLastCalledWith(false);
+    });
+
+    it('does not report the survey as showing when the user already completed it', async () => {
+      getActiveFeedbackSurvey.mockResolvedValue({ survey: SURVEY, completed: true });
+      const setIsSurveyShowing = jest.fn();
+      renderWithContext(setIsSurveyShowing);
+
+      await waitFor(() => expect(getActiveFeedbackSurvey).toHaveBeenCalled());
+      expect(setIsSurveyShowing).not.toHaveBeenCalledWith(true);
+    });
   });
 
   it('does not render when no survey is active for the page', async () => {

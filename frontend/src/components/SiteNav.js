@@ -6,6 +6,7 @@ import { NavLink as Link, withRouter } from 'react-router-dom';
 import SiteNavDisclosureGroup from './SiteNavDisclosureGroup';
 import './SiteNav.scss';
 import { allRegionsUserHasPermissionTo } from '../permissions';
+import FeedbackSurveyContext from '../FeedbackSurveyContext';
 import UserContext from '../UserContext';
 import FeatureFlag from './FeatureFlag';
 
@@ -45,6 +46,7 @@ NavLink.defaultProps = {
 
 const SiteNav = ({ authenticated, location, hasAlerts }) => {
   const { user } = useContext(UserContext);
+  const { isSurveyShowing } = useContext(FeedbackSurveyContext);
   const siteNavContent = useRef(null);
   const [showActivityReportSurveyButton, setShowActivityReportSurveyButton] = useState(false);
   const [showSidebar, setShowSidebar] = useState(true);
@@ -96,7 +98,7 @@ const SiteNav = ({ authenticated, location, hasAlerts }) => {
       <div className="position-relative z-top">
         <a
           href="https://touchpoints.app.cloud.gov/touchpoints/7d519b5e"
-          className={`usa-button position-fixed bottom-2 right-1 display-${showActivityReportSurveyButton ? 'block' : 'none'}`}
+          className={`usa-button position-fixed bottom-2 right-1 display-${showActivityReportSurveyButton && !isSurveyShowing ? 'block' : 'none'}`}
           target="_blank"
           rel="noreferrer"
         >

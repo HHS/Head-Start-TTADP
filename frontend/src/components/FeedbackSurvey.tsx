@@ -9,7 +9,8 @@ import {
 } from '@trussworks/react-uswds';
 import type { ModalRef } from '@trussworks/react-uswds/lib/components/Modal/Modal';
 import moment from 'moment';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import FeedbackSurveyContext from '../FeedbackSurveyContext';
 import { getActiveFeedbackSurvey } from '../fetchers/feedback';
 import useFetch from '../hooks/useFetch';
 import FeatureFlag from './FeatureFlag';
@@ -81,6 +82,7 @@ function FeedbackSurveyContent({ pageId, onSubmit }: FeedbackSurveyProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(false);
   const modalRef = useRef<ModalRef>(null);
+  const { setIsSurveyShowing } = useContext(FeedbackSurveyContext);
 
   const { survey, completed } = data;
   const questions = survey?.questions ?? [];
@@ -88,6 +90,14 @@ function FeedbackSurveyContent({ pageId, onSubmit }: FeedbackSurveyProps) {
   const isReady =
     !loading && !error && questions.length > 0 && !completed && submitStatus === 'idle';
   const allAnswered = questions.length > 0 && questions.every((q) => answers[q.id]?.response);
+  const isSubmitted = submitStatus === 'submitted';
+  const isShowing = Boolean(survey) && (isReady || isSubmitted);
+
+  // The survey replaces the site-wide Touchpoints feedback link while its button is on screen
+  useEffect(() => {
+    setIsSurveyShowing(isShowing);
+    return () => setIsSurveyShowing(false);
+  }, [isShowing, setIsSurveyShowing]);
 
   const updateAnswer = (questionId: number, field: keyof Answer, value: string) => {
     setAnswers((prev) => ({
@@ -161,8 +171,7 @@ function FeedbackSurveyContent({ pageId, onSubmit }: FeedbackSurveyProps) {
     }
   };
 
-  const isSubmitted = submitStatus === 'submitted';
-  if (!survey || (!isReady && !isSubmitted)) {
+  if (!survey || !isShowing) {
     return null;
   }
 
