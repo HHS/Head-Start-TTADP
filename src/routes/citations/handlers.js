@@ -61,7 +61,7 @@ export const getCitationsByGrants = async (req, res) => {
       !ttaRequestAuthorization.canWriteInRegion() &&
       !ttaRequestAuthorization.canReviewInRegion()
     ) {
-      res.sendStatus(403);
+      res.sendStatus(httpCodes.FORBIDDEN);
       return;
     }
 
@@ -85,7 +85,7 @@ export const getCitationsByGrants = async (req, res) => {
       grants.length !== uniqueGrantIds.length ||
       grants.some((grant) => grant.regionId !== regionNumber)
     ) {
-      res.sendStatus(403);
+      res.sendStatus(httpCodes.FORBIDDEN);
       return;
     }
 
