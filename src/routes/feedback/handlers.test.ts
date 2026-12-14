@@ -2,7 +2,7 @@ import handleErrors from '../../lib/apiErrorHandler';
 import { currentUserId } from '../../services/currentUser';
 import saveFeedbackSurveyService from '../../services/feedbackSurvey';
 import {
-  FeedbackSurveyDefinitionError,
+  surveyRequestError,
   getActiveSurveyForPage,
 } from '../../services/feedbackSurveyDefinitions';
 import { getActiveSurvey, submitSurveyFeedback } from './handlers';
@@ -13,7 +13,7 @@ jest.mock('../../services/feedbackSurvey');
 jest.mock('../../services/feedbackSurveyDefinitions', () => {
   const actual = jest.requireActual('../../services/feedbackSurveyDefinitions');
   return {
-    FeedbackSurveyDefinitionError: actual.FeedbackSurveyDefinitionError,
+    surveyRequestError: actual.surveyRequestError,
     getActiveSurveyForPage: jest.fn(),
   };
 });
@@ -32,7 +32,8 @@ describe('Feedback handlers', () => {
   const mockResponse = () => {
     const json = jest.fn();
     const status = jest.fn(() => ({ json }));
-    return { json, status, response: { status } };
+    // takeSurveySubmission leaves the submission on res.locals
+    return { json, status, response: { status, locals: { surveySubmission: validBody } } };
   };
 
   const validBody = {
@@ -56,7 +57,7 @@ describe('Feedback handlers', () => {
       });
 
       const { response, status, json } = mockResponse();
-      await invokeSubmitSurveyFeedback({ body: validBody }, response);
+      await invokeSubmitSurveyFeedback({ body: { surveyId: 3 } }, response);
 
       expect(saveFeedbackSurveyServiceMock).toHaveBeenCalledWith({
         surveyId: 3,
@@ -70,11 +71,11 @@ describe('Feedback handlers', () => {
 
     it('returns the domain error status when the survey is not active', async () => {
       saveFeedbackSurveyServiceMock.mockRejectedValue(
-        new FeedbackSurveyDefinitionError('Survey is not currently active')
+        surveyRequestError('Survey is not currently active')
       );
 
       const { response, status, json } = mockResponse();
-      await invokeSubmitSurveyFeedback({ body: validBody }, response);
+      await invokeSubmitSurveyFeedback({ body: { surveyId: 3 } }, response);
 
       expect(status).toHaveBeenCalledWith(400);
       expect(json).toHaveBeenCalledWith({ error: 'Survey is not currently active' });
@@ -83,11 +84,11 @@ describe('Feedback handlers', () => {
 
     it('returns 409 when the user already answered the survey', async () => {
       saveFeedbackSurveyServiceMock.mockRejectedValue(
-        new FeedbackSurveyDefinitionError('You have already answered this survey', 409)
+        surveyRequestError('You have already answered this survey', 409)
       );
 
       const { response, status, json } = mockResponse();
-      await invokeSubmitSurveyFeedback({ body: validBody }, response);
+      await invokeSubmitSurveyFeedback({ body: { surveyId: 3 } }, response);
 
       expect(status).toHaveBeenCalledWith(409);
       expect(json).toHaveBeenCalledWith({ error: 'You have already answered this survey' });
@@ -101,11 +102,9 @@ describe('Feedback handlers', () => {
       });
       saveFeedbackSurveyServiceMock.mockRejectedValue(error);
 
-      const request = { body: validBody };
       const { response } = mockResponse();
-      await invokeSubmitSurveyFeedback(request, response);
+      await invokeSubmitSurveyFeedback({ body: { surveyId: 3 } }, response);
 
-      expect(request.body).toEqual({ surveyId: 3 });
       const [, , logged] = handleErrorsMock.mock.calls[0];
       expect(logged).toBeInstanceOf(Error);
       expect(logged.message).toBe('db down');
@@ -117,7 +116,7 @@ describe('Feedback handlers', () => {
     it('responds only once the transaction has committed', async () => {
       saveFeedbackSurveyServiceMock.mockResolvedValue({ survey: { id: 3 }, feedback: [] });
 
-      const request: Record<string, unknown> = { body: validBody, inTransactionWrapper: true };
+      const request: Record<string, unknown> = { body: { surveyId: 3 }, inTransactionWrapper: true };
       const { response, status, json } = mockResponse();
       await invokeSubmitSurveyFeedback(request, response);
 

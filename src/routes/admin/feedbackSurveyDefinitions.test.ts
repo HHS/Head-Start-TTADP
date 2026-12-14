@@ -3,7 +3,7 @@ import { handleError } from '../../lib/apiErrorHandler';
 import {
   closeSurveyDefinition,
   createSurveyDefinition,
-  FeedbackSurveyDefinitionError,
+  surveyRequestError,
   listSurveyDefinitions,
   reopenSurveyDefinition,
 } from '../../services/feedbackSurveyDefinitions';
@@ -20,7 +20,7 @@ jest.mock('../../lib/apiErrorHandler', () => ({
 jest.mock('../../services/feedbackSurveyDefinitions', () => {
   const actual = jest.requireActual('../../services/feedbackSurveyDefinitions');
   return {
-    FeedbackSurveyDefinitionError: actual.FeedbackSurveyDefinitionError,
+    surveyRequestError: actual.surveyRequestError,
     listSurveyDefinitions: jest.fn(),
     createSurveyDefinition: jest.fn(),
     closeSurveyDefinition: jest.fn(),
@@ -95,7 +95,7 @@ describe('admin/feedback-survey-definitions', () => {
 
   it('returns 400 with the service message on an overlap', async () => {
     (createSurveyDefinition as jest.Mock).mockRejectedValue(
-      new FeedbackSurveyDefinitionError('QA dashboard already has an active survey')
+      surveyRequestError('QA dashboard already has an active survey')
     );
 
     await createDefinition({ body: validCreateBody, session: { userId: 9 } } as never, res);
@@ -121,7 +121,7 @@ describe('admin/feedback-survey-definitions', () => {
   });
 
   it('returns 404 when closing a missing survey', async () => {
-    (closeSurveyDefinition as jest.Mock).mockRejectedValue(new FeedbackSurveyDefinitionError('Survey not found', 404));
+    (closeSurveyDefinition as jest.Mock).mockRejectedValue(surveyRequestError('Survey not found', 404));
 
     await closeDefinition({ params: { surveyId: '4' } } as never, res);
 

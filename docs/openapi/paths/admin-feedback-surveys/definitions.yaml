@@ -26,6 +26,8 @@ get:
                   type: string
                 example:
                   qa-dashboard: QA dashboard
+    403:
+      description: The user is not an admin
 post:
   tags:
     - admin
@@ -39,18 +41,7 @@ post:
     content:
       application/json:
         schema:
-          allOf:
-            - $ref: './schemas.yaml#/dateRange'
-            - type: object
-              required:
-                - pageId
-                - question
-              properties:
-                pageId:
-                  type: string
-                question:
-                  type: string
-                  maxLength: 500
+          $ref: './schemas.yaml#/createSurveyBody'
   responses:
     201:
       description: Survey created

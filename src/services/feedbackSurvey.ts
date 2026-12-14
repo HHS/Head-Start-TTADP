@@ -4,11 +4,7 @@ import { col, fn, Op, type WhereOptions } from 'sequelize';
 import { FEEDBACK_SURVEY_STATUSES } from '../constants';
 import { logger } from '../logger';
 import db from '../models';
-import {
-  FeedbackSurveyDefinitionError,
-  openOnDay,
-  todayDateOnly,
-} from './feedbackSurveyDefinitions';
+import { openOnDay, surveyRequestError, todayDateOnly } from './feedbackSurveyDefinitions';
 
 const {
   FeedbackSurvey,
@@ -86,7 +82,7 @@ async function getSurveyForSubmission(surveyId: number, responses: SurveyAnswerI
   });
 
   if (!survey) {
-    throw new FeedbackSurveyDefinitionError('Survey is not currently active');
+    throw surveyRequestError('Survey is not currently active');
   }
 
   const questionIds = survey.questions.map((q) => q.id).sort();
@@ -96,7 +92,7 @@ async function getSurveyForSubmission(surveyId: number, responses: SurveyAnswerI
     questionIds.length !== answeredIds.length ||
     questionIds.some((id, i) => id !== answeredIds[i])
   ) {
-    throw new FeedbackSurveyDefinitionError('Every survey question must be answered exactly once');
+    throw surveyRequestError('Every survey question must be answered exactly once');
   }
 
   return survey;
@@ -119,7 +115,7 @@ export async function saveFeedbackSurvey(feedbackData: SaveFeedbackSurveyInput) 
     defaults: { surveyId: survey.id, pageId: survey.pageId, userId, completedAt },
   });
   if (!claimed) {
-    throw new FeedbackSurveyDefinitionError('You have already answered this survey', 409);
+    throw surveyRequestError('You have already answered this survey', 409);
   }
 
   let normalizedRegionId = regionId ?? null;

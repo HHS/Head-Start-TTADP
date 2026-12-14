@@ -2,11 +2,11 @@ import { DECIMAL_BASE } from '@ttahub/common';
 import express, { type Request, type Response } from 'express';
 import httpCodes from 'http-codes';
 import { handleError } from '../../lib/apiErrorHandler';
+import { respondWithServiceError } from '../../lib/serviceError';
 import { createSurveyDefinitionSchema, surveyDateRangeSchema } from '../../models/schemas/feedbackSurvey';
 import {
   closeSurveyDefinition,
   createSurveyDefinition,
-  FeedbackSurveyDefinitionError,
   listSurveyDefinitions,
   reopenSurveyDefinition,
 } from '../../services/feedbackSurveyDefinitions';
@@ -21,19 +21,15 @@ function parseSurveyId(req: Request) {
   return Number.isInteger(surveyId) && surveyId > 0 ? surveyId : null;
 }
 
-async function respondWithError(req: Request, res: Response, err: unknown) {
-  if (err instanceof FeedbackSurveyDefinitionError) {
-    return res.status(err.status).json({ error: err.message });
-  }
-  return handleError(req, res, err as Error, logContext);
-}
-
 export async function listDefinitions(req: Request, res: Response) {
   try {
     const surveys = await listSurveyDefinitions();
     return res.status(httpCodes.OK).json(surveys);
   } catch (err) {
-    return respondWithError(req, res, err);
+    if (respondWithServiceError(res, err)) {
+      return;
+    }
+    return handleError(req, res, err, logContext);
   }
 }
 
@@ -48,7 +44,10 @@ export async function createDefinition(req: Request, res: Response) {
     const survey = await createSurveyDefinition(value, userId);
     return respondOnceCommitted(req, () => res.status(httpCodes.CREATED).json(survey));
   } catch (err) {
-    return respondWithError(req, res, err);
+    if (respondWithServiceError(res, err)) {
+      return;
+    }
+    return handleError(req, res, err, logContext);
   }
 }
 
@@ -62,7 +61,10 @@ export async function closeDefinition(req: Request, res: Response) {
     const survey = await closeSurveyDefinition(surveyId);
     return respondOnceCommitted(req, () => res.status(httpCodes.OK).json(survey));
   } catch (err) {
-    return respondWithError(req, res, err);
+    if (respondWithServiceError(res, err)) {
+      return;
+    }
+    return handleError(req, res, err, logContext);
   }
 }
 
@@ -81,7 +83,10 @@ export async function reopenDefinition(req: Request, res: Response) {
     const survey = await reopenSurveyDefinition(surveyId, value);
     return respondOnceCommitted(req, () => res.status(httpCodes.OK).json(survey));
   } catch (err) {
-    return respondWithError(req, res, err);
+    if (respondWithServiceError(res, err)) {
+      return;
+    }
+    return handleError(req, res, err, logContext);
   }
 }
 

@@ -65,3 +65,45 @@ dateRange:
         manualClose:
           type: boolean
           enum: [true]
+createSurveyBody:
+  description: >
+    The page and question, plus either startDate and endDate, or manualClose true (no dates)
+    to open the survey today and keep it open until an admin closes it.
+  oneOf:
+    - type: object
+      required:
+        - pageId
+        - question
+        - startDate
+        - endDate
+      additionalProperties: false
+      properties:
+        pageId:
+          type: string
+        question:
+          type: string
+          maxLength: 500
+        manualClose:
+          type: boolean
+          enum: [false]
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+    - type: object
+      required:
+        - pageId
+        - question
+        - manualClose
+      additionalProperties: false
+      properties:
+        pageId:
+          type: string
+        question:
+          type: string
+          maxLength: 500
+        manualClose:
+          type: boolean
+          enum: [true]

@@ -1,0 +1,81 @@
+import express from 'express';
+import request from 'supertest';
+import db from '../../models';
+import { currentUserId } from '../../services/currentUser';
+import saveFeedbackSurveyService from '../../services/feedbackSurvey';
+import createRequestError from '../../services/requestErrors';
+import { userById } from '../../services/users';
+import feedbackRouter from '.';
+
+// Runs the real router, transaction wrapper, and error handler; only the RequestErrors write
+// (where a leaked answer would be stored) and the user lookups are mocked
+jest.mock('../../services/requestErrors', () => jest.fn().mockResolvedValue(1));
+jest.mock('../../services/currentUser');
+jest.mock('../../services/users');
+jest.mock('../../services/feedbackSurvey');
+
+const app = express();
+app.use(express.json());
+app.use('/api/feedback', feedbackRouter);
+
+const COMMENT = 'A private comment';
+const submission = {
+  surveyId: 3,
+  responses: [{ questionId: 10, response: 'yes', comment: COMMENT }],
+};
+
+const storedRequestErrors = () =>
+  JSON.stringify((createRequestError as jest.Mock).mock.calls.map(([arg]) => arg));
+
+describe('feedback router error logging', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (currentUserId as jest.Mock).mockResolvedValue(7);
+    (userById as jest.Mock).mockResolvedValue({ id: 7, flags: ['feedback_survey'], permissions: [] });
+  });
+
+  afterAll(async () => {
+    await db.sequelize.close();
+  });
+
+  it('does not store answers when the feature flag lookup fails', async () => {
+    (userById as jest.Mock).mockRejectedValue(new Error('user lookup failed'));
+
+    const res = await request(app).post('/api/feedback/survey').send(submission);
+
+    expect(res.status).toBe(500);
+    expect(createRequestError).toHaveBeenCalled();
+    expect(storedRequestErrors()).not.toContain(COMMENT);
+    expect((createRequestError as jest.Mock).mock.calls[0][0].requestBody).toEqual({
+      body: { surveyId: 3 },
+    });
+  });
+
+  it('does not store answers when the transaction fails to start or commit', async () => {
+    const transaction = jest
+      .spyOn(db.sequelize, 'transaction')
+      .mockRejectedValueOnce(new Error('COMMIT failed') as never);
+
+    try {
+      const res = await request(app).post('/api/feedback/survey').send(submission);
+
+      expect(res.status).toBe(500);
+      expect(createRequestError).toHaveBeenCalled();
+      expect(storedRequestErrors()).not.toContain(COMMENT);
+      expect(storedRequestErrors()).not.toContain('"responses"');
+    } finally {
+      transaction.mockRestore();
+    }
+  });
+
+  it('still saves the full submission', async () => {
+    (saveFeedbackSurveyService as jest.Mock).mockResolvedValue({ survey: { id: 3 }, feedback: [] });
+
+    const res = await request(app).post('/api/feedback/survey').send(submission);
+
+    expect(res.status).toBe(201);
+    expect(saveFeedbackSurveyService).toHaveBeenCalledWith(
+      expect.objectContaining({ surveyId: 3, responses: submission.responses, userId: 7 })
+    );
+  });
+});

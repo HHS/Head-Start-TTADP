@@ -1,6 +1,7 @@
 import moment from 'moment-timezone';
 import { col, fn, Op } from 'sequelize';
 import { FEEDBACK_SURVEY_PAGES, FEEDBACK_SURVEY_STATUSES } from '../constants';
+import { serviceError } from '../lib/serviceError';
 import { auditLogger } from '../logger';
 import db from '../models';
 
@@ -27,17 +28,11 @@ export type CreateSurveyDefinitionInput = SurveyScheduleInput & {
 };
 
 /**
- * Thrown for invalid admin requests (overlaps, bad state transitions) so routes can return 400
+ * A rejected survey request (bad dates, overlaps, wrong state, already answered). Routes send
+ * it with respondWithServiceError as { error: message }.
  */
-export class FeedbackSurveyDefinitionError extends Error {
-  status: number;
-
-  constructor(message: string, status = 400) {
-    super(message);
-    this.name = 'FeedbackSurveyDefinitionError';
-    this.status = status;
-  }
-}
+export const surveyRequestError = (message: string, status = 400) =>
+  serviceError(status, message, { error: message });
 
 // Surveys open and close on Eastern calendar days, matching the cron schedule timezone
 export const todayDateOnly = (): string => moment().tz(TIMEZONE).format('YYYY-MM-DD');
@@ -48,7 +43,7 @@ function resolveWindow({ manualClose, startDate, endDate }: SurveyScheduleInput)
   }
 
   if (!startDate || !endDate) {
-    throw new FeedbackSurveyDefinitionError('Start and end dates are required unless the survey is closed manually');
+    throw surveyRequestError('Start and end dates are required unless the survey is closed manually');
   }
 
   // A survey can't start in the past, e.g. when reopening with its original dates
@@ -92,7 +87,7 @@ async function assertNoOverlap(pageId: string, { startDate, endDate }: SurveyWin
   const overlapping = await FeedbackSurveyDefinition.findOne({ where, attributes: ['id', 'startDate', 'endDate'] });
 
   if (overlapping) {
-    throw new FeedbackSurveyDefinitionError(
+    throw surveyRequestError(
       `${FEEDBACK_SURVEY_PAGES[pageId] || pageId} already has an active survey from ${overlapping.startDate} ${
         overlapping.endDate ? `to ${overlapping.endDate}` : 'until it is closed'
       }`
@@ -106,11 +101,11 @@ function assertValidDates({ startDate, endDate }: SurveyWindow) {
   }
 
   if (endDate < todayDateOnly()) {
-    throw new FeedbackSurveyDefinitionError('End date cannot be in the past');
+    throw surveyRequestError('End date cannot be in the past');
   }
 
   if (endDate < startDate) {
-    throw new FeedbackSurveyDefinitionError('End date must be on or after start date');
+    throw surveyRequestError('End date must be on or after start date');
   }
 }
 
@@ -157,7 +152,7 @@ export async function createSurveyDefinition(input: CreateSurveyDefinitionInput,
   const { pageId, question } = input;
 
   if (!FEEDBACK_SURVEY_PAGES[pageId]) {
-    throw new FeedbackSurveyDefinitionError('Unknown survey page');
+    throw surveyRequestError('Unknown survey page');
   }
 
   const { startDate, endDate } = resolveWindow(input);
@@ -187,11 +182,11 @@ export async function closeSurveyDefinition(id: number) {
   const survey = await FeedbackSurveyDefinition.findByPk(id);
 
   if (!survey) {
-    throw new FeedbackSurveyDefinitionError('Survey not found', 404);
+    throw surveyRequestError('Survey not found', 404);
   }
 
   if (survey.status === FEEDBACK_SURVEY_STATUSES.CLOSED) {
-    throw new FeedbackSurveyDefinitionError('Survey is already closed');
+    throw surveyRequestError('Survey is already closed');
   }
 
   await survey.update({ status: FEEDBACK_SURVEY_STATUSES.CLOSED, closedAt: new Date() });
@@ -205,11 +200,11 @@ export async function reopenSurveyDefinition(id: number, schedule: SurveySchedul
   const survey = await FeedbackSurveyDefinition.findByPk(id);
 
   if (!survey) {
-    throw new FeedbackSurveyDefinitionError('Survey not found', 404);
+    throw surveyRequestError('Survey not found', 404);
   }
 
   if (survey.status === FEEDBACK_SURVEY_STATUSES.ACTIVE) {
-    throw new FeedbackSurveyDefinitionError('Survey is already active');
+    throw surveyRequestError('Survey is already active');
   }
 
   const window = resolveWindow(schedule);

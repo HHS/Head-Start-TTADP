@@ -2,7 +2,11 @@ import handleErrors from '../../lib/apiErrorHandler';
 import SCOPES from '../../middleware/scopeConstants';
 import { currentUserId } from '../../services/currentUser';
 import { userById } from '../../services/users';
-import { checkFeedbackSurveyFlag, validateSubmitSurveyFeedbackBody } from './middleware';
+import {
+  checkFeedbackSurveyFlag,
+  takeSurveySubmission,
+  validateSubmitSurveyFeedbackBody,
+} from './middleware';
 
 jest.mock('../../lib/apiErrorHandler');
 jest.mock('../../services/currentUser');
@@ -78,6 +82,27 @@ describe('feedback middleware', () => {
     });
   });
 
+  describe('takeSurveySubmission', () => {
+    it('moves the submission to res.locals, leaving only the survey id on req.body', () => {
+      const body = { surveyId: 3, responses: [{ questionId: 10, response: 'yes', comment: 'Hi' }] };
+      const request = { body };
+      const locals: Record<string, unknown> = {};
+      const next = jest.fn();
+
+      takeSurveySubmission(request as never, { locals } as never, next);
+
+      expect(locals.surveySubmission).toBe(body);
+      expect(request.body).toEqual({ surveyId: 3 });
+      expect(next).toHaveBeenCalled();
+    });
+
+    it('drops a survey id that is not an integer', () => {
+      const request = { body: { surveyId: 'x', responses: [] } };
+      takeSurveySubmission(request as never, { locals: {} } as never, jest.fn());
+      expect(request.body).toEqual({});
+    });
+  });
+
   describe('validateSubmitSurveyFeedbackBody', () => {
     const validBody = {
       surveyId: 3,
@@ -89,18 +114,18 @@ describe('feedback middleware', () => {
 
     const runValidation = (body: unknown) => {
       const { response, status, json } = mockResponse();
+      const locals: Record<string, unknown> = { surveySubmission: body };
       const next = jest.fn();
-      const request = { body };
-      validateSubmitSurveyFeedbackBody(request as never, response as never, next);
-      return { request, status, json, next };
+      validateSubmitSurveyFeedbackBody({} as never, { ...response, locals } as never, next);
+      return { locals, status, json, next };
     };
 
     it('passes valid bodies through with defaults applied', () => {
-      const { request, next, status } = runValidation(validBody);
+      const { locals, next, status } = runValidation(validBody);
 
       expect(status).not.toHaveBeenCalled();
       expect(next).toHaveBeenCalled();
-      expect((request.body as typeof validBody).responses[1]).toEqual({
+      expect((locals.surveySubmission as typeof validBody).responses[1]).toEqual({
         questionId: 11,
         response: 'no',
         comment: '',

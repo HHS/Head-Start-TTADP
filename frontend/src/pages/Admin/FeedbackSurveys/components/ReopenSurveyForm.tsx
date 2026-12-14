@@ -26,12 +26,14 @@ export default function ReopenSurveyForm({
   const today = todayDisplayDate();
   const wasManual = survey.endDate === null;
   const endIsPast = wasManual || survey.endDate < toApiDate(today);
+  // Surveys can't start in the past, even when the old end date is still ahead
+  const startIsPast = survey.startDate < toApiDate(today);
 
   const hookForm = useForm<SurveyDateFormValues>({
     mode: 'onBlur',
     defaultValues: {
       manualClose: wasManual,
-      startDate: endIsPast ? today : toDisplayDate(survey.startDate),
+      startDate: endIsPast || startIsPast ? today : toDisplayDate(survey.startDate),
       endDate: endIsPast ? '' : toDisplayDate(survey.endDate),
     },
   });

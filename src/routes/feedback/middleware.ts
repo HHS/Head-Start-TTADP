@@ -24,8 +24,20 @@ export async function checkFeedbackSurveyFlag(req: Request, res: Response, next:
   return next();
 }
 
+/**
+ * Answers are anonymous, but error handling saves req.body to RequestErrors. Move the submission
+ * to res.locals before anything else on the route runs (flag check, transaction setup, commit),
+ * leaving only the survey id on req.body.
+ */
+export function takeSurveySubmission(req: Request, res: Response, next: NextFunction) {
+  const submission = req.body ?? {};
+  res.locals.surveySubmission = submission;
+  req.body = Number.isInteger(submission.surveyId) ? { surveyId: submission.surveyId } : {};
+  return next();
+}
+
 export function validateSubmitSurveyFeedbackBody(req: Request, res: Response, next: NextFunction) {
-  const { error, value } = feedbackSurveySchema.validate(req.body, {
+  const { error, value } = feedbackSurveySchema.validate(res.locals.surveySubmission, {
     abortEarly: true,
     allowUnknown: false,
   });
@@ -36,6 +48,6 @@ export function validateSubmitSurveyFeedbackBody(req: Request, res: Response, ne
     });
   }
 
-  req.body = value;
+  res.locals.surveySubmission = value;
   return next();
 }

@@ -377,7 +377,7 @@ describe('Survey feedback service', () => {
 
     await expect(
       saveFeedbackSurvey({ surveyId: survey.id, responses: answers('no', 'no'), userId: user.id })
-    ).rejects.toMatchObject({ status: 409, message: 'You have already answered this survey' });
+    ).rejects.toMatchObject({ statusCode: 409, message: 'You have already answered this survey' });
 
     const completions = await FeedbackSurveyCompletion.findAll({
       where: { surveyId: survey.id, userId: user.id },

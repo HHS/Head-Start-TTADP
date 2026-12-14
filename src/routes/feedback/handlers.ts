@@ -1,12 +1,10 @@
 import type { Request, Response } from 'express';
 import httpCodes from 'http-codes';
 import handleErrors from '../../lib/apiErrorHandler';
+import { respondWithServiceError } from '../../lib/serviceError';
 import { currentUserId } from '../../services/currentUser';
 import saveFeedbackSurveyService, { type SurveyAnswerInput } from '../../services/feedbackSurvey';
-import {
-  FeedbackSurveyDefinitionError,
-  getActiveSurveyForPage,
-} from '../../services/feedbackSurveyDefinitions';
+import { getActiveSurveyForPage } from '../../services/feedbackSurveyDefinitions';
 import { respondOnceCommitted } from '../transactionWrapper';
 
 const namespace = 'SERVICE:FEEDBACK-SURVEY';
@@ -18,11 +16,10 @@ type FeedbackBody = {
 };
 
 /**
- * Error handling saves the request body and the failed query to RequestErrors. Answers are
- * anonymous, so keep only the survey id and an error without the SQL or its parameters.
+ * Error handling saves the error to RequestErrors. A database error carries the failed SQL and
+ * its parameters (the answers), so keep only its name and message.
  */
-function withoutAnswers(req: Request, error: unknown) {
-  req.body = { surveyId: (req.body as Partial<FeedbackBody>)?.surveyId };
+function withoutQueryDetails(error: unknown) {
   const original = error as Error;
   const redacted = new Error(original?.message || 'Failed to save feedback survey');
   redacted.name = original?.name || redacted.name;
@@ -31,7 +28,8 @@ function withoutAnswers(req: Request, error: unknown) {
 
 export async function submitSurveyFeedback(req: Request, res: Response) {
   try {
-    const { surveyId, responses } = req.body as FeedbackBody;
+    // takeSurveySubmission moved the answers off req.body so error logs can't store them
+    const { surveyId, responses } = res.locals.surveySubmission as FeedbackBody;
     const userId = await currentUserId(req, res);
 
     // Submission time is always set server-side so clients cannot skew survey analytics
@@ -47,10 +45,10 @@ export async function submitSurveyFeedback(req: Request, res: Response) {
 
     return respondOnceCommitted(req, () => res.status(httpCodes.CREATED).json({ success: true }));
   } catch (error) {
-    if (error instanceof FeedbackSurveyDefinitionError) {
-      return res.status(error.status).json({ error: error.message });
+    if (respondWithServiceError(res, error)) {
+      return;
     }
-    return handleErrors(req, res, withoutAnswers(req, error), logContext);
+    return handleErrors(req, res, withoutQueryDetails(error), logContext);
   }
 }
 

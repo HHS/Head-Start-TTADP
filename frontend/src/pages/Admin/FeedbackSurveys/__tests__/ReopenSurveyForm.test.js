@@ -40,6 +40,22 @@ describe('ReopenSurveyForm', () => {
     expect(screen.getByRole('checkbox', { name: /manually close survey/i })).not.toBeChecked();
   });
 
+  it('starts today but keeps the end date when the survey was closed mid-window', () => {
+    renderForm(
+      closedSurvey({
+        startDate: day(-5).format('YYYY-MM-DD'),
+        endDate: day(9).format('YYYY-MM-DD'),
+      })
+    );
+
+    expect(screen.getByRole('textbox', { name: /start date/i })).toHaveValue(
+      day(0).format('MM/DD/YYYY')
+    );
+    expect(screen.getByRole('textbox', { name: /end date/i })).toHaveValue(
+      day(9).format('MM/DD/YYYY')
+    );
+  });
+
   it('keeps a future window', () => {
     renderForm(
       closedSurvey({

@@ -27,6 +27,7 @@ get:
               completed:
                 type: boolean
               survey:
+                type: object
                 nullable: true
                 allOf:
                   - $ref: '../admin-feedback-surveys/schemas.yaml#/surveyDefinition'

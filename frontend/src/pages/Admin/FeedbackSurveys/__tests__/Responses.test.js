@@ -130,14 +130,15 @@ describe('Feedback survey Responses', () => {
   it('shows the monthly chart data as a table', async () => {
     renderResponses();
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Display table' }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: /open actions for yes and no responses by month/i })
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Display table' }));
 
     const table = screen.getByRole('table', { name: /yes and no feedback survey responses by month/i });
-    const marchRow = within(table).getByText('Mar 2026').closest('tr');
-    expect(within(marchRow).getAllByText('1')).toHaveLength(2);
-
-    await userEvent.click(screen.getByRole('button', { name: 'Display graph' }));
-    expect(screen.queryByRole('table', { name: /by month/i })).not.toBeInTheDocument();
+    expect(within(table).getAllByText('Mar 2026').length).toBeGreaterThan(0);
+    const yesRow = within(table).getByText('Yes').closest('tr');
+    expect(within(yesRow).getByText('1')).toBeInTheDocument();
   });
 
   it('sends filters to the list and summary endpoints', async () => {
