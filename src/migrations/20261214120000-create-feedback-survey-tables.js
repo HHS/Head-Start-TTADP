@@ -71,11 +71,17 @@ module.exports = {
         transaction,
       });
 
-      // One row per answered question
+      // One row per answered question. Answers are anonymous: they carry no user, no sequential
+      // id, and only the submission date, so they can't be lined up with FeedbackSurveyCompletions.
       await queryInterface.createTable(
         'FeedbackSurveys',
         {
-          id: { type: Sequelize.INTEGER, allowNull: false, primaryKey: true, autoIncrement: true },
+          id: {
+            type: Sequelize.UUID,
+            allowNull: false,
+            primaryKey: true,
+            defaultValue: Sequelize.literal('gen_random_uuid()'),
+          },
           surveyId: {
             type: Sequelize.INTEGER,
             allowNull: false,
@@ -99,8 +105,7 @@ module.exports = {
           pageId: { type: Sequelize.STRING, allowNull: false },
           response: { type: Sequelize.ENUM('yes', 'no'), allowNull: false },
           comment: { type: Sequelize.TEXT, allowNull: true },
-          submittedAt: { type: Sequelize.DATE, allowNull: false },
-          ...timestamps,
+          submittedAt: { type: Sequelize.DATEONLY, allowNull: false },
         },
         { transaction }
       );
@@ -114,6 +119,14 @@ module.exports = {
         ].map(([field, name]) =>
           queryInterface.addIndex('FeedbackSurveys', [field], { name, transaction })
         )
+      );
+
+      // Don't audit-log answers: audit rows record the session user, which would identify who
+      // answered. Drop the ZAL table auto-created by the audit event trigger.
+      await queryInterface.sequelize.query(
+        `SELECT "ZAFRemoveAuditingOnTable"('FeedbackSurveys');
+         DROP TABLE IF EXISTS "ZALFeedbackSurveys";`,
+        { raw: true, transaction }
       );
 
       await queryInterface.createTable(
@@ -158,11 +171,14 @@ module.exports = {
       const sessionSig = __filename;
       await prepMigration(queryInterface, transaction, sessionSig);
 
-      // Drop in dependency order; removeTables drops its list in parallel
-      await removeTables(queryInterface, transaction, [
-        'FeedbackSurveyCompletions',
-        'FeedbackSurveys',
-      ]);
+      // Drop in dependency order; removeTables drops its list in parallel.
+      // Not removeTables() for FeedbackSurveys: up() already dropped its ZAL table.
+      await removeTables(queryInterface, transaction, ['FeedbackSurveyCompletions']);
+      await queryInterface.dropTable('FeedbackSurveys', { transaction });
+      await queryInterface.sequelize.query(
+        `DELETE FROM "ZAFilter" WHERE "tableName" = 'FeedbackSurveys';`,
+        { transaction }
+      );
       await removeTables(queryInterface, transaction, ['FeedbackSurveyQuestions']);
       await removeTables(queryInterface, transaction, ['FeedbackSurveyDefinitions']);
       await queryInterface.sequelize.query(

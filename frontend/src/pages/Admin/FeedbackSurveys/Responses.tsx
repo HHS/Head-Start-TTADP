@@ -36,8 +36,8 @@ const DEFAULT_FILTERS: FeedbackResponseFilters = {
   response: '',
   regionId: '',
   userRole: '',
-  createdAtFrom: '',
-  createdAtTo: '',
+  submittedFrom: '',
+  submittedTo: '',
 };
 
 const DEFAULT_SORT: FeedbackResponseSort = { sortBy: 'submittedAt', sortDir: 'desc' };
@@ -118,8 +118,8 @@ export default function Responses() {
     { label: 'Response', value: filters.response && formatResponse(filters.response) },
     { label: 'Region', value: filters.regionId && `Region ${filters.regionId}` },
     { label: 'User role', value: filters.userRole },
-    { label: 'Created at (from)', value: filters.createdAtFrom },
-    { label: 'Created at (to)', value: filters.createdAtTo },
+    { label: 'Submitted (from)', value: filters.submittedFrom },
+    { label: 'Submitted (to)', value: filters.submittedTo },
     { label: 'Result count', value: String(page.total) },
   ];
 

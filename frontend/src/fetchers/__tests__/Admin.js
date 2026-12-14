@@ -96,15 +96,15 @@ describe('Admin', () => {
     it('passes query parameters', async () => {
       const res = { rows: [{ id: 2 }], total: 1 };
       fetchMock.get(
-        '/api/admin/feedback-surveys?pageId=qa&regionId=4&userRole=Grants+Specialist&createdAtFrom=2026-03-01&createdAtTo=2026-03-31&sortBy=pageId&sortDir=asc',
+        '/api/admin/feedback-surveys?pageId=qa&regionId=4&userRole=Grants+Specialist&submittedFrom=2026-03-01&submittedTo=2026-03-31&sortBy=pageId&sortDir=asc',
         res
       );
       const fetched = await getFeedbackSurveys({
         pageId: 'qa',
         regionId: 4,
         userRole: 'Grants Specialist',
-        createdAtFrom: '2026-03-01',
-        createdAtTo: '2026-03-31',
+        submittedFrom: '2026-03-01',
+        submittedTo: '2026-03-31',
         sortBy: 'pageId',
         sortDir: 'asc',
       });

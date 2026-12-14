@@ -43,8 +43,8 @@ export interface FeedbackResponseFilters {
   response: '' | SurveyResponseValue;
   regionId: string;
   userRole: string;
-  createdAtFrom: string;
-  createdAtTo: string;
+  submittedFrom: string;
+  submittedTo: string;
 }
 
 export type FeedbackResponseSortBy = 'submittedAt' | 'regionId' | 'pageId' | 'response';
@@ -54,8 +54,9 @@ export interface FeedbackResponseSort {
   sortDir: 'asc' | 'desc';
 }
 
+// Answers are anonymous: a random id and only the submission date (YYYY-MM-DD)
 export interface FeedbackResponseRow {
-  id: number;
+  id: string;
   submittedAt: string;
   regionId: number | null;
   userRoles: string[];

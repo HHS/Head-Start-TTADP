@@ -11,8 +11,8 @@ get:
     - $ref: './responses-filters.yaml#/q'
     - $ref: './responses-filters.yaml#/regionId'
     - $ref: './responses-filters.yaml#/userRole'
-    - $ref: './responses-filters.yaml#/createdAtFrom'
-    - $ref: './responses-filters.yaml#/createdAtTo'
+    - $ref: './responses-filters.yaml#/submittedFrom'
+    - $ref: './responses-filters.yaml#/submittedTo'
   responses:
     200:
       description: Summary of matching answers

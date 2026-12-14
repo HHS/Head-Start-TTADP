@@ -509,14 +509,12 @@ class FeedbackSurveyQuestions{
 }
 
 class FeedbackSurveys{
- * id : integer : <generated>
+ * id : uuid : gen_random_uuid()
  * questionId : integer : REFERENCES "FeedbackSurveyQuestions".id
  * surveyId : integer : REFERENCES "FeedbackSurveyDefinitions".id
- * createdAt : timestamp with time zone
  * pageId : varchar(255)
  * response : enum
- * submittedAt : timestamp with time zone
- * updatedAt : timestamp with time zone
+ * submittedAt : date
  * userRoles : varchar(255)[] : (ARRAY[]::character varying[])::character varying(255)[]
  comment : text
  regionId : integer
@@ -2162,20 +2160,6 @@ class ZALFeedbackSurveyDefinitions{
 }
 
 class ZALFeedbackSurveyQuestions{
- * id : bigint : <generated>
- * data_id : bigint
- * dml_as : bigint
- * dml_by : bigint
- * dml_timestamp : timestamp with time zone
- * dml_txid : uuid
- * dml_type : enum
- descriptor_id : integer
- new_row_data : jsonb
- old_row_data : jsonb
- session_sig : text
-}
-
-class ZALFeedbackSurveys{
  * id : bigint : <generated>
  * data_id : bigint
  * dml_as : bigint

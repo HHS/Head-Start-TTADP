@@ -146,7 +146,9 @@ async function seedFeedbackSurveys({ months, rowsPerMonth }: SeedOptions = getOp
       );
 
       return Array.from({ length: rowsPerMonth }).map(() => {
-        const submittedAt = randomDateInMonth(monthDate.getUTCFullYear(), monthDate.getUTCMonth());
+        const submittedAt = randomDateInMonth(monthDate.getUTCFullYear(), monthDate.getUTCMonth())
+          .toISOString()
+          .slice(0, 10);
         const user = randomItem(users);
         const survey = randomItem(surveys);
         const response = Math.random() < 0.7 ? 'yes' : 'no';
@@ -164,8 +166,6 @@ async function seedFeedbackSurveys({ months, rowsPerMonth }: SeedOptions = getOp
           comment:
             response === 'yes' ? randomItem(POSITIVE_COMMENTS) : randomItem(IMPROVEMENT_COMMENTS),
           submittedAt,
-          createdAt: submittedAt,
-          updatedAt: submittedAt,
         };
       });
     });

@@ -1,8 +1,7 @@
 @import '../colors.scss';
 
-// Flat bright gold. Product chose this over a darker gold: white text on it is ~2.6:1, below the
-// WCAG AA 4.5:1 minimum. The end date is also exposed to screen readers via the button's aria-describedby.
-$survey-gold: #c99a12;
+// Deep gold: white text on it is 5.17:1, meeting WCAG AA (4.5:1) for the small end date text
+$survey-gold: #8a6800;
 // The card only rises about its own height, so it moves at a constant speed to stay easy to follow
 $survey-gold-slide-ms: 500ms;
 $survey-gold-shine-ms: 2000ms;

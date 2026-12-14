@@ -38,23 +38,23 @@ const SURVEY_DEFINITIONS = {
 
 const ROWS = [
   {
-    id: 1,
+    id: 'a1b2c3d4-0000-4000-8000-000000000001',
     regionId: 1,
     userRoles: ['Grants Specialist'],
     pageId: 'qa-dashboard',
     response: 'yes',
     comment: 'Great',
-    submittedAt: '2026-03-18T12:00:00.000Z',
+    submittedAt: '2026-03-18',
     question: { id: 9, questionText: 'Did you find this page helpful?' },
   },
   {
-    id: 2,
+    id: 'a1b2c3d4-0000-4000-8000-000000000002',
     regionId: null,
     userRoles: [],
     pageId: 'activity-reports-landing',
     response: 'no',
     comment: null,
-    submittedAt: '2026-03-18T12:10:00.000Z',
+    submittedAt: '2026-03-18',
     question: null,
   },
 ];

@@ -44,7 +44,7 @@ describe('feedback survey admin utils', () => {
   });
 
   it('formats response table values', () => {
-    expect(formatSubmittedDate('2026-03-18T12:00:00.000Z')).toBe('03/18/2026');
+    expect(formatSubmittedDate('2026-03-18')).toBe('03/18/2026');
     expect(formatSubmittedDate(null)).toBe('--');
     expect(formatSubmittedDate('not a date')).toBe('--');
     expect(formatRegion(4)).toBe('Region 4');

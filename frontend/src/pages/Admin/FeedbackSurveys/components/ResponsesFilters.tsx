@@ -88,26 +88,26 @@ export default function ResponsesFilters({
         </Select>
       </Grid>
       <Grid {...COLUMN}>
-        <Label htmlFor="feedback-created-at-from">Created at (from)</Label>
+        <Label htmlFor="feedback-submitted-from">Submitted (from)</Label>
         {/* TextInput does not allow type="date" */}
         <input
           className="usa-input"
-          id="feedback-created-at-from"
-          name="createdAtFrom"
+          id="feedback-submitted-from"
+          name="submittedFrom"
           type="date"
-          value={filters.createdAtFrom}
+          value={filters.submittedFrom}
           onChange={handleChange}
         />
       </Grid>
       <Grid {...COLUMN}>
-        <Label htmlFor="feedback-created-at-to">Created at (to)</Label>
+        <Label htmlFor="feedback-submitted-to">Submitted (to)</Label>
         {/* TextInput does not allow type="date" */}
         <input
           className="usa-input"
-          id="feedback-created-at-to"
-          name="createdAtTo"
+          id="feedback-submitted-to"
+          name="submittedTo"
           type="date"
-          value={filters.createdAtTo}
+          value={filters.submittedTo}
           onChange={handleChange}
         />
       </Grid>

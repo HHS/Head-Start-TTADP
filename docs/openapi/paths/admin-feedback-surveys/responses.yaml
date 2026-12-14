@@ -3,7 +3,9 @@ get:
     - admin
   summary: List feedback survey responses
   operationId: listFeedbackSurveyResponses
-  description: Lists feedback survey answers (one row per answered question), or every matching row as CSV when format=csv.
+  description: >
+    Lists anonymous feedback survey answers (one row per answered question), or every matching
+    row as CSV when format=csv. Answers carry no user and only the submission date.
   parameters:
     - $ref: './responses-filters.yaml#/pageId'
     - $ref: './responses-filters.yaml#/surveyId'
@@ -11,13 +13,13 @@ get:
     - $ref: './responses-filters.yaml#/q'
     - $ref: './responses-filters.yaml#/regionId'
     - $ref: './responses-filters.yaml#/userRole'
-    - $ref: './responses-filters.yaml#/createdAtFrom'
-    - $ref: './responses-filters.yaml#/createdAtTo'
+    - $ref: './responses-filters.yaml#/submittedFrom'
+    - $ref: './responses-filters.yaml#/submittedTo'
     - in: query
       name: sortBy
       schema:
         type: string
-        enum: [submittedAt, createdAt, pageId, regionId, response]
+        enum: [submittedAt, pageId, regionId, response]
         default: submittedAt
     - in: query
       name: sortDir
@@ -60,7 +62,8 @@ get:
                   type: object
                   properties:
                     id:
-                      type: integer
+                      type: string
+                      format: uuid
                     surveyId:
                       type: integer
                     questionId:
@@ -82,7 +85,8 @@ get:
                       nullable: true
                     submittedAt:
                       type: string
-                      format: date-time
+                      format: date
+                      description: Date only; answers are anonymous
                     question:
                       type: object
                       properties:

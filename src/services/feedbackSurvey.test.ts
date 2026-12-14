@@ -6,11 +6,16 @@ import {
   getFeedbackSurveySummary,
   getFeedbackSurveys,
   getFeedbackSurveysCsv,
-  markFeedbackSurveyCompleted,
   saveFeedbackSurvey,
 } from './feedbackSurvey';
 
-const { FeedbackSurvey, FeedbackSurveyCompletion, FeedbackSurveyDefinition, FeedbackSurveyQuestion, User } = db;
+const {
+  FeedbackSurvey,
+  FeedbackSurveyCompletion,
+  FeedbackSurveyDefinition,
+  FeedbackSurveyQuestion,
+  User,
+} = db;
 
 const today = moment().tz('America/New_York');
 const dateOnly = (m: moment.Moment) => m.format('YYYY-MM-DD');
@@ -49,7 +54,12 @@ describe('Survey feedback service', () => {
     [survey, otherSurvey, closedSurvey] = await Promise.all([
       FeedbackSurveyDefinition.create({ pageId, ...window, status: 'active' }),
       FeedbackSurveyDefinition.create({ pageId: otherPageId, ...window, status: 'active' }),
-      FeedbackSurveyDefinition.create({ pageId, ...window, status: 'closed', closedAt: new Date() }),
+      FeedbackSurveyDefinition.create({
+        pageId,
+        ...window,
+        status: 'closed',
+        closedAt: new Date(),
+      }),
     ]);
 
     questions = await FeedbackSurveyQuestion.bulkCreate([
@@ -58,7 +68,11 @@ describe('Survey feedback service', () => {
     ]);
     [otherQuestion, closedQuestion] = await Promise.all([
       FeedbackSurveyQuestion.create({ surveyId: otherSurvey.id, questionText: 'Other?', order: 1 }),
-      FeedbackSurveyQuestion.create({ surveyId: closedSurvey.id, questionText: 'Closed?', order: 1 }),
+      FeedbackSurveyQuestion.create({
+        surveyId: closedSurvey.id,
+        questionText: 'Closed?',
+        order: 1,
+      }),
     ]);
   });
 
@@ -99,8 +113,29 @@ describe('Survey feedback service', () => {
       expect(s.surveyId).toBe(survey.id);
       expect(s.regionId).toBe(user.homeRegionId);
       expect(s.userRoles).toEqual([]);
-      expect(s.submittedAt.toISOString()).toBe('2026-03-12T12:30:00.000Z');
+      // Date only (Eastern), and no user link, so answers stay anonymous
+      expect(s.submittedAt).toBe('2026-03-12');
+      expect(s.id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(s.get('userId')).toBeUndefined();
+      expect(s.get('createdAt')).toBeUndefined();
     });
+
+    const completion = await FeedbackSurveyCompletion.findOne({
+      where: { surveyId: survey.id, userId: user.id },
+    });
+    expect(completion.completedAt.toISOString()).toBe('2026-03-12T12:30:00.000Z');
+  });
+
+  it('stores late-evening Eastern submissions on the Eastern date', async () => {
+    const { feedback } = await saveFeedbackSurvey({
+      surveyId: survey.id,
+      responses: answers('yes', 'no'),
+      // 11:30pm Eastern on March 12
+      timestamp: '2026-03-13T03:30:00.000Z',
+      userId: user.id,
+    });
+
+    expect(feedback[0].submittedAt).toBe('2026-03-12');
   });
 
   it('defaults submittedAt to now when missing', async () => {
@@ -112,7 +147,9 @@ describe('Survey feedback service', () => {
       userId: user.id,
     });
 
-    expect(new Date(feedback[0].submittedAt).getTime()).toBeGreaterThanOrEqual(before);
+    expect(feedback[0].submittedAt).toBe(
+      moment(before).tz('America/New_York').format('YYYY-MM-DD')
+    );
   });
 
   it('rejects submissions for closed surveys', async () => {
@@ -166,7 +203,9 @@ describe('Survey feedback service', () => {
 
     expect(filtered.count).toBe(1);
     expect(filtered.rows[0].pageId).toBe(pageId);
-    expect((filtered.rows[0].question as { questionText: string }).questionText).toBe('First question?');
+    expect((filtered.rows[0].question as { questionText: string }).questionText).toBe(
+      'First question?'
+    );
   });
 
   it('sorts feedback by response', async () => {
@@ -185,26 +224,20 @@ describe('Survey feedback service', () => {
     expect(sorted.rows.map((r) => r.response)).toEqual(['yes', 'no']);
   });
 
-  it('filters feedback by createdAt date range', async () => {
+  it('filters feedback by submitted date range, inclusive', async () => {
     const { feedback } = await saveFeedbackSurvey({
       surveyId: survey.id,
       responses: answers('yes', 'no'),
       userId: user.id,
     });
 
-    await FeedbackSurvey.update(
-      { createdAt: new Date('2026-03-01T12:00:00.000Z') },
-      { where: { id: feedback[0].id } }
-    );
-    await FeedbackSurvey.update(
-      { createdAt: new Date('2026-03-20T12:00:00.000Z') },
-      { where: { id: feedback[1].id } }
-    );
+    await FeedbackSurvey.update({ submittedAt: '2026-03-01' }, { where: { id: feedback[0].id } });
+    await FeedbackSurvey.update({ submittedAt: '2026-03-25' }, { where: { id: feedback[1].id } });
 
     const filtered = await getFeedbackSurveys({
       surveyId: survey.id,
-      createdAtFrom: '2026-03-15',
-      createdAtTo: '2026-03-25',
+      submittedFrom: '2026-03-15',
+      submittedTo: '2026-03-25',
     });
 
     expect(filtered.count).toBe(1);
@@ -272,7 +305,7 @@ describe('Survey feedback service', () => {
       userRoles: ['Summary Test Role'],
     });
     await FeedbackSurvey.update(
-      { submittedAt: new Date('2026-01-15T12:00:00.000Z') },
+      { submittedAt: '2026-01-15' },
       { where: { id: feedback.map((f) => f.id) } }
     );
 
@@ -298,39 +331,95 @@ describe('Survey feedback service', () => {
       userRoles: ['Grants Specialist'],
     });
 
-    const csv = await getFeedbackSurveysCsv({ surveyId: survey.id, sortBy: 'response', sortDir: 'asc' });
+    const csv = await getFeedbackSurveysCsv({
+      surveyId: survey.id,
+      sortBy: 'response',
+      sortDir: 'asc',
+    });
     const lines = csv.trim().split('\n');
 
-    expect(lines[0]).toBe('"Submitted","Region","User roles","Page ID","Question","Response","Comment"');
+    expect(lines[0]).toBe(
+      '"Submitted","Region","User roles","Page ID","Question","Response","Comment"'
+    );
     expect(lines).toHaveLength(3);
     expect(lines[1]).toContain('"Region 3","Grants Specialist"');
     expect(lines[1]).toContain('"First question?","Yes","Has ""quotes"", and commas"');
     expect(lines[2]).toContain('"Second question?","No",""');
   });
 
-  it('marks completion once per user and survey', async () => {
-    await markFeedbackSurveyCompleted({
+  it('neutralizes spreadsheet formulas in exported text', async () => {
+    await saveFeedbackSurvey({
       surveyId: survey.id,
-      pageId,
+      responses: [
+        { questionId: questions[0].id, response: 'yes', comment: '=HYPERLINK("http://x")' },
+        { questionId: questions[1].id, response: 'no', comment: '  +1+1' },
+      ],
       userId: user.id,
-      timestamp: '2026-03-31T16:30:00.000Z',
     });
-    await markFeedbackSurveyCompleted({ surveyId: survey.id, pageId, userId: user.id });
+
+    const csv = await getFeedbackSurveysCsv({
+      surveyId: survey.id,
+      sortBy: 'response',
+      sortDir: 'asc',
+    });
+
+    expect(csv).toContain(`"'=HYPERLINK(""http://x"")"`);
+    expect(csv).toContain(`"'  +1+1"`);
+  });
+
+  it('records the completion and rejects a second submission without saving answers', async () => {
+    await saveFeedbackSurvey({
+      surveyId: survey.id,
+      responses: answers('yes', 'no'),
+      timestamp: '2026-03-31T16:30:00.000Z',
+      userId: user.id,
+    });
+
+    await expect(
+      saveFeedbackSurvey({ surveyId: survey.id, responses: answers('no', 'no'), userId: user.id })
+    ).rejects.toMatchObject({ status: 409, message: 'You have already answered this survey' });
 
     const completions = await FeedbackSurveyCompletion.findAll({
       where: { surveyId: survey.id, userId: user.id },
     });
-
     expect(completions).toHaveLength(1);
     expect(completions[0].completedAt.toISOString()).toBe('2026-03-31T16:30:00.000Z');
+    expect(completions[0].pageId).toBe(pageId);
+    expect(await FeedbackSurvey.count({ where: { surveyId: survey.id } })).toBe(2);
   });
 
-  it('tracks completion separately for surveys on the same page', async () => {
-    await markFeedbackSurveyCompleted({ surveyId: survey.id, pageId, userId: user.id });
-    await markFeedbackSurveyCompleted({ surveyId: closedSurvey.id, pageId, userId: user.id });
+  it('saves only one of two concurrent submissions from the same user', async () => {
+    const results = await Promise.allSettled([
+      saveFeedbackSurvey({
+        surveyId: survey.id,
+        responses: answers('yes', 'yes'),
+        userId: user.id,
+      }),
+      saveFeedbackSurvey({ surveyId: survey.id, responses: answers('no', 'no'), userId: user.id }),
+    ]);
+
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((r) => r.status === 'rejected')).toHaveLength(1);
+    expect(await FeedbackSurvey.count({ where: { surveyId: survey.id } })).toBe(2);
+    expect(
+      await FeedbackSurveyCompletion.count({ where: { surveyId: survey.id, userId: user.id } })
+    ).toBe(1);
+  });
+
+  it('tracks completion separately per survey', async () => {
+    await saveFeedbackSurvey({
+      surveyId: survey.id,
+      responses: answers('yes', 'yes'),
+      userId: user.id,
+    });
+    await saveFeedbackSurvey({
+      surveyId: otherSurvey.id,
+      responses: [{ questionId: otherQuestion.id, response: 'yes' }],
+      userId: user.id,
+    });
 
     const count = await FeedbackSurveyCompletion.count({
-      where: { pageId, userId: user.id, surveyId: { [Op.in]: [survey.id, closedSurvey.id] } },
+      where: { userId: user.id, surveyId: { [Op.in]: [survey.id, otherSurvey.id] } },
     });
 
     expect(count).toBe(2);

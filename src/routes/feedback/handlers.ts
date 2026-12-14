@@ -2,11 +2,11 @@ import type { Request, Response } from 'express';
 import httpCodes from 'http-codes';
 import handleErrors from '../../lib/apiErrorHandler';
 import { currentUserId } from '../../services/currentUser';
-import saveFeedbackSurveyService, {
-  markFeedbackSurveyCompleted,
-  type SurveyAnswerInput,
-} from '../../services/feedbackSurvey';
-import { FeedbackSurveyDefinitionError, getActiveSurveyForPage } from '../../services/feedbackSurveyDefinitions';
+import saveFeedbackSurveyService, { type SurveyAnswerInput } from '../../services/feedbackSurvey';
+import {
+  FeedbackSurveyDefinitionError,
+  getActiveSurveyForPage,
+} from '../../services/feedbackSurveyDefinitions';
 
 const namespace = 'SERVICE:FEEDBACK-SURVEY';
 const logContext = { namespace };
@@ -24,24 +24,15 @@ export async function submitSurveyFeedback(req: Request, res: Response) {
     // Submission time is always set server-side so clients cannot skew survey analytics
     const submittedAt = new Date().toISOString();
 
-    const { survey, feedback } = await saveFeedbackSurveyService({
+    // Also records the user's completion; rejects a second submission with a 409
+    await saveFeedbackSurveyService({
       surveyId,
       responses,
       timestamp: submittedAt,
       userId,
     });
 
-    await markFeedbackSurveyCompleted({
-      surveyId: survey.id,
-      pageId: survey.pageId,
-      userId,
-      timestamp: submittedAt,
-    });
-
-    return res.status(httpCodes.CREATED).json({
-      success: true,
-      feedbackIds: feedback.map((f) => f.id),
-    });
+    return res.status(httpCodes.CREATED).json({ success: true });
   } catch (error) {
     if (error instanceof FeedbackSurveyDefinitionError) {
       return res.status(error.status).json({ error: error.message });

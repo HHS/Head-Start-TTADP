@@ -33,16 +33,16 @@ userRole:
   name: userRole
   schema:
     type: string
-createdAtFrom:
+submittedFrom:
   in: query
-  name: createdAtFrom
+  name: submittedFrom
   schema:
     type: string
     format: date
-createdAtTo:
+submittedTo:
   in: query
-  name: createdAtTo
-  description: Inclusive; must be on or after createdAtFrom
+  name: submittedTo
+  description: Inclusive submission date; must be on or after submittedFrom
   schema:
     type: string
     format: date

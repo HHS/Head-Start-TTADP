@@ -1,4 +1,5 @@
 const Joi = require('joi');
+const moment = require('moment');
 const { FEEDBACK_SURVEY_PAGES } = require('../../constants');
 
 const MAX_COMMENT_LENGTH = 140;
@@ -17,15 +18,28 @@ const feedbackSurveySchema = Joi.object({
   responses: Joi.array().items(answerSchema).min(1).unique('questionId').required(),
 });
 
-const dateOnly = Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).required().messages({
-  'string.pattern.base': '{#label} must be a YYYY-MM-DD date',
-});
+// A real calendar date in YYYY-MM-DD format; rejects values like 2026-02-30 or 2026-99-99
+const calendarDate = Joi.string()
+  .custom((value, helpers) =>
+    moment(value, 'YYYY-MM-DD', true).isValid() ? value : helpers.error('string.pattern.base')
+  )
+  .messages({ 'string.pattern.base': '{#label} must be a YYYY-MM-DD date' });
+
+const dateOnly = calendarDate.required();
 
 // Either a date range, or manualClose: the survey opens today and stays open until an admin closes it
 const surveyDateRangeSchema = Joi.object({
   manualClose: Joi.boolean().default(false),
-  startDate: Joi.when('manualClose', { is: true, then: Joi.forbidden(), otherwise: dateOnly.label('Start date') }),
-  endDate: Joi.when('manualClose', { is: true, then: Joi.forbidden(), otherwise: dateOnly.label('End date') }),
+  startDate: Joi.when('manualClose', {
+    is: true,
+    then: Joi.forbidden(),
+    otherwise: dateOnly.label('Start date'),
+  }),
+  endDate: Joi.when('manualClose', {
+    is: true,
+    then: Joi.forbidden(),
+    otherwise: dateOnly.label('End date'),
+  }),
 });
 
 const createSurveyDefinitionSchema = surveyDateRangeSchema.keys({
@@ -37,11 +51,7 @@ const createSurveyDefinitionSchema = surveyDateRangeSchema.keys({
   question: Joi.string().trim().min(1).max(500).required(),
 });
 
-const FEEDBACK_SURVEY_SORT_FIELDS = ['submittedAt', 'createdAt', 'pageId', 'regionId', 'response'];
-
-const optionalDateOnly = Joi.string()
-  .pattern(/^\d{4}-\d{2}-\d{2}$/)
-  .messages({ 'string.pattern.base': '{#label} must be a YYYY-MM-DD date' });
+const FEEDBACK_SURVEY_SORT_FIELDS = ['submittedAt', 'pageId', 'regionId', 'response'];
 
 // Query string for the admin responses list, summary, and CSV export
 const feedbackSurveyResponsesQuerySchema = Joi.object({
@@ -51,8 +61,8 @@ const feedbackSurveyResponsesQuerySchema = Joi.object({
   q: Joi.string().trim().max(200),
   regionId: Joi.number().integer().positive(),
   userRole: Joi.string().trim().max(200),
-  createdAtFrom: optionalDateOnly.label('createdAtFrom'),
-  createdAtTo: optionalDateOnly.label('createdAtTo'),
+  submittedFrom: calendarDate.label('submittedFrom'),
+  submittedTo: calendarDate.label('submittedTo'),
   sortBy: Joi.string()
     .valid(...FEEDBACK_SURVEY_SORT_FIELDS)
     .default('submittedAt'),
@@ -60,14 +70,13 @@ const feedbackSurveyResponsesQuerySchema = Joi.object({
   limit: Joi.number().integer().min(1).max(1000).default(100),
   offset: Joi.number().integer().min(0).default(0),
   format: Joi.string().valid('json', 'csv').default('json'),
-})
-  .custom((value, helpers) => {
-    const { createdAtFrom, createdAtTo } = value;
-    if (createdAtFrom && createdAtTo && createdAtFrom > createdAtTo) {
-      return helpers.message({ custom: 'createdAtFrom must be before or equal to createdAtTo' });
-    }
-    return value;
-  });
+}).custom((value, helpers) => {
+  const { submittedFrom, submittedTo } = value;
+  if (submittedFrom && submittedTo && submittedFrom > submittedTo) {
+    return helpers.message({ custom: 'submittedFrom must be before or equal to submittedTo' });
+  }
+  return value;
+});
 
 module.exports = feedbackSurveySchema;
 module.exports.MAX_COMMENT_LENGTH = MAX_COMMENT_LENGTH;

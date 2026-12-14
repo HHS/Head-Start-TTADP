@@ -46,11 +46,9 @@ post:
             properties:
               success:
                 type: boolean
-              feedbackIds:
-                type: array
-                items:
-                  type: integer
     400:
       description: Invalid body, the survey is not active, or questions were skipped
     403:
       description: The user does not have the feedback_survey feature flag
+    409:
+      description: The user has already answered this survey; no answers are saved

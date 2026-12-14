@@ -1,7 +1,10 @@
 import handleErrors from '../../lib/apiErrorHandler';
 import { currentUserId } from '../../services/currentUser';
-import saveFeedbackSurveyService, { markFeedbackSurveyCompleted } from '../../services/feedbackSurvey';
-import { FeedbackSurveyDefinitionError, getActiveSurveyForPage } from '../../services/feedbackSurveyDefinitions';
+import saveFeedbackSurveyService from '../../services/feedbackSurvey';
+import {
+  FeedbackSurveyDefinitionError,
+  getActiveSurveyForPage,
+} from '../../services/feedbackSurveyDefinitions';
 import { getActiveSurvey, submitSurveyFeedback } from './handlers';
 
 jest.mock('../../lib/apiErrorHandler');
@@ -16,7 +19,6 @@ jest.mock('../../services/feedbackSurveyDefinitions', () => {
 });
 
 const saveFeedbackSurveyServiceMock = saveFeedbackSurveyService as jest.Mock;
-const markFeedbackSurveyCompletedMock = markFeedbackSurveyCompleted as jest.Mock;
 const getActiveSurveyForPageMock = getActiveSurveyForPage as jest.Mock;
 const currentUserIdMock = currentUserId as jest.Mock;
 const handleErrorsMock = handleErrors as jest.Mock;
@@ -52,7 +54,6 @@ describe('Feedback handlers', () => {
         survey: { id: 3, pageId: 'qa-dashboard' },
         feedback: [{ id: 100 }, { id: 101 }],
       });
-      markFeedbackSurveyCompletedMock.mockResolvedValue({ id: 1 });
 
       const { response, status, json } = mockResponse();
       await invokeSubmitSurveyFeedback({ body: validBody }, response);
@@ -63,14 +64,8 @@ describe('Feedback handlers', () => {
         timestamp: expect.any(String),
         userId: 7,
       });
-      expect(markFeedbackSurveyCompletedMock).toHaveBeenCalledWith({
-        surveyId: 3,
-        pageId: 'qa-dashboard',
-        userId: 7,
-        timestamp: saveFeedbackSurveyServiceMock.mock.calls[0][0].timestamp,
-      });
       expect(status).toHaveBeenCalledWith(201);
-      expect(json).toHaveBeenCalledWith({ success: true, feedbackIds: [100, 101] });
+      expect(json).toHaveBeenCalledWith({ success: true });
     });
 
     it('returns the domain error status when the survey is not active', async () => {
@@ -83,8 +78,19 @@ describe('Feedback handlers', () => {
 
       expect(status).toHaveBeenCalledWith(400);
       expect(json).toHaveBeenCalledWith({ error: 'Survey is not currently active' });
-      expect(markFeedbackSurveyCompletedMock).not.toHaveBeenCalled();
       expect(handleErrorsMock).not.toHaveBeenCalled();
+    });
+
+    it('returns 409 when the user already answered the survey', async () => {
+      saveFeedbackSurveyServiceMock.mockRejectedValue(
+        new FeedbackSurveyDefinitionError('You have already answered this survey', 409)
+      );
+
+      const { response, status, json } = mockResponse();
+      await invokeSubmitSurveyFeedback({ body: validBody }, response);
+
+      expect(status).toHaveBeenCalledWith(409);
+      expect(json).toHaveBeenCalledWith({ error: 'You have already answered this survey' });
     });
 
     it('delegates unexpected errors to handleErrors', async () => {
@@ -116,7 +122,11 @@ describe('Feedback handlers', () => {
     });
 
     it('returns the active survey and completion status', async () => {
-      const survey = { id: 3, pageId: 'qa-dashboard', questions: [{ id: 10, questionText: 'Q?', order: 1 }] };
+      const survey = {
+        id: 3,
+        pageId: 'qa-dashboard',
+        questions: [{ id: 10, questionText: 'Q?', order: 1 }],
+      };
       getActiveSurveyForPageMock.mockResolvedValue({ survey, completed: true });
 
       const { response, status, json } = mockResponse();

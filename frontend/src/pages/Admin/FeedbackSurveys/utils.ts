@@ -28,7 +28,9 @@ export const apiErrorMessage = (err: unknown, fallback: string): string => {
 };
 
 export const formatSubmittedDate = (value: string | null | undefined): string =>
-  value && moment(value).isValid() ? moment(value).format(DATE_DISPLAY_FORMAT) : '--';
+  value && moment(value, DATEPICKER_VALUE_FORMAT, true).isValid()
+    ? moment(value, DATEPICKER_VALUE_FORMAT).format(DATE_DISPLAY_FORMAT)
+    : '--';
 
 export const formatRegion = (regionId: number | null | undefined): string =>
   regionId ? `Region ${regionId}` : '--';

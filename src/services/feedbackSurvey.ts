@@ -1,11 +1,21 @@
 import stringify from 'csv-stringify/lib/sync';
+import moment from 'moment-timezone';
 import { col, fn, Op, type WhereOptions } from 'sequelize';
 import { FEEDBACK_SURVEY_STATUSES } from '../constants';
 import { logger } from '../logger';
 import db from '../models';
-import { FeedbackSurveyDefinitionError, openOnDay, todayDateOnly } from './feedbackSurveyDefinitions';
+import {
+  FeedbackSurveyDefinitionError,
+  openOnDay,
+  todayDateOnly,
+} from './feedbackSurveyDefinitions';
 
-const { FeedbackSurvey, FeedbackSurveyCompletion, FeedbackSurveyDefinition, FeedbackSurveyQuestion } = db;
+const {
+  FeedbackSurvey,
+  FeedbackSurveyCompletion,
+  FeedbackSurveyDefinition,
+  FeedbackSurveyQuestion,
+} = db;
 
 export type ResponseValue = 'yes' | 'no';
 
@@ -24,7 +34,7 @@ export type SaveFeedbackSurveyInput = {
   timestamp?: string;
 };
 
-type SortBy = 'submittedAt' | 'createdAt' | 'pageId' | 'regionId' | 'response';
+type SortBy = 'submittedAt' | 'pageId' | 'regionId' | 'response';
 type SortDir = 'asc' | 'desc';
 
 export type FeedbackSurveyFilters = {
@@ -34,8 +44,8 @@ export type FeedbackSurveyFilters = {
   q?: string;
   regionId?: number;
   userRole?: string;
-  createdAtFrom?: string;
-  createdAtTo?: string;
+  submittedFrom?: string;
+  submittedTo?: string;
 };
 
 // Sort values are validated by feedbackSurveyResponsesQuerySchema before they get here
@@ -60,13 +70,6 @@ export type GetFeedbackSurveysResult = {
   count: number;
 };
 
-type SaveFeedbackSurveyCompletionInput = {
-  surveyId: number;
-  pageId: string;
-  userId: number;
-  timestamp?: string;
-};
-
 /**
  * Loads the survey a submission is for and confirms it is currently showing,
  * and that the answers cover exactly the survey's questions
@@ -89,7 +92,10 @@ async function getSurveyForSubmission(surveyId: number, responses: SurveyAnswerI
   const questionIds = survey.questions.map((q) => q.id).sort();
   const answeredIds = responses.map((r) => r.questionId).sort();
 
-  if (questionIds.length !== answeredIds.length || questionIds.some((id, i) => id !== answeredIds[i])) {
+  if (
+    questionIds.length !== answeredIds.length ||
+    questionIds.some((id, i) => id !== answeredIds[i])
+  ) {
     throw new FeedbackSurveyDefinitionError('Every survey question must be answered exactly once');
   }
 
@@ -100,8 +106,22 @@ export async function saveFeedbackSurvey(feedbackData: SaveFeedbackSurveyInput) 
   const { surveyId, responses, timestamp, userId, regionId, userRoles } = feedbackData;
 
   const survey = await getSurveyForSubmission(surveyId, responses);
+  const completedAt = timestamp ? new Date(timestamp) : new Date();
+  // Answers keep only the (Eastern) date so they can't be matched to the completion's exact time
+  const submittedAt = timestamp
+    ? moment(timestamp).tz('America/New_York').format('YYYY-MM-DD')
+    : todayDateOnly();
 
-  const submittedAt = timestamp ? new Date(timestamp) : new Date();
+  // Claim the user's one completion before writing answers, so a retry or a second tab can't
+  // record the survey twice. The unique (userId, surveyId) index makes this safe under concurrency.
+  const [, claimed] = await FeedbackSurveyCompletion.findOrCreate({
+    where: { surveyId: survey.id, userId },
+    defaults: { surveyId: survey.id, pageId: survey.pageId, userId, completedAt },
+  });
+  if (!claimed) {
+    throw new FeedbackSurveyDefinitionError('You have already answered this survey', 409);
+  }
+
   let normalizedRegionId = regionId ?? null;
   let normalizedUserRoles = Array.isArray(userRoles) ? userRoles.filter(Boolean) : [];
 
@@ -120,7 +140,9 @@ export async function saveFeedbackSurvey(feedbackData: SaveFeedbackSurveyInput) 
 
     normalizedRegionId = normalizedRegionId ?? user?.homeRegionId ?? null;
     if (normalizedUserRoles.length === 0) {
-      normalizedUserRoles = (user?.roles || []).map((role) => role.fullName || role.name).filter(Boolean);
+      normalizedUserRoles = (user?.roles || [])
+        .map((role) => role.fullName || role.name)
+        .filter(Boolean);
     }
   }
 
@@ -137,19 +159,8 @@ export async function saveFeedbackSurvey(feedbackData: SaveFeedbackSurveyInput) 
     }))
   );
 
-  logger.info('Survey feedback submitted', {
-    pageId: survey.pageId,
-    surveyId: survey.id,
-    answers: responses.map(({ questionId, response, comment }) => ({
-      questionId,
-      response,
-      commentLength: (comment || '').length,
-    })),
-    timestamp: submittedAt.toISOString(),
-    regionId: normalizedRegionId,
-    userRoles: normalizedUserRoles,
-    feedbackIds: feedback.map((f) => f.id),
-  });
+  // No answer ids, region, or roles here: logged next to the request, they would identify the user
+  logger.info('Survey feedback submitted', { surveyId: survey.id, answerCount: feedback.length });
 
   return { survey, feedback };
 }
@@ -160,7 +171,7 @@ type FeedbackSurveyWhere = WhereOptions & Record<string | symbol, unknown>;
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (match) => `\\${match}`);
 
 function buildFeedbackSurveyWhere(filters: FeedbackSurveyFilters): FeedbackSurveyWhere {
-  const { pageId, surveyId, response, q, regionId, userRole, createdAtFrom, createdAtTo } = filters;
+  const { pageId, surveyId, response, q, regionId, userRole, submittedFrom, submittedTo } = filters;
   const where: FeedbackSurveyWhere = {};
 
   if (pageId) {
@@ -188,20 +199,18 @@ function buildFeedbackSurveyWhere(filters: FeedbackSurveyFilters): FeedbackSurve
     where[Op.or] = [{ pageId: { [Op.iLike]: pattern } }, { comment: { [Op.iLike]: pattern } }];
   }
 
-  if (createdAtFrom || createdAtTo) {
-    const createdAt: Record<symbol, Date> = {};
+  if (submittedFrom || submittedTo) {
+    const submittedAt: Record<symbol, string> = {};
 
-    if (createdAtFrom) {
-      createdAt[Op.gte] = new Date(`${createdAtFrom}T00:00:00.000Z`);
+    if (submittedFrom) {
+      submittedAt[Op.gte] = submittedFrom;
     }
 
-    if (createdAtTo) {
-      const nextDay = new Date(`${createdAtTo}T00:00:00.000Z`);
-      nextDay.setUTCDate(nextDay.getUTCDate() + 1);
-      createdAt[Op.lt] = nextDay;
+    if (submittedTo) {
+      submittedAt[Op.lte] = submittedTo;
     }
 
-    where.createdAt = createdAt;
+    where.submittedAt = submittedAt;
   }
 
   return where;
@@ -214,7 +223,9 @@ export async function getFeedbackSurveys(
 
   const { rows, count } = await FeedbackSurvey.findAndCountAll({
     where: buildFeedbackSurveyWhere(filters),
-    include: [{ model: FeedbackSurveyQuestion, as: 'question', attributes: ['id', 'questionText'] }],
+    include: [
+      { model: FeedbackSurveyQuestion, as: 'question', attributes: ['id', 'questionText'] },
+    ],
     // Secondary sort on id keeps paging stable when the primary column has ties
     order: [
       [sortBy, sortDir.toUpperCase()],
@@ -239,11 +250,7 @@ export async function getFeedbackSurveySummary(
 
   const [byMonthRows, regionRows, roleRows] = await Promise.all([
     FeedbackSurvey.findAll({
-      attributes: [
-        [month, 'month'],
-        'response',
-        [fn('COUNT', col('id')), 'count'],
-      ],
+      attributes: [[month, 'month'], 'response', [fn('COUNT', col('id')), 'count']],
       where,
       group: [month, 'response'],
       order: [[month, 'ASC']],
@@ -284,13 +291,24 @@ export async function getFeedbackSurveySummary(
   };
 }
 
-const formatDateOnly = (value: Date | string | null) =>
-  value ? new Date(value).toISOString().slice(0, 10) : '';
+// Same guard as the goal dashboard export: prefix text a spreadsheet would read as a formula
+// (e.g. a comment of "=1+1") so it opens as plain text
+const CSV_FORMULA_PREFIX_PATTERN = /^\s*[=+\-@]/;
+
+const sanitizeCsvRecord = (record: Record<string, string>) =>
+  Object.fromEntries(
+    Object.entries(record).map(([key, value]) => [
+      key,
+      CSV_FORMULA_PREFIX_PATTERN.test(value) ? `'${value}` : value,
+    ])
+  );
 
 /**
  * Every response matching the filters as CSV, in the same order as the table.
  */
-export async function getFeedbackSurveysCsv(filters: GetFeedbackSurveysInput = {}): Promise<string> {
+export async function getFeedbackSurveysCsv(
+  filters: GetFeedbackSurveysInput = {}
+): Promise<string> {
   const { sortBy = 'submittedAt', sortDir = 'desc' } = filters;
 
   const rows = await FeedbackSurvey.findAll({
@@ -302,15 +320,17 @@ export async function getFeedbackSurveysCsv(filters: GetFeedbackSurveysInput = {
     ],
   });
 
-  const records = rows.map((row) => ({
-    Submitted: formatDateOnly(row.submittedAt),
-    Region: row.regionId ? `Region ${row.regionId}` : '',
-    'User roles': (row.userRoles || []).join(', '),
-    'Page ID': row.pageId,
-    Question: row.question?.questionText || '',
-    Response: row.response === 'yes' ? 'Yes' : 'No',
-    Comment: row.comment || '',
-  }));
+  const records = rows.map((row) =>
+    sanitizeCsvRecord({
+      Submitted: row.submittedAt,
+      Region: row.regionId ? `Region ${row.regionId}` : '',
+      'User roles': (row.userRoles || []).join(', '),
+      'Page ID': row.pageId,
+      Question: row.question?.questionText || '',
+      Response: row.response === 'yes' ? 'Yes' : 'No',
+      Comment: row.comment || '',
+    })
+  );
 
   return stringify(records, {
     header: true,
@@ -318,27 +338,6 @@ export async function getFeedbackSurveysCsv(filters: GetFeedbackSurveysInput = {
     quoted_empty: true,
     columns: ['Submitted', 'Region', 'User roles', 'Page ID', 'Question', 'Response', 'Comment'],
   });
-}
-
-export async function markFeedbackSurveyCompleted(input: SaveFeedbackSurveyCompletionInput) {
-  const { surveyId, pageId, userId, timestamp } = input;
-
-  const completedAt = timestamp ? new Date(timestamp) : new Date();
-
-  const [completion] = await FeedbackSurveyCompletion.findOrCreate({
-    where: {
-      surveyId,
-      userId,
-    },
-    defaults: {
-      surveyId,
-      pageId,
-      userId,
-      completedAt,
-    },
-  });
-
-  return completion;
 }
 
 export default saveFeedbackSurvey;

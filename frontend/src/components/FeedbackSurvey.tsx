@@ -1,4 +1,12 @@
-import { Alert, Button, Fieldset, Label, ModalToggleButton, Radio, Textarea } from '@trussworks/react-uswds';
+import {
+  Alert,
+  Button,
+  Fieldset,
+  Label,
+  ModalToggleButton,
+  Radio,
+  Textarea,
+} from '@trussworks/react-uswds';
 import type { ModalRef } from '@trussworks/react-uswds/lib/components/Modal/Modal';
 import moment from 'moment';
 import React, { useEffect, useRef, useState } from 'react';
@@ -77,7 +85,8 @@ function FeedbackSurveyContent({ pageId, onSubmit }: FeedbackSurveyProps) {
   const { survey, completed } = data;
   const questions = survey?.questions ?? [];
   // Nothing to show when the page has no survey running or the user already answered it
-  const isReady = !loading && !error && questions.length > 0 && !completed && submitStatus === 'idle';
+  const isReady =
+    !loading && !error && questions.length > 0 && !completed && submitStatus === 'idle';
   const allAnswered = questions.length > 0 && questions.every((q) => answers[q.id]?.response);
 
   const updateAnswer = (questionId: number, field: keyof Answer, value: string) => {
@@ -110,7 +119,10 @@ function FeedbackSurveyContent({ pageId, onSubmit }: FeedbackSurveyProps) {
       return undefined;
     }
 
-    const completionTimer = setTimeout(() => setSubmitStatus('done'), SUBMITTED_ANIMATION_DURATION_MS);
+    const completionTimer = setTimeout(
+      () => setSubmitStatus('done'),
+      SUBMITTED_ANIMATION_DURATION_MS
+    );
     return () => clearTimeout(completionTimer);
   }, [submitStatus]);
 
@@ -136,8 +148,14 @@ function FeedbackSurveyContent({ pageId, onSubmit }: FeedbackSurveyProps) {
 
       modalRef.current?.toggleModal(undefined, false);
       setSubmitStatus('submitted');
-    } catch {
-      setSubmitError(true);
+    } catch (error) {
+      // 409: already answered, e.g. in another tab, so treat it as done
+      if ((error as { status?: number })?.status === 409) {
+        modalRef.current?.toggleModal(undefined, false);
+        setSubmitStatus('submitted');
+      } else {
+        setSubmitError(true);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -149,7 +167,9 @@ function FeedbackSurveyContent({ pageId, onSubmit }: FeedbackSurveyProps) {
   }
 
   // Surveys that close manually have no end date, so there is nothing to count down to
-  const endDateLabel = survey.endDate ? moment(survey.endDate, 'YYYY-MM-DD').format('MM/DD/YYYY') : null;
+  const endDateLabel = survey.endDate
+    ? moment(survey.endDate, 'YYYY-MM-DD').format('MM/DD/YYYY')
+    : null;
   const endDateCardId = `survey-feedback-end-date-${pageId}`;
   const showEndDate = Boolean(endDateLabel) && showEndDateCard && !isSubmitted;
 
@@ -204,11 +224,12 @@ function FeedbackSurveyContent({ pageId, onSubmit }: FeedbackSurveyProps) {
         className="survey-feedback__modal"
       >
         <p className="margin-top-0 margin-bottom-2 font-sans-sm">
-          Select &quot;Yes&quot; or &quot;No.&quot; Add additional comments if you would like to, then
-          select &quot;Submit.&quot;
+          Select &quot;Yes&quot; or &quot;No.&quot; Add additional comments if you would like to,
+          then select &quot;Submit.&quot;
         </p>
         <p className="margin-top-0 margin-bottom-3 font-sans-xs text-base-dark">
-          A red asterisk (<span className="text-secondary-vivid">*</span>) indicates a required field.
+          A red asterisk (<span className="text-secondary-vivid">*</span>) indicates a required
+          field.
         </p>
 
         <form onSubmit={handleSurveySubmit} noValidate>
@@ -246,8 +267,8 @@ function FeedbackSurveyContent({ pageId, onSubmit }: FeedbackSurveyProps) {
                   Optional Comments
                 </Label>
                 <p className="margin-top-1 margin-bottom-1 font-sans-xs text-base-dark">
-                  Want to tell us more? Please do not put Personal Identifiable Information (PII) in this
-                  field.
+                  Want to tell us more? Please do not put Personal Identifiable Information (PII) in
+                  this field.
                 </p>
                 <Textarea
                   id={`feedback-comment-${idSuffix}`}
@@ -265,7 +286,13 @@ function FeedbackSurveyContent({ pageId, onSubmit }: FeedbackSurveyProps) {
           })}
 
           {submitError && (
-            <Alert type="error" role="alert" headingLevel="h4" slim className="margin-top-2 margin-bottom-2">
+            <Alert
+              type="error"
+              role="alert"
+              headingLevel="h4"
+              slim
+              className="margin-top-2 margin-bottom-2"
+            >
               Failed to submit survey, please try again later.
             </Alert>
           )}

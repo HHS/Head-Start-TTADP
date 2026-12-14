@@ -46,6 +46,17 @@ describe('feedback survey schemas', () => {
       expect(error.message).toBe('"Start date" must be a YYYY-MM-DD date');
     });
 
+    it.each(['2026-02-30', '2026-13-01', '2026-99-99'])(
+      'rejects the nonexistent date %s',
+      (date) => {
+        const { error } = surveyDateRangeSchema.validate({
+          startDate: date,
+          endDate: '2026-12-31',
+        });
+        expect(error.message).toBe('"Start date" must be a YYYY-MM-DD date');
+      }
+    );
+
     it('accepts manualClose without dates', () => {
       const { error } = surveyDateRangeSchema.validate({ manualClose: true });
       expect(error).toBeUndefined();
@@ -105,18 +116,26 @@ describe('feedback survey schemas', () => {
 
     it('allows a single-day date range', () => {
       const { error } = feedbackSurveyResponsesQuerySchema.validate({
-        createdAtFrom: '2026-03-01',
-        createdAtTo: '2026-03-01',
+        submittedFrom: '2026-03-01',
+        submittedTo: '2026-03-01',
       });
       expect(error).toBeUndefined();
     });
 
+    it.each(['2026-02-30', '2026-99-99', '03/01/2026'])(
+      'rejects the invalid filter date %s',
+      (date) => {
+        const { error } = feedbackSurveyResponsesQuerySchema.validate({ submittedFrom: date });
+        expect(error.message).toBe('"submittedFrom" must be a YYYY-MM-DD date');
+      }
+    );
+
     it('rejects a reversed date range', () => {
       const { error } = feedbackSurveyResponsesQuerySchema.validate({
-        createdAtFrom: '2026-03-02',
-        createdAtTo: '2026-03-01',
+        submittedFrom: '2026-03-02',
+        submittedTo: '2026-03-01',
       });
-      expect(error.message).toBe('createdAtFrom must be before or equal to createdAtTo');
+      expect(error.message).toBe('submittedFrom must be before or equal to submittedTo');
     });
   });
 });

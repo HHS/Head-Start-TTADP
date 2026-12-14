@@ -1,11 +1,9 @@
-import React from 'react';
-import {
-  render as rtlRender, screen, waitFor, within,
-} from '@testing-library/react';
+import { render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import FeedbackSurvey from '../FeedbackSurvey';
+import React from 'react';
 import { getActiveFeedbackSurvey } from '../../fetchers/feedback';
 import UserContext from '../../UserContext';
+import FeedbackSurvey from '../FeedbackSurvey';
 
 jest.mock('../../fetchers/feedback', () => ({
   getActiveFeedbackSurvey: jest.fn(),
@@ -13,9 +11,8 @@ jest.mock('../../fetchers/feedback', () => ({
 
 const FLAGGED_USER = { id: 1, permissions: [], flags: ['feedback_survey'] };
 
-const render = (ui, user = FLAGGED_USER) => rtlRender(
-  <UserContext.Provider value={{ user }}>{ui}</UserContext.Provider>,
-);
+const render = (ui, user = FLAGGED_USER) =>
+  rtlRender(<UserContext.Provider value={{ user }}>{ui}</UserContext.Provider>);
 
 const SURVEY = {
   id: 7,
@@ -33,8 +30,12 @@ const openSurvey = async () => {
 const questionGroup = (name) => screen.getByRole('group', { name });
 
 const answerAll = async (response = /yes/i) => {
-  await userEvent.click(within(questionGroup(/did you find this page helpful/i)).getByRole('radio', { name: response }));
-  await userEvent.click(within(questionGroup(/was the data easy/i)).getByRole('radio', { name: response }));
+  await userEvent.click(
+    within(questionGroup(/did you find this page helpful/i)).getByRole('radio', { name: response })
+  );
+  await userEvent.click(
+    within(questionGroup(/was the data easy/i)).getByRole('radio', { name: response })
+  );
 };
 
 describe('FeedbackSurvey', () => {
@@ -52,7 +53,9 @@ describe('FeedbackSurvey', () => {
   it('shows the lower-right trigger button when a survey is active', async () => {
     render(<FeedbackSurvey {...defaultProps} />);
 
-    expect(await screen.findByRole('button', { name: /was this page helpful\?/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: /was this page helpful\?/i })
+    ).toBeInTheDocument();
     expect(getActiveFeedbackSurvey).toHaveBeenCalledWith('test-dashboard');
   });
 
@@ -62,7 +65,9 @@ describe('FeedbackSurvey', () => {
     render(<FeedbackSurvey {...defaultProps} />);
 
     await waitFor(() => expect(getActiveFeedbackSurvey).toHaveBeenCalled());
-    expect(screen.queryByRole('button', { name: /was this page helpful\?/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /was this page helpful\?/i })
+    ).not.toBeInTheDocument();
   });
 
   it('does not render when the active survey lookup fails', async () => {
@@ -72,7 +77,9 @@ describe('FeedbackSurvey', () => {
     render(<FeedbackSurvey {...defaultProps} />);
 
     await waitFor(() => expect(consoleErrorSpy).toHaveBeenCalled());
-    expect(screen.queryByRole('button', { name: /was this page helpful\?/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /was this page helpful\?/i })
+    ).not.toBeInTheDocument();
     consoleErrorSpy.mockRestore();
   });
 
@@ -80,7 +87,9 @@ describe('FeedbackSurvey', () => {
     render(<FeedbackSurvey {...defaultProps} />, { id: 2, permissions: [], flags: [] });
 
     expect(getActiveFeedbackSurvey).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: /was this page helpful\?/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /was this page helpful\?/i })
+    ).not.toBeInTheDocument();
   });
 
   it('renders for admins without the feedback_survey flag', async () => {
@@ -90,7 +99,9 @@ describe('FeedbackSurvey', () => {
       flags: [],
     });
 
-    expect(await screen.findByRole('button', { name: /was this page helpful\?/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: /was this page helpful\?/i })
+    ).toBeInTheDocument();
   });
 
   it('renders every question with yes/no and its own comment box', async () => {
@@ -98,7 +109,9 @@ describe('FeedbackSurvey', () => {
 
     await openSurvey();
 
-    expect(await screen.findByRole('heading', { name: /how did we do\?/i, level: 2 })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: /how did we do\?/i, level: 2 })
+    ).toBeInTheDocument();
     SURVEY.questions.forEach(({ questionText }) => {
       const group = questionGroup(new RegExp(questionText.replace('?', '\\?'), 'i'));
       expect(within(group).getByRole('radio', { name: /yes/i })).toBeInTheDocument();
@@ -115,10 +128,14 @@ describe('FeedbackSurvey', () => {
     const submit = screen.getByRole('button', { name: /^submit$/i });
     expect(submit).toBeDisabled();
 
-    await userEvent.click(within(questionGroup(/did you find this page helpful/i)).getByRole('radio', { name: /yes/i }));
+    await userEvent.click(
+      within(questionGroup(/did you find this page helpful/i)).getByRole('radio', { name: /yes/i })
+    );
     expect(submit).toBeDisabled();
 
-    await userEvent.click(within(questionGroup(/was the data easy/i)).getByRole('radio', { name: /no/i }));
+    await userEvent.click(
+      within(questionGroup(/was the data easy/i)).getByRole('radio', { name: /no/i })
+    );
     expect(submit).not.toBeDisabled();
   });
 
@@ -127,11 +144,15 @@ describe('FeedbackSurvey', () => {
     render(<FeedbackSurvey pageId="test-dashboard" onSubmit={onSubmit} />);
 
     await openSurvey();
-    await userEvent.click(within(questionGroup(/did you find this page helpful/i)).getByRole('radio', { name: /yes/i }));
-    await userEvent.click(within(questionGroup(/was the data easy/i)).getByRole('radio', { name: /no/i }));
+    await userEvent.click(
+      within(questionGroup(/did you find this page helpful/i)).getByRole('radio', { name: /yes/i })
+    );
+    await userEvent.click(
+      within(questionGroup(/was the data easy/i)).getByRole('radio', { name: /no/i })
+    );
     await userEvent.type(
       within(questionGroup(/was the data easy/i)).getByLabelText(/optional comments/i),
-      '  Too many charts  ',
+      '  Too many charts  '
     );
     await userEvent.click(screen.getByRole('button', { name: /^submit$/i }));
 
@@ -150,7 +171,10 @@ describe('FeedbackSurvey', () => {
     render(<FeedbackSurvey {...defaultProps} />);
 
     await openSurvey();
-    await userEvent.type(within(questionGroup(/did you find this page helpful/i)).getByLabelText(/optional comments/i), 'abc');
+    await userEvent.type(
+      within(questionGroup(/did you find this page helpful/i)).getByLabelText(/optional comments/i),
+      'abc'
+    );
 
     expect(screen.getByText(/137 characters remaining/i)).toBeInTheDocument();
     expect(screen.getByText(/140 characters remaining/i)).toBeInTheDocument();
@@ -160,7 +184,9 @@ describe('FeedbackSurvey', () => {
     render(<FeedbackSurvey {...defaultProps} />);
 
     await openSurvey();
-    const textarea = within(questionGroup(/did you find this page helpful/i)).getByLabelText(/optional comments/i);
+    const textarea = within(questionGroup(/did you find this page helpful/i)).getByLabelText(
+      /optional comments/i
+    );
     await userEvent.type(textarea, 'a'.repeat(180));
 
     expect(textarea.value).toHaveLength(140);
@@ -172,7 +198,9 @@ describe('FeedbackSurvey', () => {
     render(<FeedbackSurvey {...defaultProps} />);
 
     await waitFor(() => expect(getActiveFeedbackSurvey).toHaveBeenCalledWith('test-dashboard'));
-    expect(screen.queryByRole('button', { name: /was this page helpful\?/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /was this page helpful\?/i })
+    ).not.toBeInTheDocument();
   });
 
   it('hides trigger after successful submission', async () => {
@@ -185,9 +213,30 @@ describe('FeedbackSurvey', () => {
 
     expect(await screen.findByRole('button', { name: /submitted/i })).toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /was this page helpful\?/i })).not.toBeInTheDocument();
-    }, { timeout: 2000 });
+    await waitFor(
+      () => {
+        expect(
+          screen.queryByRole('button', { name: /was this page helpful\?/i })
+        ).not.toBeInTheDocument();
+      },
+      { timeout: 2000 }
+    );
+  });
+
+  it('treats an already-answered (409) response as submitted', async () => {
+    const error = new Error('Conflict');
+    error.status = 409;
+    const onSubmit = jest.fn().mockRejectedValue(error);
+    render(<FeedbackSurvey pageId="test-dashboard" onSubmit={onSubmit} />);
+
+    await openSurvey();
+    await answerAll();
+    await userEvent.click(screen.getByRole('button', { name: /^submit$/i }));
+
+    expect(await screen.findByRole('button', { name: /submitted/i })).toBeInTheDocument();
+    expect(
+      screen.queryByText('Failed to submit survey, please try again later.')
+    ).not.toBeInTheDocument();
   });
 
   it('handles submission errors and keeps survey available', async () => {
@@ -200,14 +249,21 @@ describe('FeedbackSurvey', () => {
     await userEvent.click(screen.getByRole('button', { name: /^submit$/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /was this page helpful\?/i, hidden: true })).toBeInTheDocument();
-      expect(screen.getByText('Failed to submit survey, please try again later.')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /was this page helpful\?/i, hidden: true })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('Failed to submit survey, please try again later.')
+      ).toBeInTheDocument();
     });
   });
 
   describe('end date card', () => {
     it('slides in after the button pulse when the survey has an end date', async () => {
-      getActiveFeedbackSurvey.mockResolvedValue({ survey: { ...SURVEY, endDate: '2026-11-05' }, completed: false });
+      getActiveFeedbackSurvey.mockResolvedValue({
+        survey: { ...SURVEY, endDate: '2026-11-05' },
+        completed: false,
+      });
 
       render(<FeedbackSurvey {...defaultProps} />);
 
@@ -221,7 +277,10 @@ describe('FeedbackSurvey', () => {
     });
 
     it('renders decorative sparkles above the card, hidden from screen readers', async () => {
-      getActiveFeedbackSurvey.mockResolvedValue({ survey: { ...SURVEY, endDate: '2026-11-05' }, completed: false });
+      getActiveFeedbackSurvey.mockResolvedValue({
+        survey: { ...SURVEY, endDate: '2026-11-05' },
+        completed: false,
+      });
 
       render(<FeedbackSurvey {...defaultProps} />);
 
@@ -232,30 +291,43 @@ describe('FeedbackSurvey', () => {
     });
 
     it('is not shown for surveys that close manually', async () => {
-      getActiveFeedbackSurvey.mockResolvedValue({ survey: { ...SURVEY, endDate: null }, completed: false });
+      getActiveFeedbackSurvey.mockResolvedValue({
+        survey: { ...SURVEY, endDate: null },
+        completed: false,
+      });
 
       render(<FeedbackSurvey {...defaultProps} />);
 
       const button = await screen.findByRole('button', { name: /was this page helpful\?/i });
-      await new Promise((resolve) => { setTimeout(resolve, 1900); });
+      await new Promise((resolve) => {
+        setTimeout(resolve, 1900);
+      });
 
       expect(screen.queryByText(/ends on/i)).not.toBeInTheDocument();
       expect(button).not.toHaveAttribute('aria-describedby');
     });
 
     it('is not shown when the user already completed the survey', async () => {
-      getActiveFeedbackSurvey.mockResolvedValue({ survey: { ...SURVEY, endDate: '2026-11-05' }, completed: true });
+      getActiveFeedbackSurvey.mockResolvedValue({
+        survey: { ...SURVEY, endDate: '2026-11-05' },
+        completed: true,
+      });
 
       render(<FeedbackSurvey {...defaultProps} />);
 
       await waitFor(() => expect(getActiveFeedbackSurvey).toHaveBeenCalled());
-      await new Promise((resolve) => { setTimeout(resolve, 1900); });
+      await new Promise((resolve) => {
+        setTimeout(resolve, 1900);
+      });
 
       expect(screen.queryByText(/ends on/i)).not.toBeInTheDocument();
     });
 
     it('hides once the survey is submitted', async () => {
-      getActiveFeedbackSurvey.mockResolvedValue({ survey: { ...SURVEY, endDate: '2026-11-05' }, completed: false });
+      getActiveFeedbackSurvey.mockResolvedValue({
+        survey: { ...SURVEY, endDate: '2026-11-05' },
+        completed: false,
+      });
       const onSubmit = jest.fn().mockResolvedValue(undefined);
 
       render(<FeedbackSurvey pageId="test-dashboard" onSubmit={onSubmit} />);
