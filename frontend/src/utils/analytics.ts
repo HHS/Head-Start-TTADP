@@ -1,16 +1,12 @@
+import pushToDataLayer from './dataLayer';
+
 type AnalyticsValue = string | number | boolean | string[] | undefined;
 
 export type AnalyticsParams = Record<string, AnalyticsValue>;
 
-declare global {
-  interface Window {
-    dataLayer?: Record<string, unknown>[];
-  }
-}
-
 /**
- * Pushes an event to the Google Tag Manager data layer. Does nothing when GTM isn't loaded
- * (local development and the color dev environments).
+ * Pushes an event to the Google Tag Manager data layer (see `pushToDataLayer`). Does nothing
+ * when GTM isn't loaded, and logs each event to the console under `yarn start:gtm`.
  *
  * The data layer keeps values from earlier pushes, so a parameter set by one event would
  * otherwise show up on later events that don't set it. Any key in resetKeys that params
@@ -22,12 +18,8 @@ export const trackEvent = (
   resetKeys: string[] = []
 ): void => {
   try {
-    if (!Array.isArray(window.dataLayer)) {
-      return;
-    }
-
     const reset = Object.fromEntries(resetKeys.map((key) => [key, undefined]));
-    window.dataLayer.push({ ...reset, ...params, event });
+    pushToDataLayer({ ...reset, ...params, event });
   } catch (err) {
     // Analytics failures must never break the page
     console.log(`Error sending ${event} to Google Analytics`, err);
