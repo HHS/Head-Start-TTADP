@@ -59,6 +59,19 @@ describe('AlertReview', () => {
     const saveButton = screen.getByRole('button', { name: 'Save changes' });
     userEvent.click(saveButton);
     await waitFor(() => expect(fetchMock.called()).toBe(true));
+    expect(await screen.findByText('Your alert was created successfully')).toBeVisible();
+  });
+
+  it('shows an error when creating fails', async () => {
+    fetchMock.post('/api/admin/alerts', 500);
+
+    renderAlertReview({ ...DEFAULT_ALERT, message: 'This is a test alert' });
+
+    userEvent.type(screen.getByLabelText(/Start date/i), '01/01/2020');
+    userEvent.type(screen.getByLabelText(/End date/i), '01/01/2050');
+    userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(fetchMock.called()).toBe(true));
+    expect(await screen.findByText('There was an error creating this alert.')).toBeVisible();
   });
 
   it('calls the update endpoint', async () => {
@@ -85,6 +98,24 @@ describe('AlertReview', () => {
     const saveButton = screen.getByRole('button', { name: 'Save changes' });
     userEvent.click(saveButton);
     await waitFor(() => expect(fetchMock.called()).toBe(true));
+    expect(await screen.findByText('Your alert was saved successfully')).toBeVisible();
+  });
+
+  it('shows an error when updating fails', async () => {
+    fetchMock.put('/api/admin/alerts/1', 500);
+
+    renderAlertReview({
+      title: 'Test Alert',
+      message: 'This is a test alert',
+      startDate: '01/01/2020',
+      endDate: '01/01/2050',
+      status: 'Published',
+      id: 1,
+    });
+
+    userEvent.click(screen.getByRole('checkbox', { name: 'Edit?' }));
+    userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('There was an error updating this alert.')).toBeVisible();
   });
 
   it('calls the delete function', async () => {

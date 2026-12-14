@@ -1,10 +1,14 @@
 import { faker } from '@faker-js/faker';
+import { removeUsersFlags } from '../lib/migration';
 import SCOPES from '../middleware/scopeConstants';
 import db, { EventReportPilot, Permission, Role, User, UserRole } from '../models';
 import {
+  activeUsersWithScopesInRegion,
   findAllUsersWithScope,
   getTrainingReportUsersByRegion,
   getUserNamesByIds,
+  primaryApproverConflicts,
+  regionsWithExclusiveScopeConflicts,
   setFlag,
   userByEmail,
   userById,
@@ -358,7 +362,14 @@ describe('Users DB service', () => {
         scopeId: SCOPES.READ_REPORTS,
       },
     ];
+    // setFlag updates every user with site access, so each test runs in a transaction that is
+    // rolled back, leaving other users in the shared database untouched.
+    let transaction;
+    const QA_FLAG = 'quality_assurance_dashboard';
+    const flagsFor = async (id) => (await User.findOne({ where: { id }, transaction })).flags;
+
     beforeEach(async () => {
+      transaction = await db.sequelize.transaction();
       await Promise.all(
         users.map((u) =>
           User.create(
@@ -376,33 +387,239 @@ describe('Users DB service', () => {
               ],
               lastLogin: new Date(),
             },
-            { include: [{ model: Permission, as: 'permissions' }] }
+            { include: [{ model: Permission, as: 'permissions' }], transaction }
           )
         )
       );
     });
 
     afterEach(async () => {
-      await User.destroy({ where: { id: [50, 51, 52, 53] } });
+      await transaction.rollback();
     });
 
     it('adds a flag to users that do not have the flag', async () => {
-      const result = await setFlag('quality_assurance_dashboard', true);
-      expect(result[1] > 3).toEqual(true);
-      const user = await User.findOne({ where: { id: 50 } });
-      expect(user.flags[0]).toBe('quality_assurance_dashboard');
+      const result = await setFlag(QA_FLAG, true, { transaction });
+      expect(result[1]).toBeGreaterThanOrEqual(3);
+      expect(await flagsFor(50)).toEqual([QA_FLAG]);
     });
     it('removes a flag from users that have the flag', async () => {
-      await setFlag('quality_assurance_dashboard', true);
-      const result = await setFlag('quality_assurance_dashboard', false);
-      expect(result[1] > 3).toEqual(true);
-      const user = await User.findOne({ where: { id: 50 } });
-      expect(user.flags[0]).toBe(undefined);
+      await setFlag(QA_FLAG, true, { transaction });
+      const result = await setFlag(QA_FLAG, false, { transaction });
+      expect(result[1]).toBeGreaterThanOrEqual(3);
+      expect(await flagsFor(50)).toEqual([]);
     });
     it('does not set a flag for users without permissions', async () => {
-      await setFlag('quality_assurance_dashboard', true);
-      const user = await User.findOne({ where: { id: 53 } });
-      expect(user.flags[0]).toBe(undefined);
+      await setFlag(QA_FLAG, true, { transaction });
+      expect(await flagsFor(53)).toEqual([]);
+    });
+    it('does not add a flag twice', async () => {
+      await setFlag(QA_FLAG, true, { transaction });
+      await setFlag(QA_FLAG, true, { transaction });
+      expect(await flagsFor(50)).toEqual([QA_FLAG]);
+    });
+    it('rejects a flag that is not in FEATURE_FLAGS', async () => {
+      await expect(
+        setFlag('not_a_flag\'; DROP TABLE "Users"; --', true, { transaction })
+      ).rejects.toThrow('Invalid feature flag');
+    });
+  });
+
+  describe('setFlag on the legacy enum-array column', () => {
+    // The app is pushed before migrations run, so setFlag must also work while Users.flags is
+    // still an enum array. Temp tables come first in search_path, so inside this rolled-back
+    // transaction they hide the real "Users" and "Permissions" tables.
+    const QA_FLAG = 'quality_assurance_dashboard';
+    let transaction;
+
+    const legacyFlags = async () => {
+      const rows = await db.sequelize.query(
+        'SELECT id, flags::text[] AS flags FROM "Users" ORDER BY id;',
+        { type: db.Sequelize.QueryTypes.SELECT, transaction }
+      );
+      return Object.fromEntries(rows.map(({ id, flags }) => [id, flags]));
+    };
+
+    beforeEach(async () => {
+      transaction = await db.sequelize.transaction();
+      await db.sequelize.query(
+        `
+        CREATE TYPE "enum_legacy_setflag_users_flags" AS ENUM ('quality_assurance_dashboard', 'tta_timeline');
+        CREATE TEMP TABLE "Users" (
+          "id" INTEGER PRIMARY KEY,
+          "flags" "enum_legacy_setflag_users_flags"[] DEFAULT ARRAY[]::"enum_legacy_setflag_users_flags"[]
+        ) ON COMMIT DROP;
+        CREATE TEMP TABLE "Permissions" ("userId" INTEGER, "scopeId" INTEGER) ON COMMIT DROP;
+        INSERT INTO "Users" ("id", "flags") VALUES
+          (1, ARRAY[]::"enum_legacy_setflag_users_flags"[]),
+          (2, ARRAY['tta_timeline']::"enum_legacy_setflag_users_flags"[]),
+          (3, ARRAY[]::"enum_legacy_setflag_users_flags"[]);
+        INSERT INTO "Permissions" ("userId", "scopeId") VALUES
+          (1, :siteAccess), (2, :siteAccess), (3, :readReports);
+      `,
+        {
+          transaction,
+          replacements: { siteAccess: SCOPES.SITE_ACCESS, readReports: SCOPES.READ_REPORTS },
+        }
+      );
+    });
+
+    afterEach(async () => {
+      await transaction.rollback();
+    });
+
+    it('turns a flag on and off for users with site access', async () => {
+      const [, added] = await setFlag(QA_FLAG, true, { transaction });
+      expect(added).toBe(2);
+      expect(await legacyFlags()).toEqual({
+        1: [QA_FLAG],
+        2: ['tta_timeline', QA_FLAG],
+        3: [],
+      });
+
+      const [, removed] = await setFlag(QA_FLAG, false, { transaction });
+      expect(removed).toBe(2);
+      expect(await legacyFlags()).toEqual({
+        1: [],
+        2: ['tta_timeline'],
+        3: [],
+      });
+    });
+  });
+
+  describe('removeUsersFlags', () => {
+    // Users.flags is validated against FEATURE_FLAGS by the model, so the made-up flags are set
+    // with raw SQL. The transaction is rolled back so no other users are changed.
+    const userIds = [60, 61, 62];
+    let transaction;
+
+    beforeEach(async () => {
+      transaction = await db.sequelize.transaction();
+      await Promise.all(
+        userIds.map((id) =>
+          User.create(
+            { id, name: `user ${id}`, hsesUsername: `user.${id}`, hsesUserId: `${id}` },
+            { transaction }
+          )
+        )
+      );
+      await db.sequelize.query(
+        `
+        UPDATE "Users" SET "flags" = CASE "id"
+          WHEN 60 THEN ARRAY['test_flag_a', 'test_flag_b']::VARCHAR(255)[]
+          WHEN 61 THEN ARRAY['test_flag_b']::VARCHAR(255)[]
+          ELSE ARRAY[]::VARCHAR(255)[]
+        END
+        WHERE "id" IN (:userIds);
+      `,
+        { transaction, replacements: { userIds } }
+      );
+    });
+
+    afterEach(async () => {
+      await transaction.rollback();
+    });
+
+    it('removes the given flags from every user that holds them', async () => {
+      await removeUsersFlags(db.sequelize.getQueryInterface(), transaction, ['test_flag_b']);
+      const rows = await db.sequelize.query(
+        'SELECT id, flags FROM "Users" WHERE id IN (:userIds) ORDER BY id;',
+        { type: db.Sequelize.QueryTypes.SELECT, transaction, replacements: { userIds } }
+      );
+      expect(rows).toEqual([
+        { id: 60, flags: ['test_flag_a'] },
+        { id: 61, flags: [] },
+        { id: 62, flags: [] },
+      ]);
+    });
+
+    it('removes several flags at once', async () => {
+      await removeUsersFlags(db.sequelize.getQueryInterface(), transaction, [
+        'test_flag_a',
+        'test_flag_b',
+      ]);
+      const rows = await db.sequelize.query(
+        'SELECT id, flags FROM "Users" WHERE id IN (:userIds) ORDER BY id;',
+        { type: db.Sequelize.QueryTypes.SELECT, transaction, replacements: { userIds } }
+      );
+      expect(rows.map(({ flags }) => flags)).toEqual([[], [], []]);
+    });
+  });
+
+  describe('User flags', () => {
+    const userId = 58;
+
+    afterEach(async () => {
+      await User.destroy({ where: { id: userId } });
+    });
+
+    it('defaults to an empty array', async () => {
+      await User.create({ id: userId, name: 'user 58', hsesUsername: 'user.58', hsesUserId: '58' });
+      const user = await User.findByPk(userId);
+      expect(user.flags).toEqual([]);
+    });
+
+    it('saves and returns valid flags as an array', async () => {
+      await User.create({
+        id: userId,
+        name: 'user 58',
+        hsesUsername: 'user.58',
+        hsesUserId: '58',
+        flags: ['quality_assurance_dashboard', 'tta_timeline'],
+      });
+      const user = await User.findByPk(userId);
+      expect(Array.isArray(user.flags)).toBe(true);
+      expect(user.flags).toEqual(['quality_assurance_dashboard', 'tta_timeline']);
+    });
+
+    it('lets findOrCreate insert the flags default into a legacy enum-array column', async () => {
+      // Between deploy and migration Users.flags is still an enum array, and findOrCreate inlines
+      // the default into its insert, so the default must not be a typed VARCHAR array. Reproduce
+      // the legacy column on a temp table (dropped with the rolled-back transaction) so the test
+      // neither depends on existing users' flags nor locks the shared Users table.
+      const flagsAttribute = User.getAttributes().flags;
+      const LegacyFlagsUser = db.sequelize.define(
+        'LegacyFlagsUser',
+        {
+          id: { type: db.Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
+          name: { type: db.Sequelize.STRING, unique: true },
+          flags: { type: flagsAttribute.type, defaultValue: flagsAttribute.defaultValue },
+        },
+        { tableName: 'legacy_flags_users', timestamps: false }
+      );
+      const transaction = await db.sequelize.transaction();
+      try {
+        await db.sequelize.query(
+          `
+          CREATE TYPE "enum_legacy_flags_users_flags" AS ENUM ('quality_assurance_dashboard');
+          CREATE TEMP TABLE "legacy_flags_users" (
+            "id" SERIAL PRIMARY KEY,
+            "name" VARCHAR(255) UNIQUE,
+            "flags" "enum_legacy_flags_users_flags"[] DEFAULT ARRAY[]::"enum_legacy_flags_users_flags"[]
+          ) ON COMMIT DROP;
+        `,
+          { transaction }
+        );
+        const [, created] = await LegacyFlagsUser.findOrCreate({
+          where: { name: 'legacy flags user' },
+          transaction,
+        });
+        expect(created).toBe(true);
+      } finally {
+        await transaction.rollback();
+        db.sequelize.modelManager.removeModel(LegacyFlagsUser);
+      }
+    });
+
+    it('rejects flags that are not in FEATURE_FLAGS', async () => {
+      await expect(
+        User.create({
+          id: userId,
+          name: 'user 58',
+          hsesUsername: 'user.58',
+          hsesUserId: '58',
+          flags: ['not_a_flag'],
+        })
+      ).rejects.toThrow('Invalid feature flag: not_a_flag');
     });
   });
 
@@ -477,11 +694,10 @@ describe('Users DB service', () => {
           ownerId: userIds[5],
           pocIds: [],
           collaboratorIds: [],
-          regionId: [1],
+          regionId: 5,
           eventId: eventDisplayId,
-          data: {
-            eventId: eventDisplayId,
-          },
+          // eventId lives in its own column, not in the JSONB data
+          data: {},
           imported: {},
         })
       );
@@ -510,6 +726,19 @@ describe('Users DB service', () => {
       expect(creators.length).toBe(1);
     });
 
+    it('does not return sensitive user attributes', async () => {
+      const result = await getTrainingReportUsersByRegion(5);
+      const [poc] = result.pointOfContact;
+      const fields = Object.keys(poc.toJSON());
+
+      ['phoneNumber', 'hsesUserId', 'lastLogin', 'hsesAuthorities', 'hsesUsername'].forEach(
+        (field) => {
+          expect(fields).not.toContain(field);
+        }
+      );
+      expect(fields).toContain('fullName');
+    });
+
     it('adds missing creator id when event id is passed', async () => {
       const result = await getTrainingReportUsersByRegion(5, eventDisplayId);
 
@@ -527,6 +756,13 @@ describe('Users DB service', () => {
       expect(creators.includes(userIds[2])).toBeTruthy();
       expect(creators.includes(userIds[5])).toBeTruthy();
       expect(creators.length).toBe(2);
+    });
+
+    it('does not add the owner of an event in another region', async () => {
+      const result = await getTrainingReportUsersByRegion(7, eventDisplayId);
+      const creators = result.creators.map((u) => u.id);
+
+      expect(creators).toEqual([userIds[3]]);
     });
 
     describe('when a user has both POC and collaborator permissions', () => {
@@ -760,6 +996,157 @@ describe('Users DB service', () => {
     it('returns empty array when no users match role in region', async () => {
       const results = await usersByRoles(['Wiggler'], 999);
       expect(results.length).toBe(0);
+    });
+  });
+
+  describe('activeUsersWithScopesInRegion', () => {
+    let both;
+    let one;
+    let otherScope;
+    let otherRegion;
+    let inactive;
+
+    beforeAll(async () => {
+      [both, one, otherScope, otherRegion, inactive] = await Promise.all(
+        ['both', 'one', 'otherScope', 'otherRegion', 'inactive'].map((name) =>
+          User.create({
+            id: faker.number.int({ min: 30000, max: 30000 + 99999 }),
+            name: `activeUsersWithScopesInRegion ${name}`,
+            email: `${name}@test.gov`,
+            hsesUsername: faker.string.sample(),
+            hsesUserId: faker.string.sample(),
+            lastLogin: new Date(),
+          })
+        )
+      );
+
+      const active = [both, one, otherScope, otherRegion];
+
+      await Permission.bulkCreate([
+        ...active.map((user) => ({ userId: user.id, regionId: 14, scopeId: SCOPES.SITE_ACCESS })),
+        { userId: both.id, regionId: 1, scopeId: SCOPES.REVIEW_TTA_REQUESTS },
+        { userId: both.id, regionId: 1, scopeId: SCOPES.APPROVE_TTA_REQUESTS },
+        { userId: one.id, regionId: 1, scopeId: SCOPES.BACKUP_APPROVE_TTA_REQUESTS },
+        { userId: otherScope.id, regionId: 1, scopeId: SCOPES.READ_WRITE_TTA_REQUESTS },
+        { userId: otherRegion.id, regionId: 2, scopeId: SCOPES.REVIEW_TTA_REQUESTS },
+        { userId: inactive.id, regionId: 1, scopeId: SCOPES.REVIEW_TTA_REQUESTS },
+      ]);
+    });
+
+    afterAll(async () => {
+      const ids = [both, one, otherScope, otherRegion, inactive].map((u) => u.id);
+      await Permission.destroy({ where: { userId: ids } });
+      await User.destroy({ where: { id: ids } });
+    });
+
+    it('returns active users holding any of the scopes in the region, once each', async () => {
+      const results = await activeUsersWithScopesInRegion(
+        [
+          SCOPES.REVIEW_TTA_REQUESTS,
+          SCOPES.APPROVE_TTA_REQUESTS,
+          SCOPES.BACKUP_APPROVE_TTA_REQUESTS,
+        ],
+        1
+      );
+      const ids = results.map((u) => u.id);
+
+      expect(ids.filter((id) => id === both.id)).toHaveLength(1);
+      expect(ids).toContain(one.id);
+      [otherScope, otherRegion, inactive].forEach((user) => {
+        expect(ids).not.toContain(user.id);
+      });
+    });
+  });
+
+  describe('regionsWithExclusiveScopeConflicts', () => {
+    it('lists the regions holding both approve and backup approve', () => {
+      expect(
+        regionsWithExclusiveScopeConflicts([
+          { regionId: 1, scopeId: SCOPES.APPROVE_TTA_REQUESTS },
+          { regionId: 1, scopeId: SCOPES.BACKUP_APPROVE_TTA_REQUESTS },
+          { regionId: 3, scopeId: SCOPES.APPROVE_TTA_REQUESTS },
+          { regionId: 3, scopeId: SCOPES.BACKUP_APPROVE_TTA_REQUESTS },
+        ])
+      ).toEqual([1, 3]);
+    });
+
+    it('allows approve in one region and backup approve in another', () => {
+      expect(
+        regionsWithExclusiveScopeConflicts([
+          { regionId: 1, scopeId: SCOPES.APPROVE_TTA_REQUESTS },
+          { regionId: 2, scopeId: SCOPES.BACKUP_APPROVE_TTA_REQUESTS },
+        ])
+      ).toEqual([]);
+    });
+
+    it("ignores the admin page's all regions stand-in", () => {
+      expect(
+        regionsWithExclusiveScopeConflicts([
+          { regionId: 15, scopeId: SCOPES.APPROVE_TTA_REQUESTS },
+          { regionId: 15, scopeId: SCOPES.BACKUP_APPROVE_TTA_REQUESTS },
+        ])
+      ).toEqual([]);
+    });
+
+    it('is empty without permissions', () => {
+      expect(regionsWithExclusiveScopeConflicts()).toEqual([]);
+    });
+  });
+
+  describe('primaryApproverConflicts', () => {
+    let primary;
+    let other;
+
+    beforeAll(async () => {
+      [primary, other] = await Promise.all(
+        ['Monica Geller', 'primaryApproverConflicts other'].map((name) =>
+          User.create({
+            id: faker.number.int({ min: 30000, max: 30000 + 99999 }),
+            name,
+            hsesUsername: faker.string.sample(),
+            hsesUserId: faker.string.sample(),
+          })
+        )
+      );
+      await Permission.create({
+        userId: primary.id,
+        regionId: 3,
+        scopeId: SCOPES.APPROVE_TTA_REQUESTS,
+      });
+    });
+
+    afterAll(async () => {
+      await Permission.destroy({ where: { userId: [primary.id, other.id] } });
+      await User.destroy({ where: { id: [primary.id, other.id] } });
+    });
+
+    it('names the primary approver a second one would clash with', async () => {
+      const conflicts = await primaryApproverConflicts(other.id, [
+        { regionId: 3, scopeId: SCOPES.APPROVE_TTA_REQUESTS },
+        { regionId: 4, scopeId: SCOPES.APPROVE_TTA_REQUESTS },
+      ]);
+      expect(conflicts).toEqual(['Region 3 already has a primary COR approver: Monica Geller']);
+    });
+
+    it('allows backup approvers alongside the primary', async () => {
+      const conflicts = await primaryApproverConflicts(other.id, [
+        { regionId: 3, scopeId: SCOPES.BACKUP_APPROVE_TTA_REQUESTS },
+      ]);
+      expect(conflicts).toEqual([]);
+    });
+
+    it("doesn't count the primary approver against themselves", async () => {
+      const conflicts = await primaryApproverConflicts(primary.id, [
+        { regionId: 3, scopeId: SCOPES.APPROVE_TTA_REQUESTS },
+      ]);
+      expect(conflicts).toEqual([]);
+    });
+
+    it("ignores the admin page's all regions stand-in", async () => {
+      const conflicts = await primaryApproverConflicts(other.id, [
+        { regionId: 15, scopeId: SCOPES.APPROVE_TTA_REQUESTS },
+      ]);
+      expect(conflicts).toEqual([]);
     });
   });
 });

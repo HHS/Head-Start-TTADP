@@ -28,8 +28,10 @@ export default function TrainingReportNotifications({
         ids: [
           'WhenAddedAsPocTrainingReport',
           'WhenAddedAsCollaboratorTrainingReport',
+          'WhenSessionSubmittedCollaboratorTrainingReport',
           'WhenSessionReviewRequestedTrainingReport',
           'WhenSessionChangesRequestedTrainingReport',
+          'WhenEventImportedTrainingReport',
           'WhenSessionDetails20DaysCreatorCollaborator',
           'WhenSessionDetails20DaysPoc',
           'WhenNoSessionsCreatorCollaborator',
@@ -47,6 +49,11 @@ export default function TrainingReportNotifications({
           label: "I'm added as a collaborator on a Training Report.",
         },
         {
+          id: 'WhenSessionSubmittedCollaboratorTrainingReport',
+          label:
+            'Someone submits a Training Report session for approval that I am a collaborator on.',
+        },
+        {
           id: 'WhenSessionReviewRequestedTrainingReport',
           label: 'Someone submits an event session for my review.',
         },
@@ -54,6 +61,10 @@ export default function TrainingReportNotifications({
           id: 'WhenSessionChangesRequestedTrainingReport',
           label:
             'A manager requests changes to an event session that I created or collaborated on.',
+        },
+        {
+          id: 'WhenEventImportedTrainingReport',
+          label: "A new Training Report is imported into the TTA Hub where I'm the event creator.",
         },
         {
           id: 'WhenEventDetails20DaysCreatorCollaborator',

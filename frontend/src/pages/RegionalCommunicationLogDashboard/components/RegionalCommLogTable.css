@@ -1,0 +1,50 @@
+/*
+ * The multi-recipient icon sits in a fixed spot after the Log ID, in both the
+ * table rows and the pagination legend, so all the icons line up vertically.
+ */
+.ttahub-regional-comm-log-table {
+  --ttahub-comm-log-id-width: 6rem;
+}
+
+/* Every Log ID link takes the same width, so the icon after it lines up */
+.ttahub-regional-comm-log-table .smarthub-horizontal-table-first-column a {
+  display: inline-block;
+  min-width: var(--ttahub-comm-log-id-width);
+}
+
+/* Table cells use a larger font than the footer; keep both icons the same size */
+.ttahub-regional-comm-log-table .fa-user-group {
+  font-size: 1rem;
+}
+
+/*
+ * Small screens: the count and the legend sit above the page buttons, with
+ * room between them. The legend drops its left margin so it lines up with the
+ * count when it wraps under it.
+ */
+.ttahub-regional-comm-log-table .smart-hub--pagination-card--contents--info {
+  gap: 0.5rem 1.5rem;
+}
+
+.ttahub-regional-comm-log-table .smart-hub--pagination-card--legend {
+  margin-left: 0;
+}
+
+/* Below 800px the page buttons stack under the count (see PaginationCard.css) */
+@media (max-width: 799px) {
+  .ttahub-regional-comm-log-table .smart-hub--pagination-card--contents--info {
+    margin-bottom: 1rem;
+  }
+}
+
+/*
+ * Line the legend icon up with the icons in the table. In a row, the icon is
+ * 44px checkbox column + 16px cell padding + Log ID width + 16px margin
+ * (margin-left-2) from the table's edge. The count starts 24px in
+ * (padding-3) and the legend follows a 1.5rem gap, so the count gets the rest.
+ */
+@media (min-width: 800px) {
+  .ttahub-regional-comm-log-table .smart-hub--pagination-card--count {
+    min-width: calc(44px + 16px + var(--ttahub-comm-log-id-width) + 16px - 24px - 1.5rem);
+  }
+}

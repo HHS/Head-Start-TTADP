@@ -19,15 +19,7 @@ import UserContext from '../../../UserContext';
 import RecipientsWithNoTtaWidget from '../../../widgets/RecipientsWithNoTtaWidget';
 import { QA_DASHBOARD_FILTER_CONFIG, QA_DASHBOARD_FILTER_KEY } from '../constants';
 
-const ALLOWED_SUBFILTERS = [
-  'region',
-  'startDate',
-  'endDate',
-  'grantNumber',
-  'grantStatus',
-  'recipient',
-  'stateCode',
-];
+const ALLOWED_SUBFILTERS = ['region', 'stateCode'];
 export default function RecipientsWithNoTta() {
   const pageDrawerRef = useRef(null);
   const [error, updateError] = useState();

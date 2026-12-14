@@ -12,6 +12,7 @@ import selectOptionsReset from '../../components/selectOptionsReset';
 import useGoalTemplates from '../../hooks/useGoalTemplates';
 import {
   MONITORING_STANDARD,
+  NO_MONITORING_REPORT_ALERT,
   RTTAPA_ALERT,
   SELECT_PLACEHOLDER,
   TTA_REQUEST_FIELDS,
@@ -40,24 +41,40 @@ export default function GoalAndContext({ regionId }: GoalAndContextProps): React
   const selectedGrants: TtaRequestGrant[] = watch(TTA_REQUEST_FIELDS.GRANTS);
   const selectedGoal: GoalTemplateOption | null = watch(TTA_REQUEST_FIELDS.GOAL);
 
-  const goalTemplates = useGoalTemplates(selectedGrants);
+  // a request can be for monitoring before its grants have a monitoring goal; approving it
+  // then creates no goal, and the request still shows on the TTA timeline
+  const goalTemplates = useGoalTemplates(selectedGrants, { includeMonitoringWithoutGoal: true });
   const isMonitoringGoal = selectedGoal?.standard === MONITORING_STANDARD;
 
   const grantIds = useMemo(() => selectedGrants.map((grant) => grant.id), [selectedGrants]);
-  const { citationOptions } = useTtaRequestCitations(regionId, grantIds, isMonitoringGoal);
+  const { citationOptions, loading: citationsLoading } = useTtaRequestCitations(
+    regionId,
+    grantIds,
+    isMonitoringGoal
+  );
 
-  // citations belong to the monitoring goal, so they cannot outlive a switch away from it
+  // without the recipient's monitoring report there are no citations to choose; they are
+  // picked on later Activity Reports instead
+  const hasNoCitations = isMonitoringGoal && !citationsLoading && citationOptions.length === 0;
+
+  // citations belong to the monitoring goal, so they cannot outlive a switch away from it,
+  // nor a draft whose citations are no longer active
   useEffect(() => {
-    if (!isMonitoringGoal) {
+    if (!isMonitoringGoal || hasNoCitations) {
       setValue(TTA_REQUEST_FIELDS.CITATIONS, []);
     }
-  }, [isMonitoringGoal, setValue]);
+  }, [isMonitoringGoal, hasNoCitations, setValue]);
 
   return (
     <>
-      <h3 className="margin-top-4 margin-bottom-2">Goal and context</h3>
-      <Alert type="info" headingLevel="h4" slim className="margin-bottom-3 maxw-mobile-lg">
-        {RTTAPA_ALERT}
+      <h3 className="font-sans-lg text-bold margin-top-4 margin-bottom-2">Goal and context</h3>
+      <Alert
+        type={hasNoCitations ? 'warning' : 'info'}
+        headingLevel="h4"
+        slim
+        className="margin-bottom-3 maxw-mobile-lg"
+      >
+        {hasNoCitations ? NO_MONITORING_REPORT_ALERT : RTTAPA_ALERT}
       </Alert>
       <Drawer triggerRef={goalDrawerTriggerRef} stickyHeader stickyFooter title="Goal guidance">
         <ContentFromFeedByTag tagName="ttahub-ohs-standard-goals" />
@@ -92,7 +109,7 @@ export default function GoalAndContext({ regionId }: GoalAndContextProps): React
           )}
         />
       </FormItemWithDrawerTriggerLabel>
-      {isMonitoringGoal && (
+      {isMonitoringGoal && !hasNoCitations && (
         <>
           <Drawer
             triggerRef={citationDrawerTriggerRef}

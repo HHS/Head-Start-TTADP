@@ -9,12 +9,14 @@ import db from '../models';
 import {
   checkUserExists,
   checkUserExistsByNationalCenter,
+  countEventHelperBlob,
   createEvent,
   csvImport,
   destroyEvent,
   filterEventSessions,
   findAllEvents,
   findEventByDbId,
+  findEventBySmartsheetId,
   findEventHelper,
   findEventHelperBlob,
   findEventsByCollaboratorId,
@@ -25,6 +27,23 @@ import {
   updateEvent,
   validateFields,
 } from './event';
+import {
+  archiveEventImportedNotifications,
+  archiveSessionNeedsActionNotifications,
+  archiveSessionSubmittedNotifications,
+  createEventImportedNotification,
+  createNotificationForNewCollaborators,
+  createNotificationForNewPocs,
+} from './notifications/trainingReport';
+
+jest.mock('./notifications/trainingReport', () => ({
+  archiveEventImportedNotifications: jest.fn(),
+  archiveSessionNeedsActionNotifications: jest.fn(),
+  archiveSessionSubmittedNotifications: jest.fn(),
+  createEventImportedNotification: jest.fn(),
+  createNotificationForNewCollaborators: jest.fn(),
+  createNotificationForNewPocs: jest.fn(),
+}));
 
 describe('event service', () => {
   const ownerIds = [98_989, 98_900, 11_111, 11_112, 11_113, 50_500, 50_501];
@@ -92,11 +111,193 @@ describe('event service', () => {
     });
 
   describe('createEvent', () => {
+    beforeEach(() => {
+      createNotificationForNewPocs.mockReset();
+    });
+
+    it('notifies new POCs with an empty previous list', async () => {
+      const created = await createEvent({
+        ownerId: 98_989,
+        regionId: 98_989,
+        pocIds: [11_111],
+        collaboratorIds: [],
+        data: {
+          eventId: `R01-TR-${faker.string.uuid()}`,
+          owner: { id: 98_989, name: 'Owner Name' },
+        },
+      });
+
+      expect(createNotificationForNewPocs).toHaveBeenCalledWith(
+        expect.objectContaining({ id: created.id }),
+        [],
+        [11_111]
+      );
+
+      await destroyEvent(created.id);
+    });
+
+    it('notifies collaborators added on create', async () => {
+      createNotificationForNewCollaborators.mockClear();
+      const created = await createAnEvent(98_989);
+
+      expect(createNotificationForNewCollaborators).toHaveBeenCalledWith(
+        expect.objectContaining({ id: created.id }),
+        [],
+        [98_989]
+      );
+
+      await destroyEvent(created.id);
+    });
+
+    it('notifies the Event Creator in-app and by email (TR-28a/b)', async () => {
+      createEventImportedNotification.mockClear();
+      const trOwnerAddedSpy = jest.spyOn(mailer, 'trOwnerAdded').mockResolvedValue();
+      const created = await createAnEvent(98_989);
+
+      expect(createEventImportedNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ id: created.id, eventId: created.eventId, ownerId: 98_989 })
+      );
+      expect(trOwnerAddedSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ id: created.id, eventId: created.eventId }),
+        98_989
+      );
+
+      trOwnerAddedSpy.mockRestore();
+      await destroyEvent(created.id);
+    });
+
+    it('defers the TR-28b and TR-2b emails until after the commit', async () => {
+      const trOwnerAddedSpy = jest.spyOn(mailer, 'trOwnerAdded').mockResolvedValue();
+      const trCollaboratorAddedSpy = jest.spyOn(mailer, 'trCollaboratorAdded').mockResolvedValue();
+      const deferred = [];
+      const created = await createEvent(
+        {
+          ownerId: 98_989,
+          regionId: 98_989,
+          pocIds: [],
+          collaboratorIds: [98_989, 11_111],
+          data: {
+            eventId: `R01-TR-${faker.string.uuid()}`,
+            owner: { id: 98_989, name: 'Owner Name' },
+          },
+        },
+        (work) => {
+          deferred.push(work);
+        }
+      );
+
+      expect(trOwnerAddedSpy).not.toHaveBeenCalled();
+      expect(trCollaboratorAddedSpy).not.toHaveBeenCalled();
+
+      await Promise.all(deferred.map((work) => work()));
+
+      expect(trOwnerAddedSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ id: created.id }),
+        98_989
+      );
+      // the owner is never emailed as a collaborator
+      expect(trCollaboratorAddedSpy).toHaveBeenCalledTimes(1);
+      expect(trCollaboratorAddedSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ id: created.id, eventId: created.eventId }),
+        11_111
+      );
+
+      trOwnerAddedSpy.mockRestore();
+      trCollaboratorAddedSpy.mockRestore();
+      await destroyEvent(created.id);
+    });
+
+    it('does not fail the save when the in-app import notification fails', async () => {
+      createEventImportedNotification.mockRejectedValueOnce(new Error('boom'));
+      const created = await createAnEvent(98_989);
+
+      expect(created.id).toBeTruthy();
+
+      await destroyEvent(created.id);
+    });
+
+    it('emails new POCs on a Regional PD event with National Centers', async () => {
+      const trPocAddedSpy = jest.spyOn(mailer, 'trPocAdded').mockResolvedValue();
+      const created = await createEvent({
+        ownerId: 98_989,
+        regionId: 98_989,
+        pocIds: [11_111, 98_989],
+        collaboratorIds: [],
+        data: {
+          eventId: `R01-TR-${faker.string.uuid()}`,
+          eventOrganizer: 'Regional PD Event (with National Centers)',
+          owner: { id: 98_989, name: 'Owner Name' },
+        },
+      });
+
+      // the owner is never notified as a POC
+      expect(trPocAddedSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ id: created.id }),
+        [11_111]
+      );
+
+      trPocAddedSpy.mockRestore();
+      await destroyEvent(created.id);
+    });
+
+    it('does not throw when the notification helper rejects', async () => {
+      createNotificationForNewPocs.mockRejectedValueOnce(new Error('boom'));
+      const errorSpy = jest.spyOn(auditLogger, 'error').mockImplementation(() => {});
+
+      const created = await createAnEvent(98_989);
+      expect(created).toHaveProperty('id');
+      expect(errorSpy).toHaveBeenCalled();
+
+      errorSpy.mockRestore();
+      await destroyEvent(created.id);
+    });
+
+    it('saves the event when a notification query fails inside the request transaction', async () => {
+      createNotificationForNewPocs.mockImplementationOnce(() =>
+        db.sequelize.query('SELECT * FROM "TableThatDoesNotExist"')
+      );
+      const errorSpy = jest.spyOn(auditLogger, 'error').mockImplementation(() => {});
+
+      // without a savepoint, the failed query aborts the transaction and the commit fails
+      const created = await db.sequelize.transaction(() => createAnEvent(98_989));
+
+      const saved = await db.EventReportPilot.findByPk(created.id);
+      expect(saved).not.toBeNull();
+      expect(errorSpy).toHaveBeenCalled();
+
+      errorSpy.mockRestore();
+      await destroyEvent(created.id);
+    });
+
     it('works', async () => {
       const created = await createAnEvent(98_989);
       expect(created).toHaveProperty('id');
       expect(created).toHaveProperty('ownerId', 98_989);
       await destroyEvent(created.id);
+    });
+
+    it('archives session notifications for each session when destroyed', async () => {
+      const created = await createAnEvent(98_989);
+      const sessions = await Promise.all([
+        db.SessionReportPilot.create({ eventId: created.id, data: {} }),
+        db.SessionReportPilot.create({ eventId: created.id, data: {} }),
+      ]);
+      archiveSessionNeedsActionNotifications.mockClear();
+      archiveSessionSubmittedNotifications.mockClear();
+
+      await destroyEvent(created.id);
+
+      expect(archiveSessionNeedsActionNotifications).toHaveBeenCalledTimes(2);
+      expect(archiveSessionSubmittedNotifications).toHaveBeenCalledTimes(2);
+      sessions.forEach((session) => {
+        expect(archiveSessionNeedsActionNotifications).toHaveBeenCalledWith(session.id, {
+          removeLink: true,
+        });
+        expect(archiveSessionSubmittedNotifications).toHaveBeenCalledWith(session.id, {
+          removeLink: true,
+        });
+      });
+      expect(await db.SessionReportPilot.count({ where: { eventId: created.id } })).toBe(0);
     });
 
     it('stores the eventId in the dedicated column and not in the JSONB data', async () => {
@@ -130,9 +331,11 @@ describe('event service', () => {
       await destroyEvent(first.id);
     });
 
-    it('throws when the eventId is missing', async () => {
+    it('throws without creating a notification when the eventId is missing', async () => {
+      createEventImportedNotification.mockClear();
+
       await expect(
-        db.EventReportPilot.create({
+        createEvent({
           ownerId: 98_989,
           regionId: 98_989,
           pocIds: [98_989],
@@ -140,6 +343,8 @@ describe('event service', () => {
           data: { status: 'active' },
         })
       ).rejects.toThrow(/eventId cannot be null/);
+
+      expect(createEventImportedNotification).not.toHaveBeenCalled();
     });
 
     // Schema validation lives in the route middleware
@@ -160,6 +365,291 @@ describe('event service', () => {
   });
 
   describe('updateEvent', () => {
+    beforeEach(() => {
+      createNotificationForNewPocs.mockReset();
+    });
+
+    it('throws instead of creating the event when it does not exist', async () => {
+      const created = await createAnEvent(98_989);
+      await destroyEvent(created.id);
+      createEventImportedNotification.mockClear();
+
+      await expect(
+        updateEvent(created.id, {
+          ownerId: 98_989,
+          pocIds: [98_989],
+          regionId: 98_989,
+          collaboratorIds: [98_989],
+          data: { eventId: created.eventId, status: 'active' },
+        })
+      ).rejects.toThrow(`Event ${created.id} not found`);
+
+      expect(await db.EventReportPilot.count({ where: { eventId: created.eventId } })).toBe(0);
+      expect(createEventImportedNotification).not.toHaveBeenCalled();
+    });
+
+    it('notifies new POCs with the previous and new POCs', async () => {
+      const created = await createAnEvent(98_989);
+      createNotificationForNewPocs.mockClear();
+
+      await updateEvent(created.id, {
+        ownerId: 98_989,
+        pocIds: [98_989, 11_111],
+        regionId: 98_989,
+        collaboratorIds: [98_989],
+        data: { status: 'active', owner: { id: 98_989, name: 'test' } },
+      });
+
+      expect(createNotificationForNewPocs).toHaveBeenCalledTimes(1);
+      const [evt, previous, current] = createNotificationForNewPocs.mock.calls[0];
+      expect(evt).toEqual(
+        expect.objectContaining({ id: created.id, eventId: created.eventId, ownerId: 98_989 })
+      );
+      expect(previous).toEqual([98_989]);
+      expect(current).toEqual([98_989, 11_111]);
+
+      await destroyEvent(created.id);
+    });
+
+    it('notifies new collaborators with the previous and new collaborators', async () => {
+      const created = await createAnEvent(98_989);
+      createNotificationForNewCollaborators.mockClear();
+
+      await updateEvent(created.id, {
+        ownerId: 98_989,
+        pocIds: [98_989],
+        regionId: 98_989,
+        collaboratorIds: [98_989, 11_111],
+        data: { status: 'active', owner: { id: 98_989, name: 'test' } },
+      });
+
+      expect(createNotificationForNewCollaborators).toHaveBeenCalledWith(
+        expect.objectContaining({ id: created.id, eventId: created.eventId, ownerId: 98_989 }),
+        [98_989],
+        [98_989, 11_111]
+      );
+
+      await destroyEvent(created.id);
+    });
+
+    it('emails only the newly added collaborators (TR-2b)', async () => {
+      const created = await createAnEvent(98_989);
+      const trCollaboratorAddedSpy = jest.spyOn(mailer, 'trCollaboratorAdded').mockResolvedValue();
+
+      await updateEvent(created.id, {
+        ownerId: 98_989,
+        pocIds: [98_989],
+        regionId: 98_989,
+        collaboratorIds: [98_989, 11_111, 11_112],
+        data: { status: 'active', owner: { id: 98_989, name: 'test' } },
+      });
+
+      expect(trCollaboratorAddedSpy).toHaveBeenCalledTimes(2);
+      [11_111, 11_112].forEach((id) => {
+        expect(trCollaboratorAddedSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ id: created.id, eventId: created.eventId }),
+          id
+        );
+      });
+
+      trCollaboratorAddedSpy.mockRestore();
+      await destroyEvent(created.id);
+    });
+
+    describe('archiving the event imported alert (TR-28a)', () => {
+      const save = (id, data) =>
+        updateEvent(id, {
+          ownerId: 98_989,
+          pocIds: [98_989],
+          regionId: 98_989,
+          collaboratorIds: [98_989],
+          data: { owner: { id: 98_989, name: 'test' }, ...data },
+        });
+
+      beforeEach(() => {
+        archiveEventImportedNotifications.mockClear();
+      });
+
+      it('archives when the event details are submitted', async () => {
+        const created = await createAnEvent(98_989);
+
+        await save(created.id, { status: 'active', eventSubmitted: true });
+        expect(archiveEventImportedNotifications).toHaveBeenCalledWith(created.id);
+
+        // a later save of submitted details does not archive again
+        archiveEventImportedNotifications.mockClear();
+        await save(created.id, { status: 'active', eventSubmitted: true });
+        expect(archiveEventImportedNotifications).not.toHaveBeenCalled();
+
+        await destroyEvent(created.id);
+      });
+
+      it('archives when the event is suspended', async () => {
+        const created = await createAnEvent(98_989);
+
+        await save(created.id, { status: TRS.SUSPENDED });
+        expect(archiveEventImportedNotifications).toHaveBeenCalledWith(created.id);
+
+        await destroyEvent(created.id);
+      });
+
+      it('does not archive on other saves', async () => {
+        const created = await createAnEvent(98_989);
+
+        await save(created.id, { status: TRS.IN_PROGRESS, eventSubmitted: false });
+        expect(archiveEventImportedNotifications).not.toHaveBeenCalled();
+
+        await destroyEvent(created.id);
+      });
+    });
+
+    it('emails only the newly added POCs', async () => {
+      const created = await createAnEvent(98_989);
+      const trPocAddedSpy = jest.spyOn(mailer, 'trPocAdded').mockResolvedValue();
+
+      await updateEvent(created.id, {
+        ownerId: 98_989,
+        pocIds: [98_989, 11_111, 11_112],
+        regionId: 98_989,
+        collaboratorIds: [98_989],
+        data: {
+          status: 'active',
+          eventOrganizer: 'Regional PD Event (with National Centers)',
+          owner: { id: 98_989, name: 'test' },
+        },
+      });
+
+      expect(trPocAddedSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ id: created.id, eventId: created.eventId }),
+        [11_111, 11_112]
+      );
+
+      trPocAddedSpy.mockRestore();
+      await destroyEvent(created.id);
+    });
+
+    it('defers the POC email until after commit so its queries cannot abort the save', async () => {
+      const created = await createAnEvent(98_989);
+      // Like the real mailer: a failed query whose error is swallowed. Inside the request
+      // transaction this would abort it, so the email must wait for the commit.
+      const trPocAddedSpy = jest.spyOn(mailer, 'trPocAdded').mockImplementation(async () => {
+        try {
+          await db.sequelize.query('SELECT * FROM "TableThatDoesNotExist"');
+        } catch {
+          // swallowed, as the mailer does
+        }
+      });
+      const deferred = [];
+
+      const updated = await db.sequelize.transaction(async () => {
+        const result = await updateEvent(
+          created.id,
+          {
+            ownerId: 98_989,
+            pocIds: [98_989, 11_111],
+            regionId: 98_989,
+            collaboratorIds: [98_989],
+            data: {
+              status: 'active',
+              eventOrganizer: 'Regional PD Event (with National Centers)',
+              owner: { id: 98_989, name: 'test' },
+            },
+          },
+          (work) => {
+            deferred.push(work);
+          }
+        );
+        expect(trPocAddedSpy).not.toHaveBeenCalled();
+        return result;
+      });
+      await Promise.all(deferred.map((work) => work()));
+
+      expect(updated.pocIds).toEqual([98_989, 11_111]);
+      expect(trPocAddedSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ id: created.id }),
+        [11_111]
+      );
+
+      trPocAddedSpy.mockRestore();
+      await destroyEvent(created.id);
+    });
+
+    it('emails a POC once when overlapping saves both add them', async () => {
+      const created = await createAnEvent(98_989);
+      const trPocAddedSpy = jest.spyOn(mailer, 'trPocAdded').mockResolvedValue();
+      const request = {
+        ownerId: 98_989,
+        pocIds: [98_989, 11_111],
+        regionId: 98_989,
+        collaboratorIds: [98_989],
+        data: {
+          status: 'active',
+          eventOrganizer: 'Regional PD Event (with National Centers)',
+          owner: { id: 98_989, name: 'test' },
+        },
+      };
+      const deferred = [];
+      const save = () =>
+        db.sequelize.transaction(() =>
+          updateEvent(created.id, structuredClone(request), (work) => {
+            deferred.push(work);
+          })
+        );
+
+      await Promise.all([save(), save()]);
+      await Promise.all(deferred.map((work) => work()));
+
+      const emailed = trPocAddedSpy.mock.calls.flatMap(([, newPocIds]) => newPocIds);
+      expect(emailed).toEqual([11_111]);
+
+      trPocAddedSpy.mockRestore();
+      await destroyEvent(created.id);
+    });
+
+    it('does not email POCs on events without National Centers', async () => {
+      const created = await createAnEvent(98_989);
+      const trPocAddedSpy = jest.spyOn(mailer, 'trPocAdded').mockResolvedValue();
+
+      await updateEvent(created.id, {
+        ownerId: 98_989,
+        pocIds: [11_111],
+        regionId: 98_989,
+        collaboratorIds: [98_989],
+        data: {
+          status: 'active',
+          eventOrganizer: 'Regional TTA Hosted Event (no National Centers)',
+        },
+      });
+
+      expect(trPocAddedSpy).toHaveBeenCalledWith(expect.anything(), []);
+
+      trPocAddedSpy.mockRestore();
+      await destroyEvent(created.id);
+    });
+
+    it('does not throw when the notification helper rejects', async () => {
+      const created = await createAnEvent(98_989);
+      createNotificationForNewPocs.mockRejectedValueOnce(new Error('boom'));
+      const errorSpy = jest.spyOn(auditLogger, 'error').mockImplementation(() => {});
+
+      const updated = await updateEvent(created.id, {
+        ownerId: 98_989,
+        pocIds: [11_111],
+        regionId: 98_989,
+        collaboratorIds: [98_989],
+        data: { status: 'active' },
+      });
+
+      expect(updated).toHaveProperty('id', created.id);
+      expect(errorSpy).toHaveBeenCalledWith(
+        `Error creating POC added notifications for event ${created.id}:`,
+        expect.any(Error)
+      );
+
+      errorSpy.mockRestore();
+      await destroyEvent(created.id);
+    });
+
     it('works', async () => {
       const created = await createAnEvent(98_989);
 
@@ -314,24 +804,6 @@ describe('event service', () => {
       await destroyEvent(created.id);
       await db.User.destroy({ where: { id: newOwner.id } });
     });
-    it('creates a new event when the id cannot be found', async () => {
-      const found = await findEventByDbId(99_999);
-      expect(found).toBeNull();
-
-      const updated = await updateEvent(99_999, {
-        ownerId: 123,
-        pocIds: [123],
-        regionId: 123,
-        collaboratorIds: [123],
-        data: { eventId: `R01-TR-${faker.string.uuid()}` },
-      });
-
-      expect(updated).toHaveProperty('id');
-      expect(updated).toHaveProperty('ownerId', 123);
-
-      await destroyEvent(updated.id);
-    });
-
     it('calls trEventComplete when status is updated to COMPLETE', async () => {
       const created = await createAnEvent(98_989);
 
@@ -455,6 +927,31 @@ describe('event service', () => {
       // Display dates are re-derived from the columns (MM/DD/YYYY), not the stale JSONB.
       expect(session.data.startDate).toBe('03/15/2024');
       expect(session.data.endDate).toBe('03/16/2024');
+
+      await db.SessionReportPilot.destroy({ where: { id: sessionReport.id } });
+      await destroyEvent(created.id);
+    });
+
+    it('findEventBySmartsheetId omits sessions only when includeSessions is false', async () => {
+      const created = await createAnEvent(98_989);
+      const sessionReport = await db.SessionReportPilot.create({
+        eventId: created.id,
+        data: { sessionName: 'Smartsheet session' },
+      });
+
+      const [withoutSessions, withSessions] = await Promise.all([
+        findEventBySmartsheetId(created.eventId, [{}], { includeSessions: false }),
+        findEventBySmartsheetId(created.eventId),
+      ]);
+
+      expect(withoutSessions.sessionReports).toEqual([]);
+      expect(withoutSessions).toHaveProperty('ownerId', 98_989);
+      expect(withoutSessions).toHaveProperty('regionId', 98_989);
+      expect(withoutSessions).toHaveProperty('eventId', created.eventId);
+      expect(withoutSessions.data).toHaveProperty('status');
+
+      expect(withSessions.sessionReports).toHaveLength(1);
+      expect(withSessions.sessionReports[0]).toHaveProperty('id', sessionReport.id);
 
       await db.SessionReportPilot.destroy({ where: { id: sessionReport.id } });
       await destroyEvent(created.id);
@@ -598,6 +1095,33 @@ describe('event service', () => {
       await destroyEvent(found[0].id);
       await destroyEvent(found[1].id);
       await destroyEvent(found[2].id);
+    });
+
+    it('findEventHelperBlob paginates and countEventHelperBlob counts all matches', async () => {
+      const created = await Promise.all(
+        ['A', 'B', 'C'].map((eventId) =>
+          createAnEventWithData(11_111, { eventId, status: TRS.NOT_STARTED })
+        )
+      );
+      const options = {
+        key: 'status',
+        value: TRS.NOT_STARTED,
+        regions: [],
+        allowNull: true,
+        scopes: [{ id: created.map((e) => e.id) }],
+      };
+
+      const [page, count] = await Promise.all([
+        findEventHelperBlob({ ...options, limit: 2, offset: 1 }),
+        countEventHelperBlob(options),
+      ]);
+
+      expect(count).toBe(3);
+      expect(page).toHaveLength(2);
+      expect(page[0]).toHaveProperty('eventId', 'B');
+      expect(page[1]).toHaveProperty('eventId', 'C');
+
+      await Promise.all(created.map((e) => destroyEvent(e.id)));
     });
 
     it('findEventHelperBlob use scopes', async () => {
@@ -940,6 +1464,39 @@ ${email},${eventId},${eventTitle},${typeOfEvent},${ncTwo.name},${trainingType},$
       });
     });
 
+    it('notifies newly added POCs on import without failing the import on error', async () => {
+      createNotificationForNewPocs.mockReset();
+      createNotificationForNewPocs.mockRejectedValueOnce(new Error('boom'));
+
+      const result = await csvImport(Buffer.from(buildImport(email, `${eventId}-poc`)));
+
+      expect(result.errors).toEqual([]);
+      expect(result.count).toEqual(1);
+      expect(createNotificationForNewPocs).toHaveBeenCalledTimes(1);
+      const [evt, previous, current] = createNotificationForNewPocs.mock.calls[0];
+      expect(evt.eventId).toEqual(`${eventId}-poc`);
+      expect(previous).toEqual([]);
+      expect(current).toEqual([pocId]);
+    });
+
+    it('notifies the Event Creator of the imported Training Report (TR-28a/b)', async () => {
+      createEventImportedNotification.mockClear();
+      const trOwnerAddedSpy = jest.spyOn(mailer, 'trOwnerAdded').mockResolvedValue();
+
+      const result = await csvImport(Buffer.from(buildImport(email, `${eventId}-owner`)));
+
+      expect(result.count).toEqual(1);
+      expect(createEventImportedNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ eventId: `${eventId}-owner`, ownerId: userId })
+      );
+      expect(trOwnerAddedSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ eventId: `${eventId}-owner` }),
+        userId
+      );
+
+      trOwnerAddedSpy.mockRestore();
+    });
+
     it('imports good data correctly', async () => {
       const result = await csvImport(buffer);
 
@@ -1228,6 +1785,17 @@ ${reportId},${eventTitle},${typeOfEvent},${ncTwo.name},${trainingType},${reasons
   });
 
   describe('destroyEvent', () => {
+    it('archives the event imported alert and clears its link (TR-28a)', async () => {
+      const created = await createAnEvent(98_989);
+      archiveEventImportedNotifications.mockClear();
+
+      await destroyEvent(created.id);
+
+      expect(archiveEventImportedNotifications).toHaveBeenCalledWith(created.id, {
+        removeLink: true,
+      });
+    });
+
     it('logs an error when deleting session reports fails', async () => {
       const eventId = 12345;
 

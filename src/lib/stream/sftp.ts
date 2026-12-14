@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { Client } from 'ssh2';
 import type { Readable } from 'stream';
 import { auditLogger } from '../../logger';
@@ -10,7 +11,59 @@ interface ConnectConfig {
   privateKey?: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   algorithms?: Record<string, any>;
+  // Expected SHA256 fingerprint of the server's host key. Accepts the `ssh-keygen -l`
+  // form (`SHA256:<base64>`), bare base64, or 64 hex characters.
+  hostKeySha256?: string;
+  // Hash algorithm ssh2 applies to the host key before calling hostVerifier. Defaults to
+  // 'sha256' so the verifier always receives a hex digest string, never a raw Buffer.
+  hostHash?: string;
   hostVerifier?: (hashedKey: string, callback: (response) => void) => boolean;
+}
+
+const SHA256_BYTES = 32;
+
+/**
+ * Parses a SHA256 host key fingerprint into its raw digest bytes.
+ *
+ * @param fingerprint - `SHA256:<base64>` (as printed by `ssh-keygen -l`), bare base64
+ * (padding optional), or a 64 character hex string.
+ * @returns The 32 byte digest, or null when the value is not a valid SHA256 fingerprint.
+ */
+function parseSha256Fingerprint(fingerprint: string | undefined | null): Buffer | null {
+  if (!fingerprint) return null;
+  const value = fingerprint.trim().replace(/^SHA256:/i, '');
+  if (value.length === 0) return null;
+
+  if (/^[0-9a-f]{64}$/i.test(value)) {
+    return Buffer.from(value, 'hex');
+  }
+
+  if (/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+    const digest = Buffer.from(value, 'base64');
+    return digest.length === SHA256_BYTES ? digest : null;
+  }
+
+  return null;
+}
+
+/**
+ * Builds an ssh2 `hostVerifier` that only accepts a host key whose SHA256 digest matches
+ * the pinned fingerprint. Used together with `hostHash: 'sha256'`, so ssh2 passes the
+ * digest as a hex string.
+ */
+function pinnedHostVerifier(host: string, expected: Buffer): (hashedKey: string) => boolean {
+  return (hashedKey: string) => {
+    const actual = Buffer.from(hashedKey ?? '', 'hex');
+    const matches = actual.length === expected.length && timingSafeEqual(actual, expected);
+    if (!matches) {
+      auditLogger.error(
+        `SFTP host key verification failed for ${host}: received SHA256:${actual
+          .toString('base64')
+          .replace(/=+$/, '')}, which does not match the pinned fingerprint`
+      );
+    }
+    return matches;
+  };
 }
 
 interface ListFileOptions {
@@ -162,6 +215,38 @@ class SftpClient {
           resolve();
           return;
         }
+
+        const {
+          algorithms = {
+            serverHostKey: ['ssh-ed25519', 'ecdsa-sha2-nistp256', 'rsa-sha2-512', 'rsa-sha2-256'],
+          },
+          hostKeySha256,
+          hostHash,
+          hostVerifier,
+          ...connectionSettings
+        } = this.connectionSettings;
+
+        // Never connect without verifying the server's host key. A caller-supplied verifier
+        // takes precedence; otherwise the host key must match the pinned SHA256 fingerprint.
+        let verification: Pick<ConnectConfig, 'hostHash' | 'hostVerifier'>;
+        if (typeof hostVerifier === 'function') {
+          verification = { hostHash: hostHash ?? 'sha256', hostVerifier };
+        } else {
+          const expected = parseSha256Fingerprint(hostKeySha256);
+          if (!expected) {
+            const message = hostKeySha256
+              ? `SFTP host key fingerprint for ${connectionSettings.host} is not a valid SHA256 fingerprint; refusing to connect`
+              : `No SFTP host key fingerprint is configured for ${connectionSettings.host}; refusing to connect`;
+            auditLogger.error(message);
+            reject(new Error(message));
+            return;
+          }
+          verification = {
+            hostHash: 'sha256',
+            hostVerifier: pinnedHostVerifier(connectionSettings.host, expected),
+          };
+        }
+
         this.detachListeners();
 
         // Create a new Client instance if the previous one is unusable
@@ -191,23 +276,11 @@ class SftpClient {
             }
           });
 
-        const {
-          algorithms = {
-            serverHostKey: ['ssh-ed25519', 'ecdsa-sha2-nistp256', 'rsa-sha2-512', 'rsa-sha2-256'],
-          },
-          hostVerifier = () => true,
-          ...connectionSettings
-        } = this.connectionSettings;
-
         // Attempt to connect with the new Client instance
         this.client.connect({
           ...connectionSettings,
           algorithms,
-          // Accept any hashedKey
-          hostVerifier: (_hashedKey, callback) => {
-            callback(true);
-            return true;
-          },
+          ...verification,
         });
       } catch (err) {
         reject(err.message);
@@ -376,5 +449,6 @@ class SftpClient {
   }
 }
 
+export { parseSha256Fingerprint };
 export default SftpClient; // Export the FtpClient class as the default export
 export type { ConnectConfig as SFTPSettings, FileInfo, FileListing }; // Export the FileInfo interface

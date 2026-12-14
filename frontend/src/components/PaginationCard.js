@@ -26,6 +26,7 @@ function PaginationCard({
   allOptionValue,
   hidePagination,
   className,
+  legend,
 }) {
   const el = useRef();
   const isMobile = useMediaQuery({ maxWidth: MAX_WIDTH_MOBILE });
@@ -86,7 +87,7 @@ function PaginationCard({
       className={`smart-hub--pagination-card flex-align-self-end display-block ${className}`.trim()}
     >
       {!hideInfo && (
-        <div className="smart-hub--pagination-card--contents--info display-flex flex-1 flex-align-center">
+        <div className="smart-hub--pagination-card--contents--info display-flex flex-wrap flex-1 flex-align-center">
           {perPageChange ? (
             <div className="display-flex flex-align-center flex-justify">
               <Label
@@ -113,11 +114,19 @@ function PaginationCard({
           ) : null}
           {!noXofX && (totalCount > 0 || !hideCountHeaderOnEmpty) && (
             <span
-              className={totalPages < 2 ? 'margin-right-1' : ''}
+              className={`smart-hub--pagination-card--count ${totalPages < 2 ? 'margin-right-1' : ''}`.trim()}
               data-testid="pagination-card-count-header"
             >
               {getPageInfo(offset, totalCount, currentPage, perPage)}
             </span>
+          )}
+          {legend && (
+            <div
+              className="smart-hub--pagination-card--legend display-flex flex-align-center margin-left-2 tablet:margin-left-4"
+              data-testid="pagination-card-legend"
+            >
+              {legend}
+            </div>
           )}
         </div>
       )}
@@ -152,6 +161,7 @@ PaginationCard.propTypes = {
   allOptionValue: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
   hidePagination: PropTypes.bool,
   className: PropTypes.string,
+  legend: PropTypes.node,
 };
 
 PaginationCard.defaultProps = {
@@ -170,6 +180,7 @@ PaginationCard.defaultProps = {
   allOptionValue: undefined,
   hidePagination: false,
   className: '',
+  legend: null,
 };
 
 export default PaginationCard;

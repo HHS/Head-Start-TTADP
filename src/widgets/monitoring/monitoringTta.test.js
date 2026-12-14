@@ -2194,6 +2194,7 @@ describe('monitoringTta', () => {
           recipientId: expect.any(Number),
           recipientName: expect.any(String),
           citation: expect.any(String),
+          reviewNames: expect.any(String),
           status: expect.any(String),
           findingType: expect.any(String),
           category: expect.any(String),
@@ -2205,6 +2206,20 @@ describe('monitoringTta', () => {
       // lastTTADate is string or null
       expect(row.lastTTADate === null || typeof row.lastTTADate === 'string').toBe(true);
     }
+
+    const primaryRecipient = fixture.recipients[0];
+    const deficiencyRow = rows.find(
+      (row) => row.citation === '1302.12' && row.recipientId === primaryRecipient.id
+    );
+    const noncomplianceRow = rows.find(
+      (row) => row.citation === '1302.10' && row.recipientId === primaryRecipient.id
+    );
+
+    // Multiple reviews are newline-joined, most recent review received first
+    expect(deficiencyRow.reviewNames).toBe(
+      `Deficiency FA-1 Review ${TEST_KEY}\nDeficiency Follow-up Review ${TEST_KEY}`
+    );
+    expect(noncomplianceRow.reviewNames).toBe(`Noncompliance Review ${TEST_KEY}`);
   });
 
   it('monitoringTtaCsvGenerator paginates — small page size yields same rows as large', async () => {

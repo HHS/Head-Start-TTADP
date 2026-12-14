@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import './Tooltip.scss';
 
@@ -24,6 +24,15 @@ export default function Tooltip({
   const onClick = () => {
     setShowTooltip(!showTooltip);
   };
+
+  useEffect(() => {
+    if (!showTooltip) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setShowTooltip(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [showTooltip]);
 
   return (
     <span className={cssClasses} data-testid="tooltip">

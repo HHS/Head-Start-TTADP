@@ -5,11 +5,12 @@
 ### Prerequisites
 
 1. Install Docker Desktop (or Docker Engine + Compose v2).
-2. Install Node using the version in `.nvmrc` (`24.21.0`).
-3. Install Yarn 1.x for that Node version to match the pinned `packageManager` (`yarn@1.22.22`): `npm install -g yarn@1.22.22`.
+2. Install Node using the version in `.nvmrc` (`24.22.3`).
+3. Install a global `yarn` command for that Node version: `npm install -g yarn@1.22.22`. The repository pins Yarn 4 (`packageManager: yarn@4.18.1`) and commits that release under `.yarn/releases/`; `yarnPath` in `.yarnrc.yml` makes the global `yarn` hand off to it, so `yarn --version` in the repository prints `4.18.1`.
 4. Install [Taskfile](https://taskfile.dev/) for advanced workflows.
 5. Copy `.env.example` to `.env` and set required values (notably `AUTH_CLIENT_ID`).
-6. Confirm the tools are available (`task`, `node`, `yarn`, `docker`).
+6. Set `FONTAWESOME_NPM_AUTH_TOKEN` in your shell before installing frontend dependencies. `.yarnrc.yml` reads it to authenticate to the FontAwesome Pro registry; without it, the frontend install fails with `YN0041: Invalid authentication`.
+7. Confirm the tools are available (`task`, `node`, `yarn`, `docker`).
 
 > **nvm gotcha:** Global packages (including Yarn) are installed per Node version and do not carry over when you switch versions. If `yarn` reports "command not found" after switching Node versions, reinstall it for the active version with `npm install -g yarn@1.22.22`, or copy globals when installing a new version via `nvm install <version> --reinstall-packages-from=current`.
 
@@ -47,14 +48,12 @@ If you need internals, Yarn `docker:*` scripts are wrappers around Taskfile comm
 
 This repo uses [Biome](https://biomejs.dev/) for linting.
 Configuration is in [`biome.json`](../../biome.json)
-
 - Run lint on all files: `yarn lint`
 - Apply auto-fixes and auto-formatting: `yarn lint:fix`
 
 ### ShellCheck
 
 This repo uses [ShellCheck](https://www.shellcheck.net/) for tracked Bash scripts, including `.sh` files and extensionless files with a Bash shebang. Generated, vendor, and dependency paths are excluded. The project command fails on ShellCheck warnings and errors.
-
 - Install ShellCheck locally: `brew install shellcheck` on macOS, or use your package manager's `shellcheck` package.
 - Run Bash lint: `yarn lint:shell`
 
@@ -83,14 +82,23 @@ Dependabot checks the root and frontend packages each Monday. Production and dev
 
 When a vulnerability can be resolved with a minor or patch update, review the Dependabot pull request and verify the normal CI suite. If remediation requires a major update, create planned engineering work, review the migration guidance, and run tests for the affected behavior before merging. Continue tracking the finding through the GitHub alert and Slack digest until it is resolved.
 
-If a production finding cannot be fixed immediately, assess whether it is reachable and document the temporary exception in the applicable `yarn-audit-known-issues` file. Do not baseline a finding solely to make CI pass; remove the exception after remediation.
+`yarn deps:audit` runs `tools/run-yarn-audit.js` in the repository root and in `frontend/`. The script runs `yarn npm audit --recursive --environment production --no-deprecations --severity low --json` and fails on any advisory that is not listed in that package's `yarn-audit-known-issues` file. Entries are matched by advisory (GHSA ID), package, and installed version, so a new advisory for an already-listed package version still fails. The script also fails when the audit itself fails (for example, a registry or network error) instead of treating empty output as a clean result.
+
+If a production finding cannot be fixed immediately, assess whether it is reachable and document the temporary exception in the applicable `yarn-audit-known-issues` file by adding that advisory's line from the `yarn npm audit` output above. Then run `yarn security:sca:baseline` and `yarn security:sca:pending` so the SCA baselines and `security/dependencies/pending-observations.json` record it (see [security/README.md](../../security/README.md)). Do not baseline a finding solely to make CI pass; remove the exception after remediation.
 
 ## Precommit hooks
 
 Our CI will fail if code is committed that does not pass Biome linting. This repo includes a pre-commit hook in `.githooks/pre-commit`.
 
-If you are not using custom hooks:
+Besides running Biome on staged files, the hook runs two safety checks that CI also runs, so problems are caught before a commit or PR:
+- **Data file guard** (`tools/validate-data-file-guard.js --staged`): blocks staged HSES data extracts and staff email addresses in data files (`.csv`, `.xml`, `.tsv`).
+- **Secret-printing check** (`tools/checkSecretPrinting.js`): blocks scripts and the CircleCI config that print the environment or secret values, because CircleCI logs are public. It runs when files under `automation/`, `bin/` or the CircleCI config are staged. See [Secret-Printing Check](./circle-ci.md#secret-printing-check).
 
+The hook runs both checks last, after Biome has formatted and re-staged your files, and both read the git index (what will be committed), not the working tree. So an unstaged edit or an unstaged exception can't change the result, but an edit to a staged file is pulled into the index by the hook's re-staging and is checked. If a check blocks the commit, run `git restore --staged <file>` for the files it names.
+
+Neither check prints the offending text. The hook is a convenience: CI is the enforced check, and `git commit --no-verify` skips the hook but not CI.
+
+If you are not using custom hooks:
 1. `chmod 755 .githooks/pre-commit`
 2. `git config core.hooksPath .githooks`
 
@@ -99,7 +107,6 @@ If you are not using custom hooks:
 Make sure you have access to cloud.gov spaces and required credentials.
 
 On macOS:
-
 1. Install cloud foundry cli: `brew install cloudfoundry/tap/cf-cli@8`
 2. `cf login -a api.fr.cloud.gov --sso`
 3. `bash ./bin/latest_backup.sh`

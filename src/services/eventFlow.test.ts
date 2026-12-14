@@ -1,5 +1,8 @@
 import {
   FACILITATION_NATIONAL_CENTER,
+  getAddedUserIds,
+  getNewPocIds,
+  getSessionNeedsActionPocIds,
   isNationalCenterFacilitator,
   isNationalCenterUser,
   isSessionSubmitted,
@@ -55,6 +58,51 @@ const buildSession = (
 });
 
 describe('eventFlow', () => {
+  describe('getAddedUserIds', () => {
+    it('returns users added on the save, without the owner or duplicates', () => {
+      expect(getAddedUserIds(1, [2], [1, 2, 3, 3, 4])).toEqual([3, 4]);
+    });
+
+    it('handles missing lists', () => {
+      expect(getAddedUserIds(1, null, [2])).toEqual([2]);
+      expect(getAddedUserIds(1, [2], undefined)).toEqual([]);
+    });
+  });
+
+  describe('getNewPocIds', () => {
+    it('returns new POCs only on Regional PD events with National Centers', () => {
+      const event = { ownerId: 1, data: { eventOrganizer: REGIONAL_PD_WITH_NATIONAL_CENTERS } };
+      expect(getNewPocIds(event, [2], [1, 2, 3])).toEqual([3]);
+      expect(getNewPocIds({ ownerId: 1, data: { eventOrganizer: 'other' } }, [], [3])).toEqual([]);
+      expect(getNewPocIds({ ownerId: 1, data: null }, [], [3])).toEqual([]);
+    });
+  });
+
+  describe('getSessionNeedsActionPocIds', () => {
+    const event = {
+      ownerId: 1,
+      collaboratorIds: [2],
+      pocIds: [1, 2, 3, 3],
+      data: { eventOrganizer: REGIONAL_PD_WITH_NATIONAL_CENTERS },
+    };
+
+    it('returns POCs who are not the owner or a collaborator, once each', () => {
+      expect(getSessionNeedsActionPocIds(event)).toEqual([3]);
+      expect(getSessionNeedsActionPocIds({ ...event, collaboratorIds: null })).toEqual([2, 3]);
+      expect(getSessionNeedsActionPocIds({ ...event, pocIds: null })).toEqual([]);
+    });
+
+    it('returns nothing on events without National Centers', () => {
+      expect(
+        getSessionNeedsActionPocIds({
+          ...event,
+          data: { eventOrganizer: 'Regional TTA Hosted Event (no National Centers)' },
+        })
+      ).toEqual([]);
+      expect(getSessionNeedsActionPocIds({ ...event, data: null })).toEqual([]);
+    });
+  });
+
   describe('constants', () => {
     it('exposes the expected string values', () => {
       expect(REGIONAL_PD_WITH_NATIONAL_CENTERS).toBe('Regional PD Event (with National Centers)');

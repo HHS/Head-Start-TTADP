@@ -232,6 +232,34 @@ describe('QA Dashboard page', () => {
     });
   });
 
+  it('only offers the supported filters', async () => {
+    renderQADashboard();
+
+    expect(await screen.findByText('Quality assurance dashboard')).toBeVisible();
+
+    userEvent.click(await screen.findByRole('button', { name: /open filters for this page/i }));
+    userEvent.click(await screen.findByRole('button', { name: /add new filter/i }));
+
+    const selectFilters = screen.queryAllByLabelText(/select a filter/i);
+    const select = selectFilters[selectFilters.length - 1];
+    const optionValues = Array.from(select.querySelectorAll('option'))
+      .map((option) => option.value)
+      .filter(Boolean);
+
+    expect(optionValues.sort()).toEqual(
+      [
+        'activityReportGoalResponse',
+        'goalName',
+        'group',
+        'programType',
+        'region',
+        'stateCode',
+        'topic',
+        'ttaType',
+      ].sort()
+    );
+  });
+
   it('removes region filter when user has only one region', async () => {
     const u = {
       homeRegionId: 14,

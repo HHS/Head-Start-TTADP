@@ -8,7 +8,18 @@ Retrieve database backups from a Cloud Foundry S3 service instance.
 - Generate presigned URLs (1-hour expiration)
 - List backups with metadata (format, size, age, checksum presence)
 - Delete backup files from S3
-- Delete service keys older than 6 hours
+- Deletes the service key it creates when it exits, including on errors and Ctrl-C
+- Deletes this service's script keys older than one day on every run
+
+## Service keys
+
+Each run creates a cloud.gov service key named `<service>-key-<cf user>-<YYYYMMDD>`. The key holds AWS credentials that can read and delete every backup in the bucket, from any machine, and it does not expire. The script deletes the key when it exits, so no credentials are left behind.
+
+Two cases keep the key:
+- `--generate-urls`: presigned URLs stop working once the key that signed them is deleted, so the key is kept until a later run removes it.
+- `--keep-key`: keeps the key on purpose, for example to run several commands in a row.
+
+Kept keys are deleted by the next run once they are more than one day old. Keys with other names are never touched.
 
 ## Prerequisites
 
@@ -40,8 +51,9 @@ cf target -s ttahub-prod
 | `-g, --generate-urls` | Output presigned URLs | - |
 | `-e, --erase-file <file>` | Delete file from S3 | - |
 | `-f, --specific-file <file>` | Target specific file | Latest |
-| `-k, --delete-keys` | Remove keys >6h old | - |
-| `-a, --allow-deletion` | Allow service key cleanup | - |
+| `-k, --delete-keys` | Only remove script keys older than one day | - |
+| `--keep-key` | Keep this run's service key | - |
+| `-a, --allow-deletion` | Delete this run's service key on exit | Default |
 | `-n, --service-name <name>` | CF S3 service instance | `ttahub-db-backups` |
 | `-s, --s3-folder <path>` | S3 folder path | `production` |
 | `-h, --help` | Show usage | - |
@@ -59,10 +71,11 @@ cf target -s ttahub-prod
 ```
 
 
-**Get presigned download URLs for latest backup and delete service key:**
+**Get presigned download URLs for the latest backup:**
 ```bash
-./latest_backup.sh --generate-urls -a
+./latest_backup.sh --generate-urls
 # Outputs 4 URLs: backup file, password, MD5, SHA-256
+# Keeps the service key so the URLs work for their 1 hour lifetime
 ```
 
 **List all available backups:**

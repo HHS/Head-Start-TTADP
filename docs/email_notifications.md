@@ -140,6 +140,7 @@ Triggered synchronously by an application event, processed once per job.
 | `RECIPIENT_REPORT_APPROVED` | `programSpecialistRecipientReportApprovedNotification` | `notifyRecipientReportApproved` | `recipient_report_approved` |
 | `COLLABORATOR_REPORT_SUBMITTED_FOR_REVIEW` | `collaboratorReportSubmittedForReviewNotification` | `notifyCollaboratorReportSubmittedForReview` | `collaborator_report_submitted_for_review` |
 | `CREATOR_REPORT_SUBMITTED_FOR_REVIEW` | `creatorReportSubmittedForReviewNotification` | `notifyCreatorReportSubmittedForReview` | `creator_report_submitted_for_review` (uses "Revised Activity Report ..." wording when resubmitted from `needs_action`) |
+| `MONITORING_DETAILS_ADDED` | `monitoringDetailsAddedNotification` | `notifyMonitoringDetailsAdded` | `monitoring_details_added` (one email per user per recipient/monitoring report; sent to TTAC/ECM/GSM users whose home region matches, after the monitoring fact table refresh — see `src/services/monitoringDeliveryNotifications.ts`) |
 
 All instant handlers share the same shape:
 
@@ -154,7 +155,11 @@ export const notifyXxx = (job, transport = defaultTransport) => {
 
 ### Digest notifications
 
-Collected by a cron job (`src/lib/cron.js`) and queued as individual user jobs. All digest jobs are processed by the single `notifyDigest` handler using the shared `digest` / `digest_empty` templates.
+Collected by a cron job (`src/lib/cron.js`) and queued as individual user jobs. All digest jobs are processed by the single `notifyDigest` handler using the shared `digest` / `digest_empty` templates. Each digest type adds a `when` case with its intro line to `digest/html.pug` and its subject to `digest/subject.pug` (and to `digest_empty` unless it sets `skipEmpty`).
+
+Optional `DIGEST_CONFIG` fields:
+- `reportLink` — `(report) => path` for each listed item's link; defaults to `/activity-reports/:id`.
+- `skipEmpty` — when `true`, users whose fetcher returns nothing are not enqueued (no `digest_empty` email).
 
 **Standard digests** (auto-discovered by cron via `DIGEST_CONFIG`):
 
@@ -166,8 +171,16 @@ Collected by a cron job (`src/lib/cron.js`) and queued as individual user jobs. 
 | `APPROVAL` | `APPROVED_DIGEST` | `emailWhenReportApproval` |
 | `COLLABORATOR_REPORT_SUBMITTED_FOR_REVIEW` | `COLLABORATOR_REPORT_SUBMITTED_FOR_REVIEW_DIGEST` | `emailWhenCollaboratorReportSubmittedForReview` |
 | `CREATOR_REPORT_SUBMITTED_FOR_REVIEW` | `CREATOR_REPORT_SUBMITTED_FOR_REVIEW_DIGEST` | `emailWhenCreatorReportSubmittedForReview` |
+| `ADDED_AS_POC_TRAINING_REPORT` | `TRAINING_REPORT_POC_ADDED_DIGEST` | `emailWhenAddedAsPocTrainingReport` |
+| `ADDED_AS_COLLABORATOR_TRAINING_REPORT` | `TRAINING_REPORT_COLLABORATOR_ADDED_DIGEST` | `emailWhenAddedAsCollaboratorTrainingReport` |
+| `SESSION_REVIEW_REQUESTED_TRAINING_REPORT` | `TRAINING_REPORT_SESSION_SUBMITTED_DIGEST` | `emailWhenSessionReviewRequestedTrainingReport` |
+| `SESSION_CHANGES_REQUESTED_TRAINING_REPORT` | `TRAINING_REPORT_SESSION_NEEDS_ACTION_DIGEST` | `emailWhenSessionChangesRequestedTrainingReport` (TR-22: sessions still in needs action on TRs the user created, collaborates on or is a Regional point of contact for, linking to the session form) |
+| `EVENT_IMPORTED_TRAINING_REPORT` | `TRAINING_REPORT_EVENT_IMPORTED_DIGEST` | `emailWhenEventImportedTrainingReport` (TR-28c: Training Reports imported where the user is the Event Creator, linking to the event summary; suspended events are skipped) |
+| `MONITORING_DETAILS_ADDED` | `MONITORING_DETAILS_ADDED_DIGEST` | `emailWhenMonitoringDetailsAdded` (lists recipients with monitoring reports the Hub detected in the user's home region, from `MonitoringReportDeliveries`; TTAC/ECM/GSM users only; `skipEmpty`) |
 
-**Special digest** (`recipientApprovedDigest`) — runs the same cron window but uses raw SQL to look up program specialists; it is not part of `DIGEST_CONFIG` and must be invoked explicitly in `runDigestJob`.
+Digest reports link to `/activity-reports/:id` unless the `DIGEST_CONFIG` entry sets `reportLink`; Training Report digests link to `/training-report/view/:displayId`, and monitoring digests link to the recipient's RTR monitoring tab. Training Report fetchers live in `src/services/trainingReportDigests.ts`. The POC and collaborator digests read the `ZALEventReportPilots` audit log; the event imported digest reads `EventReportPilots.createdAt`; the session submitted digest reads `SessionReportPilots.submittedAt`, which `updateSession` sets on each submission and resubmission, and the session changes requested digest reads `SessionReportPilots.needsActionAt`, which `updateSession` sets each time the approver requests changes. Audit rows for updates hold only the changed columns, each JSON-encoded as a string, so array columns are decoded before they are compared.
+
+**Special digest** (`recipientApprovedDigest`) — runs the same cron window but uses raw SQL to look up program specialists; it is not part of `DIGEST_CONFIG` and must be invoked explicitly in `sendEmailDigests`.
 
 #### Cron schedule
 
@@ -177,9 +190,17 @@ Collected by a cron job (`src/lib/cron.js`) and queued as individual user jobs. 
 | Weekly | 4:05 PM ET, Fridays | `this week` | — |
 | Monthly | 4:10 PM ET, 28th–31st | `this month` | Skips non-last-day-of-month |
 
+#### Running digests manually
+
+`POST /api/admin/email-testing/digests/:frequency` (`daily`, `weekly` or `monthly`) runs `sendEmailDigests` on demand. It is admin-only and returns 403 unless `isNonProductionEnvironment()` (`src/envParser.js`) recognizes `TTA_SMART_HUB_URI` as a local, dev or staging host. Manual monthly runs skip the last-day-of-month check, and manual daily runs also send TR task-due alerts when `SEND_TRAININGREPORTTASKDUENOTIFICATION === 'true'`. The run is not atomic: if it fails partway, digests already queued still go out.
+
 ### Training report notifications
 
-Queued by TR-lifecycle functions (`trCollaboratorAdded`, `trOwnerAdded`, `trSessionCreated`, `trEventComplete`) and by the `trainingReportTaskDueNotifications` digest function. All are processed by `sendTrainingReportNotification` which uses `SEND_NOTIFICATIONS === 'true' && !CI` as its guard.
+Queued by TR-lifecycle functions (`trCollaboratorAdded`, `trOwnerAdded`, `trPocAdded`, `trSessionCreated`, `trEventComplete`) and by the `trainingReportTaskDueNotifications` digest function. All are processed by `sendTrainingReportNotification` which uses `SEND_NOTIFICATIONS === 'true' && !CI` as its guard.
+
+When the Session Approver requests changes, `src/routes/sessionReports/handlers.ts` sends `tr_session_changes_requested` after the request commits to the Event Creator (`trSessionChangesRequested`, TR-4b), each Event Collaborator (`trSessionChangesRequestedToCollaborators`, TR-4d), and each Regional point of contact who is not also the creator or a collaborator (`trSessionChangesRequestedToPocs`, TR-4f), provided their `emailWhenSessionChangesRequestedTrainingReport` setting is `immediately`.
+
+`trOwnerAdded` (TR-28b, template `tr_event_imported`) and `trCollaboratorAdded` (TR-2b, template `tr_collaborator_added`) are called by the event service (`src/services/event.ts`) after the request commits, not from model hooks: `trOwnerAdded` when an event is created by `createEvent` (`POST /api/events`) or the CSV import, and `trCollaboratorAdded` for each collaborator added on create or update. Each sends only when the recipient's setting (`emailWhenEventImportedTrainingReport` or `emailWhenAddedAsCollaboratorTrainingReport`) is `immediately`. `emailWhenEventImportedTrainingReport` defaults to `never`: emails are opt-in, even the import email that used to be sent to every Event Creator.
 
 **Alert-type reminders** are driven by `TR_NOTIFICATION_CONFIG_DICT`:
 
@@ -365,7 +386,21 @@ const instantProcessors = [
 ];
 ```
 
-**5. Write the trigger helper** (call from wherever the event occurs):
+**5. Add a case to `logEmailNotification`** (`src/lib/mailer/logNotifications.js`):
+
+`onCompletedNotification` and `onFailedNotification` write a `MailerLog` row for every instant job by switching on `job.name`. An action without a case falls through to `default` and logs `Unable to create a log notification record: Error: Unknown job name: ...`. The email still sends, but no `MailerLog` row is written.
+
+```js
+case EMAIL_ACTIONS.MY_NEW_EVENT:
+  emailTo = [data.someUser.email];
+  template = path.resolve(emailTemplatePath, 'my_new_event', 'subject.pug');
+  templateLocals = { ...report, someLocal: data.someLocal }; // whatever subject.pug reads
+  break;
+```
+
+Add a matching test in `src/lib/mailer/logNotifications.test.js` that checks the recipient and the rendered subject.
+
+**6. Write the trigger helper** (call from wherever the event occurs):
 
 ```js
 export const myNewEventNotification = (report, someUser) => {
@@ -373,7 +408,7 @@ export const myNewEventNotification = (report, someUser) => {
 };
 ```
 
-**6. Invoke the trigger** from your service or route handler.
+**7. Invoke the trigger** from your service or route handler.
 
 When the notification targets a set of users (e.g. collaborators), filter by preference _before_ calling the helper to avoid notifying users who opted out:
 
@@ -546,6 +581,7 @@ The `trainingReportTaskDueNotifications` function (called by the daily cron job 
 - **Successful delivery** — `onCompletedNotification` logs at `info` level and calls `logEmailNotification` / `logDigestEmailNotification`.
 - **Delivery failure** — `onFailedNotification` logs at `error` level via `auditLogger` and the same log helpers.
 - **Suppressed sends** — when `sendIfEnabled` returns `null` (notifications disabled or empty recipient list), `onCompletedNotification` logs a "Did not send … preferences are not set or marked as no-send" message.
+- **`MailerLog` records** — `logEmailNotification` only handles actions that have a `case` in its `switch`. An instant action without one logs `Unknown job name` and writes no record (see step 5 of [New instant notification](#new-instant-notification)).
 - **All logs** use the shared `logger` and `auditLogger` from `src/logger.js`.
 
 --- 
@@ -557,3 +593,12 @@ To configure your local docker environment for testing emails:
 - Verify your email, assign yourself a role that displays the email prefs in account management (TTAC, ECM, etc), or use impersonation
 - Test via mailpit at `http://localhost:8025/`
 - You can modify the cron frequency in `src/lib/cron.js`
+
+### Running email jobs on demand (non-production only)
+
+Admins can use **Admin → Email testing** (`/admin/email-testing`) to run email jobs right away. Emails go to the users who would normally get them, based on their settings. Both endpoints return 403 in production (`isNonProductionEnvironment()`).
+
+- **Run daily/weekly/monthly digests** (`POST /api/admin/email-testing/digests/:frequency`) runs the digest cron for that frequency, including the monitoring digest.
+- **Run monitoring deliveries** (`POST /api/admin/email-testing/monitoring-deliveries`) runs the monitoring delivery notifications (in-app and immediate email) as if the daily refresh had just loaded every report delivered yesterday or today (`notifyRecentMonitoringDeliveries`). Unlike the nightly run, it does not skip reports that were already sent, so several people can test on the same day: immediate emails are resent each run, while existing in-app notifications are not duplicated. Deliveries are still recorded in `MonitoringReportDeliveries` so the daily digest includes them.
+
+Locally, emails are only delivered when `SEND_NON_PRODUCTION_NOTIFICATIONS=true` (for example to mailpit, as above).

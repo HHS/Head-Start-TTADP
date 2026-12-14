@@ -6,7 +6,9 @@
 # - Defaults to downloading and verifying the latest backup.
 # - Can list backups, generate presigned URLs, optionally erase backups,
 #   and optionally delete old service keys.
-# - Cleans up the temporary service key when deletion is enabled.
+# - Deletes the service key it created when it exits (including on errors),
+#   unless --keep-key or --generate-urls is used.
+# - Every run also deletes this service's script keys older than one day.
 #
 # Dependencies:
 # - Required: cf, aws, jq, uuidgen, unzip, openssl
@@ -25,7 +27,8 @@ default behavior w/ no args: download and verify latest db backup)\n
 [-f | --specific-file <file_name>]\n
 [-s | --s3-folder <s3_folder>]\n
 [-n | --service-name <CF_S3_SERVICE_NAME>]\n
-[-a | --allow-deletion]\n
+[-a | --allow-deletion] (default)\n
+[--keep-key]\n
 [-h | --help]\n
 """
 
@@ -280,8 +283,20 @@ delete_service_key() {
             log_info "No service key ${key_name} to delete."
         fi
     else
-        log_info "To enable automatic key deletion, set -a or export DELETION_ALLOWED=yes"
+        log_info "Keeping service key ${key_name}. A later run deletes it once it is older than one day."
     fi
+}
+
+# Delete this run's service key when the script exits, keeping the original exit status.
+cleanup_service_key() {
+    local status=$?
+    trap - EXIT
+    if [ -n "${cleanup_key_name:-}" ]; then
+        if ! ( delete_service_key "${cleanup_service_name}" "${cleanup_key_name}" "${cleanup_deletion_allowed}" ); then
+            log_warn "Could not delete service key ${cleanup_key_name}. Delete it with: cf delete-service-key ${cleanup_service_name} ${cleanup_key_name} -f"
+        fi
+    fi
+    exit "${status}"
 }
 
 # Function to delete service keys
@@ -418,6 +433,7 @@ list_all_backup_files() {
                 sub("\\." ext "$","",base);
               }
               if (ext == "zip" || ext == "zenc") {
+                sub("\\." ext "$","",base);
                 fmt[base]=ext; sz[base]=size; d[base]=date; t[base]=time;
               }
               if (ext == "pwd") { pwd[base]=1; }
@@ -443,7 +459,7 @@ list_all_backup_files() {
           line_time=$(echo "${line}" | awk '{print $8}')
           line_date_epoch=""
 
-          backup_file=$(basename "${backup_path}")
+          backup_file="$(basename "${backup_path}").${format}"
           has_pwd=$([ "$has_pwd_flag" = "1" ] && echo "x" || echo "")
           has_md5=$([ "$has_md5_flag" = "1" ] && echo "x" || echo "")
           has_sha256=$([ "$has_sha256_flag" = "1" ] && echo "x" || echo "")
@@ -611,7 +627,7 @@ erase_files() {
 main() {
     local cf_s3_service_name="${cf_s3_service_name:-ttahub-db-backups}"  # Default to 'db-backups' if not provided
     local s3_folder="${s3_folder:-production}"  # Default to root of the bucket if not provided
-    local deletion_allowed="${deletion_allowed:-no}"  # Default to no deletion if not provided
+    local deletion_allowed="${deletion_allowed:-yes}"  # Default to deleting this run's service key on exit
     local list_backup_files="${list_backup_files:-no}"  # Default to no listing of ZIP files if not provided
     local specific_file="${specific_file:-}"
     local download_and_verify="${download_and_verify:-yes}"
@@ -626,8 +642,20 @@ main() {
     key_name="${cf_s3_service_name}-key-${username}-$(date +%Y%m%d)"
     log_info "Using service key name: $key_name for service instance: $cf_s3_service_name"
 
-    # Attempt to retrieve or create the service key
+    # Presigned URLs stop working once the key that signed them is deleted.
+    if [ "${generate_urls}" = "yes" ]; then
+        deletion_allowed="no"
+        log_info "Keeping the service key so the presigned URLs keep working until they expire."
+    fi
+
+    # Attempt to retrieve or create the service key, and delete it on exit.
     cf target -s ttahub-prod
+    cleanup_service_name="$cf_s3_service_name"
+    cleanup_key_name="$key_name"
+    cleanup_deletion_allowed="$deletion_allowed"
+    trap cleanup_service_key EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
     create_service_key "$cf_s3_service_name" "$key_name"
 
     credentials_json=$(fetch_service_key "$cf_s3_service_name" "$key_name")
@@ -647,6 +675,13 @@ main() {
     export AWS_SECRET_ACCESS_KEY="$aws_secret_access_key"
     export AWS_DEFAULT_REGION="$aws_default_region"
     verify_aws_credentials
+
+    # Remove script keys left by earlier runs (for example --generate-urls or an interrupted run).
+    if [ "${delete_keys}" != "yes" ]; then
+        if ! ( delete_service_keys "$cf_s3_service_name" "$key_name" ); then
+            log_warn "Could not clean up older service keys. Run with --delete-keys to retry."
+        fi
+    fi
 
     if [ "${delete_keys}" = "yes" ]; then
         delete_service_keys "$cf_s3_service_name" "$key_name"
@@ -754,8 +789,7 @@ main() {
         fi
     fi
 
-    # Clean up by deleting the service key
-    delete_service_key "$cf_s3_service_name" "$key_name" "$deletion_allowed"
+    # The EXIT trap deletes this run's service key (see cleanup_service_key).
 }
 
 check_cf_version
@@ -765,9 +799,10 @@ while [[ "$#" -gt 0 ]]; do
         -n|--service-name) cf_s3_service_name="$2"; shift ;;
         -s|--s3-folder) s3_folder="$2"; shift ;;
         -a|--allow-deletion) deletion_allowed="yes" ;;
+        --keep-key) deletion_allowed="no" ;;
         -l|--list-backup-files) list_backup_files="yes" ;;
         -f|--specific-file) specific_file="$2"; shift ;;
-        -d|--download-and-verify) download_and_verify="yes"; generate_urls="no"; deletion_allowed="yes" ;;
+        -d|--download-and-verify) download_and_verify="yes"; generate_urls="no" ;;
         -g|--generate-urls) generate_urls="yes"; download_and_verify="no" ;;
         -e|--erase-file) erase_file="$2"; shift ;;
         -k|--delete-keys|--delete-old-keys) delete_keys="yes" ;;

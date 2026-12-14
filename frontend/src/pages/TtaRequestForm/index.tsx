@@ -1,17 +1,28 @@
 import { Alert, Button } from '@trussworks/react-uswds';
+import { APPROVER_STATUSES, TTA_REQUEST_STATUSES } from '@ttahub/common';
 import useInterval from '@use-it/interval';
 import { isEqual } from 'lodash';
-import moment from 'moment';
-import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import moment from 'moment-timezone';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { FormProvider, useForm } from 'react-hook-form';
-import { useHistory, useLocation, useParams } from 'react-router-dom';
+import { Redirect, useHistory, useLocation, useParams } from 'react-router-dom';
 import AppLoadingContext from '../../AppLoadingContext';
 import Container from '../../components/Container';
 import DismissingComponentWrapper from '../../components/DismissingComponentWrapper';
+import FormErrorSummary from '../../components/FormErrorSummary';
 import IndicatesRequiredField from '../../components/IndicatesRequiredField';
-import { createTtaRequest, getTtaRequest, saveTtaRequest } from '../../fetchers/ttaRequests';
+import { nameWithRole, toNotesSummary } from '../../components/TtaRequestNotesSummary/notes';
+import { HTTPError } from '../../fetchers';
+import {
+  createTtaRequest,
+  getTtaRequest,
+  saveTtaRequest,
+  submitTtaRequest,
+} from '../../fetchers/ttaRequests';
 import useFetch from '../../hooks/useFetch';
+import { canEditTtaRequest } from '../../permissions';
+import UserContext from '../../UserContext';
 import { shouldUpdateFormData } from '../../utils/formRichTextEditorHelper';
 import {
   AUTOSAVE_INTERVAL,
@@ -20,9 +31,11 @@ import {
   LOAD_ERROR,
   NO_REGION_ERROR,
   SAVE_ERROR,
+  SUBMIT_ERROR,
   TTA_REQUEST_FIELDS,
+  ttaRequestViewPath,
 } from './constants';
-import { toApiPayload, toFormValues } from './formData';
+import { grantIdsKey, toApiPayload, toFormValues } from './formData';
 import GoalAndContext from './GoalAndContext';
 import SubmitForReview from './SubmitForReview';
 import TtaRequestFormHeading from './TtaRequestFormHeading';
@@ -45,8 +58,6 @@ interface TtaRequestFormProps {
   backLinkTo: string;
 }
 
-const grantIdsKey = (grants: TtaRequestGrant[]) => grants.map((grant) => grant.id).join(',');
-
 /**
  * The TTA request form. Both entry points - a recipient's TTA records and the TTA requests
  * page - render this, differing only in whether the recipient arrives fixed or is chosen here.
@@ -54,7 +65,10 @@ const grantIdsKey = (grants: TtaRequestGrant[]) => grants.map((grant) => grant.i
  * A draft is saved as it stands, by the Save draft button and on an interval. The first save
  * of a new request creates it and puts its id in the URL, so later saves update it.
  *
- * TODO: submitting validates and navigates but does not persist yet; that is its own ticket.
+ * Submitting saves the request as it stands and submits it for review, then returns the user
+ * to where they came from with a message saying so.
+ *
+ * The reviewer changes a request submitted to them on the review itself, not here.
  */
 export default function TtaRequestForm(props: TtaRequestFormProps): React.ReactElement {
   const { ttaRequestId } = useParams<{ ttaRequestId?: string }>();
@@ -79,6 +93,7 @@ function TtaRequestFormBody({
   const [saveError, setSaveError] = useState<string | null>(null);
   // this is used to disable the save button (we don't use the overlay on auto save)
   const [weAreAutoSaving, setWeAreAutoSaving] = useState(false);
+  const { user } = useContext(UserContext);
   const { isAppLoading, setIsAppLoading, setAppLoadingText } = useContext(AppLoadingContext) as {
     isAppLoading: boolean;
     setIsAppLoading: (isLoading: boolean) => void;
@@ -131,12 +146,12 @@ function TtaRequestFormBody({
 
   const selectedGrants: TtaRequestGrant[] = watch(TTA_REQUEST_FIELDS.GRANTS);
 
-  // the region follows the grants, which is what the goals, citations and approvers hang off.
+  // the region follows the grants, which is what the goals, citations and reviewers hang off.
   // A saved draft's region is fixed, whichever record's link it was opened from.
   const effectiveRegionId =
     savedRequest?.regionId ?? regionId ?? selectedGrants[0]?.regionId ?? null;
 
-  // goals belong to grants and approvers to a region, so neither survives a change of grant
+  // goals belong to grants and reviewers to a region, so neither survives a change of grant
   const grantKey = grantIdsKey(selectedGrants);
   const previousGrantKey = useRef(grantKey);
 
@@ -170,6 +185,12 @@ function TtaRequestFormBody({
     setValue(TTA_REQUEST_FIELDS.REVIEWER, null);
   }, [grantKey, setValue]);
 
+  // later saves update the request just created, and the URL is its, as if it had been opened
+  const rememberCreatedRequest = (id: number) => {
+    ttaRequestIdRef.current = id;
+    window.history.replaceState(null, null, location.pathname.replace(/\/new\/?$/, `/${id}`));
+  };
+
   /**
    * A draft is saved as it stands, so this deliberately sidesteps validation. The form is then
    * reset to what was saved, as the activity report does, which clears its dirty state so an
@@ -200,12 +221,7 @@ function TtaRequestFormBody({
         saved = await saveTtaRequest(ttaRequestId, payload);
       } else {
         saved = await createTtaRequest({ ...payload, regionId: effectiveRegionId });
-        ttaRequestIdRef.current = saved.id;
-        window.history.replaceState(
-          null,
-          null,
-          location.pathname.replace(/\/new\/?$/, `/${saved.id}`)
-        );
+        rememberCreatedRequest(saved.id);
       }
 
       // anything changed while the save was in flight stays, and stays dirty for the next save
@@ -246,14 +262,62 @@ function TtaRequestFormBody({
     }
   }, AUTOSAVE_INTERVAL);
 
-  const onSubmit = () => {
-    // TODO: submit the request once the TTA request API exists
-    history.push(backLinkTo);
+  /**
+   * Validation has passed by the time this runs. A request that was never saved is created
+   * first, since submitting needs its id. The loading overlay also holds off the autosave.
+   */
+  const onSubmit = async () => {
+    setAppLoadingText('Submitting');
+    setIsAppLoading(true);
+
+    try {
+      const payload = toApiPayload(getValues() as TtaRequestFormValues);
+
+      let ttaRequestId = ttaRequestIdRef.current;
+      if (ttaRequestId === null) {
+        const created = await createTtaRequest({ ...payload, regionId: effectiveRegionId });
+        ttaRequestId = created.id;
+        rememberCreatedRequest(ttaRequestId);
+      }
+
+      const submitted: TtaRequestResponse = await submitTtaRequest(ttaRequestId, payload);
+
+      // Prepare success message
+      const timezone = moment.tz.guess();
+      const time = moment().tz(timezone).format('MM/DD/YYYY [at] h:mm a z');
+      const message = {
+        time,
+        reportId: submitted.id,
+        displayId: submitted.displayId,
+        status: 'submitted',
+      };
+
+      history.push(backLinkTo, { message });
+    } catch (e) {
+      // a request the server rejects says why, which retrying would not change
+      const validationMessage =
+        e instanceof HTTPError && e.status === 400 && e.data?.error ? e.data.error : null;
+      setSaveError(validationMessage || SUBMIT_ERROR);
+    } finally {
+      setIsAppLoading(false);
+    }
   };
 
   // nothing to show until the draft in the route has been fetched, as the other forms wait for
   // their report; the form's defaults would otherwise be saved over it. An id that can't be a
   // request's has nothing to fetch.
+  const notes = useMemo(() => toNotesSummary(savedRequest?.notes), [savedRequest]);
+  // the reviewers and where they stand, named with their role, so the banner can name the one
+  // who sent the request back
+  const reviewers = useMemo(
+    () =>
+      (savedRequest?.reviewers ?? []).map((reviewer) => ({
+        ...reviewer,
+        user: reviewer.user && { ...reviewer.user, fullName: nameWithRole(reviewer.user) },
+      })),
+    [savedRequest]
+  );
+
   if (!isNewRequest && !savedRequest) {
     const error = routeId === null ? LOAD_ERROR : loadError;
     return error ? (
@@ -262,6 +326,20 @@ function TtaRequestFormBody({
       </Alert>
     ) : null;
   }
+
+  // only the creator edits a draft, or a request sent back to them for changes, and only while
+  // they can write in its region. Anyone else - the reviewer included, who edits on the review -
+  // or a request at any other step, is shown read-only, as
+  // collaboration reports do, rather than a form whose every save would be refused
+  if (savedRequest && !canEditTtaRequest(user, savedRequest)) {
+    return <Redirect to={ttaRequestViewPath(savedRequest.id, backLinkTo)} />;
+  }
+
+  // who sent the request back, so the creator knows who is waiting on the changes
+  const needsAction = savedRequest?.status === TTA_REQUEST_STATUSES.NEEDS_ACTION;
+  const changesRequestedBy = needsAction
+    ? nameWithRole(reviewers.find(({ status }) => status === APPROVER_STATUSES.NEEDS_ACTION)?.user)
+    : '';
 
   return (
     <div className="maxw-widescreen">
@@ -272,12 +350,20 @@ function TtaRequestFormBody({
       {/* eslint-disable-next-line react/jsx-props-no-spreading */}
       <FormProvider {...hookForm}>
         <Container paddingX={4} paddingY={4} className="width-tablet">
-          <h2 className="margin-top-0 margin-bottom-1">TTA Request summary</h2>
+          {needsAction && (
+            <Alert type="error" headingLevel="h4" slim noIcon className="margin-bottom-3">
+              <span className="text-bold">
+                {changesRequestedBy} is asking for changes to this TTA request.
+              </span>{' '}
+              Please review any notes below and resubmit for review.
+            </Alert>
+          )}
+          <h2 className="font-serif-xl margin-top-0 margin-bottom-1">TTA Request summary</h2>
           <IndicatesRequiredField />
           <form onSubmit={hookForm.handleSubmit(onSubmit)}>
             <WhoIsTheRequestFor recipientOptions={recipientOptions} recipient={recipient} />
             <GoalAndContext regionId={effectiveRegionId} />
-            <SubmitForReview regionId={effectiveRegionId} />
+            <SubmitForReview regionId={effectiveRegionId} notes={notes} />
             {saveError && (
               <Alert
                 type="error"
@@ -289,6 +375,7 @@ function TtaRequestFormBody({
                 {saveError}
               </Alert>
             )}
+            <FormErrorSummary />
             {lastAutoSaveTime && (
               <Alert
                 type="success"
@@ -305,8 +392,8 @@ function TtaRequestFormBody({
               </Alert>
             )}
             <div className="display-flex margin-top-4">
-              <Button type="submit" className="margin-right-1">
-                Submit
+              <Button type="submit" className="margin-right-1" disabled={weAreAutoSaving}>
+                {needsAction ? 'Update request' : 'Submit'}
               </Button>
               <Button
                 type="button"

@@ -9,6 +9,7 @@ import { Router } from 'react-router';
 import selectEvent from 'react-select-event';
 import UserContext from '../../../../UserContext';
 import { formatDateRange } from '../../../../utils';
+import { TTA_HOURS_PROVIDED_OVER_TIME_FEATURE_FLAG } from '../constants';
 import TTAHistory from '../TTAHistory';
 
 const SESSION_KEY = 'ttahistory-filters-v2-401';
@@ -45,9 +46,9 @@ describe('Recipient Record - TTA History', () => {
     ],
   };
 
-  const renderTTAHistory = ({ name = 'Jim Recipient' } = {}) => {
+  const renderTTAHistory = ({ name = 'Jim Recipient', flags = [] } = {}) => {
     render(
-      <UserContext.Provider value={{ user }}>
+      <UserContext.Provider value={{ user: { ...user, flags } }}>
         <Router history={memoryHistory}>
           <TTAHistory recipientName={name} recipientId="401" regionId="1" />
         </Router>
@@ -62,7 +63,7 @@ describe('Recipient Record - TTA History', () => {
 
     const ttaHistoryOverviewUrl = `/api/widgets/ttaHistoryOverview?startDate.win=${yearToDate}&region.in[]=1&recipientId.ctn[]=401`;
     const tableUrl = `/api/activity-reports?sortBy=updatedAt&sortDir=desc&offset=0&limit=10&startDate.win=${yearToDate}&region.in[]=1&recipientId.ctn[]=401`;
-    const sessionReportsUrl = `/api/session-reports?sortDir=desc&sortBy=Event_ID&activePage=1&recipientId=401&startDate.win=${yearToDate}&region.in[]=1&recipientId.ctn[]=401`;
+    const sessionReportsUrl = `/api/session-reports?sortDir=desc&sortBy=eventId&activePage=1&recipientId=401&startDate.win=${yearToDate}&region.in[]=1&recipientId.ctn[]=401`;
 
     fetchMock.get(ttaHistoryOverviewUrl, overviewResponse);
     fetchMock.get(tableUrl, tableResponse);
@@ -70,16 +71,17 @@ describe('Recipient Record - TTA History', () => {
 
     fetchMock.get(
       `/api/widgets/targetPopulationTable?startDate.win=${yearToDate}&region.in[]=1&recipientId.ctn[]=401`,
-      200
+      []
     );
     fetchMock.get(
       `/api/widgets/frequencyGraph?startDate.win=${yearToDate}&region.in[]=1&recipientId.ctn[]=401`,
-      200
+      { topics: [] }
     );
     fetchMock.get(
       `/api/widgets/approvedARAndTRByGoalCategory?startDate.win=${yearToDate}&region.in[]=1&recipientId.ctn[]=401`,
       []
     );
+    fetchMock.get((url) => url.startsWith('/api/widgets/ttaHoursProvidedOverTime?'), []);
 
     fetchMock.get(
       '/api/feeds/item?tag=ttahub-tta-history-filters',
@@ -106,6 +108,33 @@ describe('Recipient Record - TTA History', () => {
     act(() => renderTTAHistory());
     const trSessionsLabel = await screen.findByText('Training report sessions');
     expect(trSessionsLabel).toBeTruthy();
+  });
+
+  it('places TTA hours below both activity report widgets', async () => {
+    renderTTAHistory({ flags: [TTA_HOURS_PROVIDED_OVER_TIME_FEATURE_FLAG] });
+    const topics = await screen.findByRole('heading', { name: /topics in activity reports/i });
+    const target = await screen.findByRole('heading', {
+      name: /target populations in activity reports/i,
+    });
+    const hours = await screen.findByRole('heading', { name: 'TTA hours provided over time' });
+    expect(topics.compareDocumentPosition(hours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(target.compareDocumentPosition(hours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await waitFor(() => {
+      expect(
+        fetchMock.called((url) => url.startsWith('/api/widgets/ttaHoursProvidedOverTime?'))
+      ).toBe(true);
+    });
+  });
+
+  it('hides TTA hours and does not fetch its data without the feature flag', async () => {
+    renderTTAHistory();
+    await screen.findByRole('heading', { name: /topics in activity reports/i });
+    expect(
+      screen.queryByRole('heading', { name: 'TTA hours provided over time' })
+    ).not.toBeInTheDocument();
+    expect(
+      fetchMock.called((url) => url.startsWith('/api/widgets/ttaHoursProvidedOverTime?'))
+    ).toBe(false);
   });
 
   it('renders the activity reports table', async () => {
@@ -179,7 +208,7 @@ describe('Recipient Record - TTA History', () => {
   it('fetches training reports with the same active page filters as other widgets', async () => {
     renderTTAHistory();
     const filteredSessionReportsUrl =
-      '/api/session-reports?sortDir=desc&sortBy=Event_ID&activePage=1&recipientId=401&myReports.in[]=AR%20creator&region.in[]=1&recipientId.ctn[]=401';
+      '/api/session-reports?sortDir=desc&sortBy=eventId&activePage=1&recipientId=401&myReports.in[]=AR%20creator&region.in[]=1&recipientId.ctn[]=401';
     fetchMock.get(filteredSessionReportsUrl, tableResponse);
     fetchMock.get(
       '/api/activity-reports?sortBy=updatedAt&sortDir=desc&offset=0&limit=10&myReports.in[]=AR%20creator&region.in[]=1&recipientId.ctn[]=401',
@@ -260,7 +289,7 @@ describe('Recipient Record - TTA History', () => {
     );
 
     // Register expected URLs for a different recipient (999) using the default sort
-    const defaultSessionReportsUrl = `/api/session-reports?sortDir=desc&sortBy=Event_ID&activePage=1&recipientId=999&startDate.win=${yearToDate}&region.in[]=1&recipientId.ctn[]=999`;
+    const defaultSessionReportsUrl = `/api/session-reports?sortDir=desc&sortBy=eventId&activePage=1&recipientId=999&startDate.win=${yearToDate}&region.in[]=1&recipientId.ctn[]=999`;
     fetchMock.get(defaultSessionReportsUrl, { rows: [], count: 0 });
     fetchMock.get(
       `/api/widgets/ttaHistoryOverview?startDate.win=${yearToDate}&region.in[]=1&recipientId.ctn[]=999`,

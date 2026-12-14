@@ -1,4 +1,4 @@
-import { DECIMAL_BASE, REPORT_STATUSES } from '@ttahub/common';
+import { DECIMAL_BASE, REPORT_STATUSES, TRAINING_REPORT_STATUSES } from '@ttahub/common';
 import { uniq } from 'lodash';
 import { Op } from 'sequelize';
 import { CREATION_METHOD, GOAL_STATUS, OBJECTIVE_STATUS, SOURCE_FIELD } from '../constants';
@@ -22,10 +22,13 @@ import {
   Objective,
   Program,
   Resource,
+  SessionReportPilot,
   sequelize,
   Topic,
 } from '../models';
+import { fileIdsForActivityReportObjectives, removeOrphanedFiles } from '../services/files';
 import { setFieldPromptsForCuratedTemplate } from '../services/goalTemplates';
+import { recipientGrantFilter } from '../services/sessionReports';
 import { saveStandardGoalsForReport } from '../services/standardGoals';
 import changeGoalStatus from './changeGoalStatus';
 import extractObjectiveAssociationsFromActivityReportObjectives from './extractObjectiveAssociationsFromActivityReportObjectives';
@@ -177,7 +180,7 @@ export async function goalsByIdsAndActivityReport(goalIds, activityReportId) {
               {
                 model: File,
                 as: 'files',
-                attributes: ['originalFileName', 'key', 'url'],
+                attributes: ['id', 'originalFileName', 'key', 'url'],
                 through: {
                   attributes: [],
                 },
@@ -632,7 +635,7 @@ export async function createOrUpdateGoals(goals) {
   return goalsByIdAndRecipient(goalIds, recipient);
 }
 
-export async function goalsForGrants(grantIds) {
+export async function goalsForGrants(grantIds, readRegions) {
   /**
    * get all the matching grants
    */
@@ -729,6 +732,8 @@ export async function goalsForGrants(grantIds) {
         '$grant.grantRelationships.grantId$': ids,
         '$grant.grantRelationships.activeGrantId$': ids,
       },
+      // A predecessor grant can be in a different region from the requested active grant.
+      ...(readRegions === null ? {} : { '$grant.regionId$': readRegions }),
       status: {
         [Op.notIn]: ['Closed', 'Suspended'],
       },
@@ -922,13 +927,14 @@ export async function removeRemovedRecipientsGoals(removedRecipientIds, report) 
     .map((objective) => objective.id);
 
   if (Array.isArray(objectiveIds) && objectiveIds.length > 0) {
+    const aroWhere = { objectiveId: objectiveIds, activityReportId: reportId };
+    const fileIds = await fileIdsForActivityReportObjectives(aroWhere);
+    // The ActivityReportObjective beforeDestroy hook removes the objectives' file links.
     await ActivityReportObjective.destroy({
-      where: {
-        objectiveId: objectiveIds,
-        activityReportId: reportId,
-      },
+      where: aroWhere,
       individualHooks: true,
     });
+    await removeOrphanedFiles(fileIds);
   }
 
   if (Array.isArray(objectivesToDelete) && objectivesToDelete.length > 0) {
@@ -1192,8 +1198,12 @@ export async function goalRegionsById(goalIds) {
     include: [
       {
         attributes: ['id', 'grantId'],
-        model: Goal,
+        // Authorization must cover mapped goals as well as visible goals.
+        model: Goal.unscoped(),
         as: 'goals',
+        // Stored prompt responses can outlive a soft-deleted goal. Its region must
+        // still be part of the authorization boundary for a mixed goal-ID request.
+        paranoid: false,
         required: true,
         where: {
           id: goalIds,
@@ -1626,6 +1636,7 @@ export async function getGoalHistory(id) {
       goals: [],
       overview: {
         activityReports: 0,
+        trainingReports: 0,
         objectives: 0,
         closures: 0,
         suspensions: 0,
@@ -1635,6 +1646,41 @@ export async function getGoalHistory(id) {
   }
 
   const goalsWithPreparedSpecialists = goalsWithDetails.map((g) => g.toJSON());
+
+  const grants = goal.goalTemplateId
+    ? await Grant.findAll({
+        attributes: ['id'],
+        where: { recipientId: grantRecord.recipientId },
+        raw: true,
+      })
+    : [];
+  const grantIds = [...new Set(grants.map((grant) => Number(grant.id)))].filter(
+    (grantId) => Number.isInteger(grantId) && grantId > 0
+  );
+
+  const trainingReports =
+    goal.goalTemplateId && grantIds.length
+      ? await SessionReportPilot.count({
+          distinct: true,
+          col: 'id',
+          where: {
+            [Op.and]: [
+              { data: { status: TRAINING_REPORT_STATUSES.COMPLETE } },
+              recipientGrantFilter(grantIds),
+            ],
+          },
+          include: [
+            {
+              model: GoalTemplate,
+              as: 'goalTemplates',
+              attributes: [],
+              through: { attributes: [] },
+              where: { id: goal.goalTemplateId },
+              required: true,
+            },
+          ],
+        })
+      : 0;
 
   const activityReportIds = new Set(
     goalsWithPreparedSpecialists
@@ -1646,6 +1692,7 @@ export async function getGoalHistory(id) {
 
   const overview = {
     activityReports: activityReportIds.size,
+    trainingReports,
     objectives: goalsWithPreparedSpecialists.reduce(
       (sum, g) => sum + (g.objectives?.length || 0),
       0

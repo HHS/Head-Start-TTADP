@@ -55,9 +55,9 @@
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0017-python-analytics-processing.md",
-        "note": "Shown as the Similarity API container in docs/boundary_diagram.md."
+        "note": "No longer shown in docs/boundary_diagram.md. The application is stopped in production and remains authorized by this ADR."
       },
-      "notes": "Stopped but still bound to the production database service. See disposition INV-2026-0001."
+      "notes": "Stopped in production and no longer bound to the production database service. See disposition INV-2026-0001."
     },
     {
       "id": "app.automation",
@@ -150,7 +150,7 @@
         "reference": "docs/adr/0006-database.md",
         "note": "Read replica plan authorized by ADR 0016."
       },
-      "notes": "Also bound to tta-similarity-api-((env)). See disposition INV-2026-0001."
+      "notes": "The similarity API binding to the production service was removed. See disposition INV-2026-0001."
     },
     {
       "id": "service.redis",
@@ -433,7 +433,7 @@
       "authorization": {
         "type": "repositoryConfiguration",
         "reference": "deployment_config/prod_vars.yml",
-        "note": "app_url in prod_vars.yml records tta-smarthub-prod.app.cloud.gov, which is not the mapped route. See disposition INV-2026-0004."
+        "note": "app_url in prod_vars.yml records this mapped route. See disposition INV-2026-0004."
       }
     },
     {
@@ -515,15 +515,15 @@
       "tier": "reconciled",
       "locator": {
         "type": "cloudFoundryBuildpack",
-        "value": "1.9.5",
+        "value": "1.9.8",
         "pinned": true
       },
       "authorization": {
         "type": "repositoryConfiguration",
         "reference": "manifest.yml",
-        "note": "manifest.yml references https://github.com/cloudfoundry/nodejs-buildpack.git#v1.9.5, the released v1.9.5 tag, which currently resolves to commit ec0fbc6a2ac4f08d9ad0120fefa2a209bb2d6d80. Upstream tags are mutable, so this does not by itself guarantee the staged code cannot change."
+        "note": "manifest.yml references https://github.com/cloudfoundry/nodejs-buildpack.git#v1.9.8, the released v1.9.8 tag, which currently resolves to commit a4c87a2e5d56fa4dcd47238d0e09dd9d873bad89. Upstream tags are mutable, so this does not by itself guarantee the staged code cannot change."
       },
-      "notes": "Pinned by TTAHUB-5732 to the released v1.9.5 tag, the first release whose Node 24.21.0 build matches package.json engines. Closes the known gap recorded by ADR 0029. See disposition INV-2026-0005."
+      "notes": "Pinned by TTAHUB-5732 to a released tag (now v1.9.8, which ships the Node 24.22.3 build that matches package.json engines; bumped from v1.9.6 by TTAHUB-2958 after the cloud.gov buildpack security update notice, with Node moved from 24.22.1 to 24.22.3 because v1.9.8 no longer ships 24.22.1). The nightly automation app (automation/configs/process.yml) is pinned to the same tag. Closes the known gap recorded by ADR 0029. See disposition INV-2026-0005."
     },
     {
       "id": "platform.nodeVersion",
@@ -537,7 +537,7 @@
         "value": ".nvmrc",
         "pinned": true
       },
-      "sha256": "73fb1b615e2043a933be1c0895cde4358036acc28d785692509b822aa53c761f",
+      "sha256": "584f19ccde29925286e32f566a2aa06c89efb4e2eb2bb2fc9ea5d56e2d190ac4",
       "authorization": {
         "type": "repositoryConfiguration",
         "reference": ".nvmrc"
@@ -555,7 +555,7 @@
         "value": "Dockerfile",
         "pinned": true
       },
-      "sha256": "5e400e2d8369adcc64bdcd7d006d1714f681f761edd1c715626967c728de1e83",
+      "sha256": "efa083068df21b28da24b8bbb131a4811144e1ab39741702b3f72c7fba7f1de3",
       "authorization": {
         "type": "repositoryConfiguration",
         "reference": "Dockerfile"
@@ -572,7 +572,7 @@
         "type": "repositoryFile",
         "value": "manifest.yml"
       },
-      "sha256": "1e5be6595ac04485ea326a7f03833f05d3f31a432e281d2c528ecef1599fbfaa",
+      "sha256": "35c9d2dc82d2a06d5f9748bcc6b1d01addc3f5e51065707e3300519dc191f46a",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0003-configuration-by-environment-variable.md"
@@ -589,7 +589,7 @@
         "type": "repositoryFile",
         "value": "deployment_config/prod_vars.yml"
       },
-      "sha256": "a18e5d994ddcc5ca987c7d14f20e9764a40f6524be6017a4ad55ad7b890b5746",
+      "sha256": "5879554900fc20151c8714a51fc1c9f060c15b4acdbb421e11f675ab3ca6461c",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0003-configuration-by-environment-variable.md"
@@ -606,7 +606,7 @@
         "type": "repositoryFile",
         "value": "deployment_config/staging_vars.yml"
       },
-      "sha256": "0b01ae72ae832f921a37f95bdcef3ada1ef3239752fec8f0b0cb2dc302c8d9ef",
+      "sha256": "bfe2caf9e05cb69caf8f99fed547ae5a71ba1a47096204aedbef87ec5761d3c4",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0003-configuration-by-environment-variable.md"
@@ -623,7 +623,7 @@
         "type": "repositoryFile",
         "value": "deployment_config/dev_vars.yml"
       },
-      "sha256": "df0e541e6f31dda9a7d9610e0ad9c4e3e46bc4a53da40701d463130bf296548f",
+      "sha256": "4638294bced9297ab15cfbf9054509e40426c5dc361d8fd3142a88dac6bf1871",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0003-configuration-by-environment-variable.md"
@@ -640,7 +640,7 @@
         "type": "repositoryFile",
         "value": "yarn.lock"
       },
-      "sha256": "cb8aa119cf174f9ef3e2ab4274a41ca9fc656dbd8286654ccdd51c64a13afacb",
+      "sha256": "3ec727bf6ed6e2485fb6244f4ede0271ec9c618d05c4136ca5b3765fd564ba6a",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0029-release-inventory-baseline-reconciliation.md",
@@ -658,7 +658,7 @@
         "type": "repositoryFile",
         "value": "frontend/yarn.lock"
       },
-      "sha256": "bb2fffd44a779b0e3623250ed20494b28f80a37b3b151cb1203f3ab61ee1a7fe",
+      "sha256": "adcf25d95e111c8dc399a441bb12aefb40f3190f199d643811c80dfd15761cb0",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0029-release-inventory-baseline-reconciliation.md",

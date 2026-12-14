@@ -6,18 +6,41 @@
 
 import { faker } from '@faker-js/faker';
 import SCOPES from '../middleware/scopeConstants';
-import { Permission, RequestErrors, sequelize, User } from '../models';
+import {
+  Notification,
+  NotificationUserState,
+  Permission,
+  RequestErrors,
+  sequelize,
+  User,
+} from '../models';
 
 // Define constants representing different permission scopes that can be assigned to users
-const { SITE_ACCESS, ADMIN, READ_WRITE_REPORTS, READ_REPORTS, APPROVE_REPORTS } = SCOPES;
+const {
+  SITE_ACCESS,
+  ADMIN,
+  READ_WRITE_REPORTS,
+  READ_REPORTS,
+  APPROVE_REPORTS,
+  APPROVE_TTA_REQUESTS,
+  BACKUP_APPROVE_TTA_REQUESTS,
+} = SCOPES;
 
 const REGIONS = Array.from({ length: 12 }, (_, index) => index + 1);
 const ALL_SCOPE_IDS = Object.values(SCOPES);
-const ALL_SCOPE_IDS_EXCEPT_ADMIN = ALL_SCOPE_IDS.filter((scopeId) => scopeId !== ADMIN);
+// The TTA request approver (COR) scopes are left out. Each region allows only one primary
+// approver (enforced by a unique index), so granting APPROVE_TTA_REQUESTS here would collide with
+// real approvers in the restored data. BACKUP_APPROVE_TTA_REQUESTS is left out too, so the test
+// user is not made an approver at all.
+const EXCLUDED_SCOPE_IDS = [ADMIN, APPROVE_TTA_REQUESTS, BACKUP_APPROVE_TTA_REQUESTS];
+const ALL_SCOPE_IDS_EXCEPT_ADMIN = ALL_SCOPE_IDS.filter(
+  (scopeId) => !EXCLUDED_SCOPE_IDS.includes(scopeId)
+);
 
 /**
  * The processData script is responsible for anonymizing sensitive user data, including names,
- * emails, recipient information, grant details, and certain HTML fields.
+ * emails, recipient information, grant details, and certain HTML fields. Notifications are
+ * deleted rather than anonymized, since their text is stored pre-rendered with names.
  * This anonymization ensures that the resulting database, which can then be restored in
  * non-production environments, preserves existing relationships and non-personally identifiable
  * information (non-PII) data.
@@ -28,9 +51,16 @@ let realUsers = [];
 let transformedUsers = [];
 let realRecipients = [];
 
+// Map of a real (normalized) email to its anonymized user, so grant program/grant specialist
+// fields point at the same anonymized Users records in non-production environments
+let transformedUsersByEmail = new Map();
+
+// Grant data from HSES does not always match the casing/whitespace of emails in the Users table
+const normalizeEmail = (email) => (email || '').trim().toLowerCase();
+
 // Predefined list of users from HSES (Head Start Enterprise System) with their details such as
 // name, username, user ID, and email
-const hsesUsers = [
+export const hsesUsers = [
   {
     name: 'Adam tta',
     hsesUsername: 'test.tta.adam',
@@ -267,28 +297,26 @@ export const convertName = (name, email) => {
   if (!name) {
     return { name, email };
   }
-  const additionalId = 99999; // Arbitrary ID to use for users not found in the realUsers array
-  let foundUser = realUsers.find((user) => user.email === email);
+  const additionalId = 99999; // Arbitrary ID base to use for people not found in the Users table
+  const normalizedEmail = normalizeEmail(email);
 
-  // If the user is not found and the email contains '@', add the user to the realUsers array
-  if (!foundUser && email.includes('@')) {
-    foundUser = { id: additionalId + 1, name, email };
-    realUsers.push(foundUser);
+  // If this email belongs to a hub user (or was already converted), reuse that identity
+  const foundTransformedUser = normalizedEmail && transformedUsersByEmail.get(normalizedEmail);
+  if (foundTransformedUser) {
+    return foundTransformedUser;
   }
 
-  // Find the corresponding transformed (anonymized) user data
-  let foundTransformedUser = transformedUsers.find((user) => user.id === foundUser.id);
-  if (!foundTransformedUser) {
-    // If the transformed user is not found, create a new transformed user with a fake name
-    // and email
-    foundTransformedUser = {
-      id: foundUser.id,
-      name: faker.person.fullName(), // Generate a fake name
-      email: generateFakeEmail(), // Generate a fake email
-    };
-    transformedUsers.push(foundTransformedUser);
+  // Otherwise create a fake identity, cached per email so the same person stays consistent
+  // across grants
+  const fakeUser = {
+    id: additionalId + transformedUsersByEmail.size + 1,
+    name: faker.person.fullName(), // Generate a fake name
+    email: normalizedEmail ? generateFakeEmail() : email,
+  };
+  if (normalizedEmail) {
+    transformedUsersByEmail.set(normalizedEmail, fakeUser);
   }
-  return foundTransformedUser;
+  return fakeUser;
 };
 
 const convertUserNameCreate = async () =>
@@ -580,6 +608,37 @@ export const hideUsers = async (userIds) => {
     WHERE 1 = 1
     ${whereClause};
   `);
+
+  const transformedUsersById = new Map(transformedUsers.map((user) => [user.id, user]));
+  transformedUsersByEmail = new Map();
+  realUsers.forEach((user) => {
+    const normalizedEmail = normalizeEmail(user.email);
+    const transformedUser = transformedUsersById.get(user.id);
+    if (normalizedEmail && transformedUser && !transformedUsersByEmail.has(normalizedEmail)) {
+      transformedUsersByEmail.set(normalizedEmail, transformedUser);
+    }
+  });
+};
+
+// Function to repoint grant program/grant specialist fields from one (anonymized) email to a
+// user's new name and email, keeping grants linked to users whose details change after
+// hideRecipientsGrants has run
+const repointGrantSpecialists = async (fromEmail, { name, email }) => {
+  if (!fromEmail) {
+    return;
+  }
+  await sequelize.query(
+    /* sql */ `
+    UPDATE "Grants"
+    SET "programSpecialistName" = :name, "programSpecialistEmail" = :email
+    WHERE LOWER("programSpecialistEmail") = LOWER(:fromEmail);
+
+    UPDATE "Grants"
+    SET "grantSpecialistName" = :name, "grantSpecialistEmail" = :email
+    WHERE LOWER("grantSpecialistEmail") = LOWER(:fromEmail);
+  `,
+    { replacements: { fromEmail, name, email } }
+  );
 };
 
 // Function to anonymize recipient and grant data by replacing names and grant numbers with
@@ -652,24 +711,28 @@ export const hideRecipientsGrants = async (recipientsGrants) => {
 
   // Update the Recipients table in the database with the anonymized recipient data using a Common
   // Table Expression (CTE)
-  await sequelize.query(/* sql */ `
+  await sequelize.query(
+    /* sql */ `
     WITH fake_recipients AS (
       SELECT
-        jsonb_array_elements('${fakeRecipientDataJSON}'::jsonb) AS data
+        jsonb_array_elements(:fakeRecipientDataJSON::jsonb) AS data
     )
     UPDATE "Recipients"
     SET
       "name" = data->>'name'
     FROM fake_recipients
     WHERE "Recipients"."id" = (data->>'id')::int;
-  `);
+  `,
+    { replacements: { fakeRecipientDataJSON } }
+  );
 
   // Update the Grants table in the database with the anonymized grant data using a Common Table
   // Expression (CTE)
-  await sequelize.query(/* sql */ `
+  await sequelize.query(
+    /* sql */ `
     WITH fake_grants AS (
       SELECT
-        jsonb_array_elements('${fakeGrantDataJSON}'::jsonb) AS data
+        jsonb_array_elements(:fakeGrantDataJSON::jsonb) AS data
     )
     UPDATE "Grants"
     SET
@@ -680,7 +743,9 @@ export const hideRecipientsGrants = async (recipientsGrants) => {
       "grantSpecialistEmail" = data->>'grantSpecialistEmail'
     FROM fake_grants
     WHERE "Grants"."id" = (data->>'id')::int;
-  `);
+  `,
+    { replacements: { fakeGrantDataJSON } }
+  );
 
   // Bulk update related tables MonitoringReviewGrantee, MonitoringClassSummary, and
   // GrantNumberLink with the new anonymized grant numbers
@@ -789,6 +854,8 @@ export const bootstrapUsers = async () => {
     };
     if (user) {
       id = user.id;
+      // Keep grants that list this user as a specialist pointing at their updated details
+      userPromises.push(repointGrantSpecialists(user.email, hsesUser));
       // If the user already exists, update their details
       userPromises.push(user.update(newUser, { individualHooks: true }));
       // Assign permissions to the user
@@ -814,6 +881,9 @@ export const bootstrapUsers = async () => {
   }
 };
 
+// Audit tables that hold audit configuration rather than audited row data, so they are kept
+export const KEPT_AUDIT_TABLES = ['ZALDDL', 'ZALZADescriptor', 'ZALZAFilter'];
+
 // Function to truncate audit tables in the database while disabling and re-enabling triggers
 export const truncateAuditTables = async () => {
   // Query the database to find all audit tables (tables starting with 'ZAL') except for specific
@@ -823,9 +893,9 @@ export const truncateAuditTables = async () => {
     SELECT table_name FROM information_schema.tables
     WHERE
       table_name like 'ZAL%' AND
-      table_name not in ('ZALDDL', 'ZALZADescriptor', 'ZALZAFilter')
+      table_name not in (:keptAuditTables)
   `,
-    { raw: true }
+    { raw: true, replacements: { keptAuditTables: KEPT_AUDIT_TABLES } }
   );
 
   // Iterate through each table and perform truncation
@@ -851,6 +921,13 @@ export const processFiles = async () =>
     )
   WHERE "originalFileName" IS NOT NULL;
 `);
+
+// Notification text is stored pre-rendered with user and recipient names, so it can't be
+// anonymized in place; remove notifications from non-production copies instead
+export const deleteNotifications = async () => {
+  await NotificationUserState.destroy({ where: {} });
+  await Notification.destroy({ where: {}, cascade: true });
+};
 
 // Function to process and anonymize sensitive data in Activity Reports by replacing specific
 // fields with generated fake data
@@ -1141,7 +1218,7 @@ export const processCitationGrantNumbers = async (where = '') =>
  * database functions, hiding users, recipients, and grants, processing activity reports and files,
  * and truncating audit tables
  */
-const processData = async (mockReport) =>
+const processData = async (mockReport, { verify } = {}) =>
   sequelize.transaction(async () => {
     // If a mockReport is provided, extract the activity report ID and relevant data
     let activityReportId = null;
@@ -1189,6 +1266,9 @@ const processData = async (mockReport) =>
       truncate: true,
     });
 
+    // Delete all notifications, which contain real user and recipient names
+    await deleteNotifications();
+
     // Drop the database functions used for data processing
     await processHtmlDrop();
     await convertEmailsDrop();
@@ -1198,7 +1278,13 @@ const processData = async (mockReport) =>
     await convertUserNameDrop();
 
     // Truncate audit tables
-    return truncateAuditTables();
+    await truncateAuditTables();
+
+    // Verify before committing, so a failed check rolls back to the raw data and a retry starts
+    // over from it instead of reprocessing data that was already anonymized
+    if (verify) {
+      await verify();
+    }
   });
 
 // Export the main processData function as the default export of the module

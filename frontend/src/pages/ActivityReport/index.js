@@ -22,8 +22,8 @@ import {
   LOCAL_STORAGE_AR_DATA_KEY,
   LOCAL_STORAGE_AR_EDITABLE_KEY,
 } from '../../Constants';
-import MeshPresenceManager from '../../components/MeshPresenceManager';
 import { NOT_STARTED } from '../../components/Navigator/constants';
+import PresenceManager from '../../components/PresenceManager';
 import {
   createReport,
   getApprovers,
@@ -241,6 +241,17 @@ function ActivityReport({ match, location, region }) {
             history.push('/something-went-wrong/500');
           }
           report = convertReportToFormData(fetchedReport);
+
+          // Users who can read but not work on the report, e.g. admins, get the read-only view
+          const isReadOnlyViewer =
+            fetchedReport &&
+            report.userId !== user.id &&
+            !(report.activityReportCollaborators || []).some((c) => c.userId === user.id) &&
+            !(report.approvers || []).some((a) => a.user && a.user.id === user.id);
+          if (isReadOnlyViewer) {
+            history.push(`/activity-reports/view/${activityReportId}`);
+            return;
+          }
         } else {
           report = {
             ...defaultValues,
@@ -416,9 +427,9 @@ function ActivityReport({ match, location, region }) {
 
   const reportParticipantIds = new Set([
     formData.userId,
-    ...activityReportCollaborators.map((collaborator) => (
-      collaborator?.userId ?? collaborator?.user?.id
-    )),
+    ...activityReportCollaborators.map(
+      (collaborator) => collaborator?.userId ?? collaborator?.user?.id
+    ),
   ]);
   const availableApprovers = (initialAdditionalData.availableApprovers || []).filter(
     (approver) => !reportParticipantIds.has(approver.id)
@@ -705,9 +716,9 @@ function ActivityReport({ match, location, region }) {
     <div className="smart-hub-activity-report">
       {error && <Alert type="warning">{error}</Alert>}
       {renderMultiUserAlert() || renderMultipleTabAlert()}
-      {/* Don't render the Mesh component unless working on a saved report */}
+      {/* Don't render the presence component unless working on a saved report */}
       {activityReportId !== 'new' && (
-        <MeshPresenceManager
+        <PresenceManager
           room={`ar-${activityReportId}`}
           onPresenceUpdate={handlePresenceUpdate}
           onRevisionUpdate={handleRevisionUpdate}

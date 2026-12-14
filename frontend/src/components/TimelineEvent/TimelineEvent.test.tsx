@@ -32,6 +32,74 @@ const renderEvent = (overrides: Partial<RecipientTimelineEvent> = {}, defaultExp
   );
 
 describe('TimelineEvent', () => {
+  it('uses an h3 title by default and the requested heading level when given one', () => {
+    const { unmount } = renderEvent();
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('Email communication');
+    unmount();
+    render(
+      <MemoryRouter>
+        <TimelineEvent event={event} headingLevel={4} />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('heading', { level: 4 })).toHaveTextContent('Email communication');
+    expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument();
+  });
+
+  it.each(['Goal added', 'Goal reopened', 'Goal closed'] as const)(
+    'shows the numbered cycle boundary for %s with details collapsed',
+    (eventType) => {
+      render(
+        <MemoryRouter>
+          <TimelineEvent
+            event={{
+              ...event,
+              source: 'goalStatusChange',
+              sourceId: 98765,
+              eventType,
+              title: eventType,
+              details: [{ label: 'Goal number', items: [{ text: 'G-12345' }] }],
+            }}
+            showGoalCycleDivider
+          />
+        </MemoryRouter>
+      );
+      const label = `Goal G-12345 ${eventType.split(' ')[1]}`;
+      const divider = screen.getByText(label);
+      expect(divider).toBeVisible();
+      const heading = screen.getByRole('heading');
+      const position = divider.compareDocumentPosition(heading);
+      expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+        eventType === 'Goal closed' ? Node.DOCUMENT_POSITION_FOLLOWING : 0
+      );
+      expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'false');
+      userEvent.click(screen.getByRole('button'));
+      expect(screen.getAllByText(label)).toHaveLength(1);
+    }
+  );
+
+  it.each([
+    ['chronological view', 'goalStatusChange', 'Goal closed', 'G-12345', false],
+    ['missing number', 'goalStatusChange', 'Goal added', undefined, true],
+    ['malformed number', 'goalStatusChange', 'Goal added', 'not-a-goal', true],
+    ['suspension', 'goalStatusChange', 'Goal suspended', 'G-12345', true],
+    ['another source', 'communicationLog', 'Goal closed', 'G-12345', true],
+  ] as const)('omits cycle dividers for %s', (_, source, eventType, number, enabled) => {
+    render(
+      <MemoryRouter>
+        <TimelineEvent
+          event={{
+            ...event,
+            source,
+            eventType,
+            details: number ? [{ label: 'Goal number', items: [{ text: number }] }] : [],
+          }}
+          showGoalCycleDivider={enabled}
+        />
+      </MemoryRouter>
+    );
+    expect(screen.queryByText(/^Goal G-\d+ (added|reopened|closed)$/)).not.toBeInTheDocument();
+  });
+
   it.each(TIMELINE_EVENT_TYPES)('supports the %s presentation', (eventType) => {
     renderEvent({ eventType, title: eventType });
     expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent(eventType);
@@ -42,6 +110,14 @@ describe('TimelineEvent', () => {
     expect(screen.getByText('Flagged')).toHaveClass('usa-sr-only');
     expect(screen.getByText('Multi-recipient communication.')).toHaveClass('usa-sr-only');
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('keeps each event on one printed page and hides the details toggle in print', () => {
+    renderEvent();
+    expect(screen.getByRole('article')).toHaveClass('no-break-within');
+    expect(
+      screen.getByRole('button', { name: /View details for Email communication/ })
+    ).toHaveClass('no-print');
   });
 
   it('toggles with Enter and Space, exposes state and keeps focus on the button', () => {
@@ -133,6 +209,39 @@ describe('TimelineEvent', () => {
     userEvent.click(screen.getByRole('link', { name: 'View communication log' }));
     expect(screen.getByText('Source page')).toBeVisible();
     expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('routes internal detail links within the app without collapsing the event', () => {
+    render(
+      <MemoryRouter>
+        <TimelineEvent
+          event={{
+            ...event,
+            details: [
+              {
+                label: 'Citations addressed',
+                items: [
+                  {
+                    text: 'DEF - 1302.90(c)(1)(ii) - Significant Health and Safety Incidents',
+                    link: '/recipient-tta-records/1/region/4/monitoring/citation',
+                  },
+                ],
+              },
+            ],
+          }}
+          defaultExpanded
+        />
+        <Route path="/recipient-tta-records/1/region/4/monitoring/citation">
+          <p>Citation page</p>
+        </Route>
+      </MemoryRouter>
+    );
+    userEvent.click(
+      screen.getByRole('link', {
+        name: 'DEF - 1302.90(c)(1)(ii) - Significant Health and Safety Incidents',
+      })
+    );
+    expect(screen.getByText('Citation page')).toBeVisible();
   });
 
   it('supports link-only events and announces external source links', () => {

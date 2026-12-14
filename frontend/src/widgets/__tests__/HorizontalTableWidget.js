@@ -846,6 +846,31 @@ describe('Horizontal Table Widget', () => {
     });
   });
 
+  it('leaves the select-all cell empty when the table has its own select all control', () => {
+    const data = [{ id: 'row-1', heading: 'Row 1', data: [{ title: 'col1', value: '10' }] }];
+
+    render(
+      <Router history={history}>
+        <HorizontalTableWidget
+          headers={['col1']}
+          data={data}
+          firstHeading="Category"
+          showTotalColumn={false}
+          enableCheckboxes
+          hideHeaderCheckbox
+          checkboxes={{ 'row-1': false }}
+          setCheckboxes={jest.fn()}
+          sortConfig={{}}
+          requestSort={() => {}}
+        />
+      </Router>
+    );
+
+    expect(screen.queryByLabelText('Select or de-select all')).not.toBeInTheDocument();
+    // the rows keep their own checkboxes
+    expect(screen.getByRole('checkbox', { name: 'Select Row 1' })).toBeInTheDocument();
+  });
+
   it('toggles all checkboxes off when select-all is unchecked', async () => {
     const setCheckboxes = jest.fn();
     const data = [{ id: 'row-1', heading: 'Row 1', data: [{ title: 'col1', value: '10' }] }];
@@ -1176,6 +1201,56 @@ describe('Horizontal Table Widget', () => {
 
       userEvent.click(screen.getByLabelText('Select Row 2'));
       await waitFor(() => expect(selectAll).toBeChecked());
+    });
+  });
+  describe('sort keys', () => {
+    const renderSortable = (props) => {
+      const requestSort = jest.fn();
+      render(
+        <Router history={history}>
+          <HorizontalTableWidget
+            headers={['Activity name', { displayName: 'Session name', name: 'sessionName' }]}
+            data={[]}
+            firstHeading="Report&nbsp;ID"
+            showTotalColumn={false}
+            enableSorting
+            sortConfig={{ sortBy: '', direction: '', activePage: 1 }}
+            requestSort={requestSort}
+            {...props}
+          />
+        </Router>
+      );
+      return requestSort;
+    };
+
+    it.each([
+      [/activity name\. activate/i, 'Activity_name'],
+      [/session name\. activate/i, 'sessionName'],
+      [/report.id\. activate/i, 'Report_ID'],
+    ])('sends an underscored key unless a name is given (%s)', (label, sortKey) => {
+      const requestSort = renderSortable();
+      userEvent.click(screen.getByRole('button', { name: label }));
+      expect(requestSort).toHaveBeenCalledWith(sortKey);
+    });
+
+    it('uses firstHeadingSortKey for the first column when given', () => {
+      const requestSort = renderSortable({ firstHeadingSortKey: 'eventId' });
+      userEvent.click(screen.getByRole('button', { name: /report.id\. activate/i }));
+      expect(requestSort).toHaveBeenCalledWith('eventId');
+    });
+
+    it('marks the active column when the stored sort key uses spaces', () => {
+      renderSortable({ sortConfig: { sortBy: 'Activity name', direction: 'asc', activePage: 1 } });
+      expect(screen.getByRole('button', { name: /activity name\. activate/i })).toHaveClass(
+        'sortable asc'
+      );
+    });
+
+    it('hides the sort button for object headers listed in hiddenSortIndicators', () => {
+      renderSortable({
+        sortConfig: { sortBy: '', direction: '', hiddenSortIndicators: ['Session name'] },
+      });
+      expect(screen.queryByRole('button', { name: /session name\. activate/i })).toBeNull();
     });
   });
 });

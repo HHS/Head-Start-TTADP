@@ -524,36 +524,36 @@ BEGIN
     WITH
       applied_filtered_grants AS (
         SELECT
-          gr.id
+          fgr.id
         FROM filtered_grants fgr
-        JOIN "Grants" gr
-        ON fgr.id = gr.id
-        LEFT JOIN "GroupGrants" gg
-        ON gr.id = gg."grantId"
-        LEFT JOIN "Groups" g
-        ON gg."groupId" = g.id
-        -- Filter for group if ssdi.group is defined
-        AND (
-          group_filter IS NULL
-          OR (
-            COALESCE(group_filter, '[]')::jsonb @> to_jsonb(g.id) != group_not_filter
-          )
+        -- Apply the group filter per grant, not per joined group row, so that
+        -- "group is not X" drops any grant in a selected group (even if it is also
+        -- in another group) and keeps grants that belong to no group.
+        WHERE group_filter IS NULL
+        OR (
+          EXISTS (
+            SELECT 1
+            FROM "GroupGrants" gg
+            JOIN "Groups" g
+            ON gg."groupId" = g.id
+            WHERE gg."grantId" = fgr.id
+            AND group_filter::jsonb @> to_jsonb(g.id)
+            -- Only groups visible to the user: shared with everyone, or the user collaborates
+            AND (
+              g."sharedWith" = 'Everyone'
+              OR EXISTS (
+                SELECT 1
+                FROM "GroupCollaborators" gc
+                WHERE gc."groupId" = g.id
+                AND gc."deletedAt" IS NULL
+                AND (
+                  current_user_id_filter IS NULL
+                  OR current_user_id_filter::jsonb @> to_jsonb(gc."userId")
+                )
+              )
+            )
+          ) != group_not_filter
         )
-        LEFT JOIN "GroupCollaborators" gc
-        ON g.id = gc."groupId"
-        AND gc."deletedAt" IS NULL
-        -- Filter for userId if ssdi.currentUserId is defined
-        AND (
-          current_user_id_filter IS NULL
-          OR (
-            COALESCE(current_user_id_filter, '[]')::jsonb @> to_jsonb(gc."userId")::jsonb
-          )
-        )
-        WHERE 1 = 1
-        -- Continued Filter for group if ssdi.group is defined from left joined table above
-        AND (group_filter IS NULL OR (g.id IS NOT NULL AND (gc.id IS NOT NULL OR g."sharedWith" = 'Everyone')))
-        GROUP BY 1
-        ORDER BY 1
       ),
       applied_filtered_out_grants AS (
         SELECT

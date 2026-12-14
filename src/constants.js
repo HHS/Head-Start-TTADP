@@ -160,6 +160,7 @@ const NOTIFICATION_CONFIGURATION = {
     actionable: false,
     linkFn: ({ id }) => `/activity-reports/${id}`,
     linkText: () => 'View AR',
+    archiveLabel: () => 'View AR',
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenCollaboratorAdded',
   },
@@ -168,6 +169,7 @@ const NOTIFICATION_CONFIGURATION = {
     actionable: false,
     linkFn: ({ id }) => `/activity-reports/${id}`,
     linkText: () => 'View AR',
+    archiveLabel: () => 'View AR',
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenCollaboratorReportSubmittedForReview',
   },
@@ -176,6 +178,7 @@ const NOTIFICATION_CONFIGURATION = {
     actionable: false,
     linkFn: ({ id }) => `/activity-reports/${id}`,
     linkText: () => 'View AR',
+    archiveLabel: () => 'View AR',
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenCreatorReportSubmittedForReview',
   },
@@ -185,6 +188,7 @@ const NOTIFICATION_CONFIGURATION = {
     actionable: true,
     linkFn: ({ id }) => `/activity-reports/${id}`,
     linkText: () => 'Take action',
+    archiveLabel: () => 'View AR',
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenReportSubmittedForReview',
   },
@@ -194,6 +198,7 @@ const NOTIFICATION_CONFIGURATION = {
     actionable: true,
     linkFn: ({ id }) => `/activity-reports/${id}`,
     linkText: () => 'Take Action',
+    archiveLabel: () => 'View AR',
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenChangeRequested',
   },
@@ -203,6 +208,7 @@ const NOTIFICATION_CONFIGURATION = {
     actionable: false,
     linkFn: ({ id }) => `/activity-reports/${id}`,
     linkText: () => 'View AR',
+    archiveLabel: () => 'View AR',
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenChangeRequested',
   },
@@ -212,6 +218,7 @@ const NOTIFICATION_CONFIGURATION = {
     actionable: false,
     linkFn: ({ id }) => `/activity-reports/${id}`,
     linkText: () => 'View AR',
+    archiveLabel: () => 'View AR',
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenChangeRequested',
   },
@@ -221,6 +228,7 @@ const NOTIFICATION_CONFIGURATION = {
     actionable: false,
     linkFn: ({ id }) => `/activity-reports/${id}`,
     linkText: () => 'View AR',
+    archiveLabel: () => 'View AR',
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenReportApproval',
   },
@@ -233,8 +241,18 @@ const NOTIFICATION_CONFIGURATION = {
     actionable: ({ hasApproved }) => !hasApproved,
     linkFn: ({ id }) => `/activity-reports/${id}`,
     linkText: ({ hasApproved }) => (hasApproved ? 'View AR' : 'Take action'),
+    archiveLabel: () => 'View AR',
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenReportApproval',
+  },
+  [NOTIFICATION_TYPES.ACTIVITY_REPORT_RECIPIENT_REPORT_APPROVED]: {
+    textFn: ({ recipientName, displayId }) => `${recipientName} ${displayId} is available to view.`,
+    actionable: false,
+    linkFn: ({ id }) => `/activity-reports/${id}`,
+    linkText: () => 'View AR',
+    archiveLabel: () => 'View AR',
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenRecipientReportApprovedProgramSpecialist',
   },
   [NOTIFICATION_TYPES.ACTIVITY_REPORT_RESUBMITTED]: {
     textFn: ({ recipientName }) =>
@@ -242,6 +260,7 @@ const NOTIFICATION_CONFIGURATION = {
     actionable: false,
     linkFn: ({ id }) => `/activity-reports/${id}`,
     linkText: () => 'View AR',
+    archiveLabel: () => 'View AR',
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenCollaboratorReportSubmittedForReview',
   },
@@ -251,6 +270,7 @@ const NOTIFICATION_CONFIGURATION = {
     actionable: true,
     linkFn: ({ id }) => `/activity-reports/${id}`,
     linkText: () => 'Take action',
+    archiveLabel: () => 'View AR',
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenReportSubmittedForReview',
   },
@@ -259,8 +279,108 @@ const NOTIFICATION_CONFIGURATION = {
     actionable: false,
     linkFn: ({ id }) => `/activity-reports/${id}`,
     linkText: () => 'View AR',
+    archiveLabel: () => 'View AR',
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenCreatorReportSubmittedForReview',
+  },
+  [NOTIFICATION_TYPES.TRAINING_REPORT_POC_ADDED]: {
+    textFn: () => 'You were added as a Regional point of contact on a Training Report.',
+    actionable: false,
+    linkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    linkText: () => 'View TR',
+    archiveLabel: () => 'View TR',
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenAddedAsPocTrainingReport',
+  },
+  [NOTIFICATION_TYPES.TRAINING_REPORT_COLLABORATOR_ADDED]: {
+    textFn: ({ author }) => `${author} added you as a Collaborator on their Training Report.`,
+    actionable: false,
+    linkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    linkText: () => 'View TR',
+    archiveLabel: () => 'View TR',
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenAddedAsCollaboratorTrainingReport',
+  },
+  // TR-28a: the Event Creator needs to submit the event details of an imported Training Report
+  [NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_IMPORTED]: {
+    textFn: () => 'A Training Report is available in the TTA Hub.',
+    actionable: true,
+    linkFn: ({ displayId }) => `/training-report/${displayId}/event-summary`,
+    linkText: () => 'Take action',
+    archiveLabel: () => 'View TR',
+    // the event details may be submitted, or the event suspended or deleted
+    archiveLinkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenEventImportedTrainingReport',
+  },
+  [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED]: {
+    textFn: ({ sessionName }) => `Session: ${sessionName} submitted for approval.`,
+    actionable: true,
+    linkFn: ({ displayId, id }) => `/training-report/${displayId}/session/${id}/review`,
+    linkText: () => 'Take action',
+    archiveLabel: () => 'View TR',
+    // the session it pointed at may have been deleted
+    archiveLinkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenSessionReviewRequestedTrainingReport',
+  },
+  [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED_COLLABORATOR]: {
+    textFn: ({ sessionName }) => `Session: ${sessionName} submitted for approval.`,
+    actionable: false,
+    linkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    linkText: () => 'View TR',
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenSessionSubmittedCollaboratorTrainingReport',
+  },
+  [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION]: {
+    textFn: ({ approver, sessionName }) =>
+      `${approver} has requested changes to session ${sessionName}.`,
+    actionable: true,
+    linkFn: ({ displayId, id }) => `/training-report/${displayId}/session/${id}/review`,
+    linkText: () => 'Take action',
+    archiveLabel: () => 'View TR',
+    // the archived CTA reads "View TR", and the session it pointed at may have been deleted
+    archiveLinkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenSessionChangesRequestedTrainingReport',
+  },
+  [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION_COLLABORATOR]: {
+    textFn: ({ approver, sessionName }) =>
+      `${approver} has requested changes to session ${sessionName}.`,
+    actionable: true,
+    linkFn: ({ displayId, id }) => `/training-report/${displayId}/session/${id}/review`,
+    linkText: () => 'Take action',
+    archiveLabel: () => 'View TR',
+    // the session it pointed at may have been deleted
+    archiveLinkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenSessionChangesRequestedTrainingReport',
+  },
+  // TR-4e: the Regional point of contact selects the approver, so they act on the changes too
+  [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION_POC]: {
+    textFn: ({ approver, sessionName }) =>
+      `${approver} has requested changes to session ${sessionName}.`,
+    actionable: true,
+    linkFn: ({ displayId, id }) => `/training-report/${displayId}/session/${id}/review`,
+    linkText: () => 'Take action',
+    archiveLabel: () => 'View TR',
+    // the session it pointed at may have been deleted
+    archiveLinkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenSessionChangesRequestedTrainingReport',
+  },
+  // Misc-1a: one notification per user per recipient/monitoring report. entityId is the
+  // DeliveredReview id; the recipient is in the text, so a review that covers several
+  // recipients produces one notification for each. (TTAHUB-6003)
+  [NOTIFICATION_TYPES.MONITORING_DATA_RECEIVED]: {
+    textFn: ({ recipientName }) => `A new monitoring report for ${recipientName} is available.`,
+    actionable: false,
+    linkFn: ({ recipientId, regionId }) =>
+      `/recipient-tta-records/${recipientId}/region/${regionId}/monitoring`,
+    linkText: () => 'View details',
+    archiveLabel: () => 'View details',
+    displayId: () => null,
+    settingsKey: 'inAppWhenMonitoringDetailsAdded',
   },
   [NOTIFICATION_TYPES.SYSTEM_PLANNED_OUTAGE]: {
     textFn: ({ date }) => `Planned outage: the TTA Hub will be closed for maintenance from ${date}`,
@@ -307,9 +427,17 @@ const EMAIL_ACTIONS = {
   RECIPIENT_REPORT_APPROVED_DIGEST: 'recipientReportApprovedDigest',
   TRAINING_REPORT_COLLABORATOR_ADDED: 'trainingReportCollaboratorAdded',
   TRAINING_REPORT_SESSION_CREATED: 'trainingReportSessionCreated',
+  TRAINING_REPORT_SESSION_SUBMITTED: 'trainingReportSessionSubmitted',
+  TRAINING_REPORT_SESSION_NEEDS_ACTION: 'trainingReportSessionNeedsAction',
   TRAINING_REPORT_EVENT_COMPLETED: 'trainingReportEventCompleted',
   TRAINING_REPORT_TASK_DUE: 'trainingReportTaskDueNotifications',
   TRAINING_REPORT_EVENT_IMPORTED: 'trainingReportEventImported',
+  TRAINING_REPORT_POC_ADDED: 'trainingReportPocAdded',
+  TRAINING_REPORT_POC_ADDED_DIGEST: 'trainingReportPocAddedDigest',
+  TRAINING_REPORT_COLLABORATOR_ADDED_DIGEST: 'trainingReportCollaboratorAddedDigest',
+  TRAINING_REPORT_SESSION_SUBMITTED_DIGEST: 'trainingReportSessionSubmittedDigest',
+  TRAINING_REPORT_EVENT_IMPORTED_DIGEST: 'trainingReportEventImportedDigest',
+  TRAINING_REPORT_SESSION_NEEDS_ACTION_DIGEST: 'trainingReportSessionNeedsActionDigest',
   COLLABORATOR_REPORT_SUBMITTED_FOR_REVIEW: 'emailWhenCollaboratorReportSubmittedForReview',
   COLLABORATOR_REPORT_SUBMITTED_FOR_REVIEW_DIGEST: 'collaboratorReportSubmittedForReviewDigest',
   CREATOR_REPORT_SUBMITTED_FOR_REVIEW: 'emailWhenCreatorReportSubmittedForReview',
@@ -324,8 +452,11 @@ const EMAIL_ACTIONS = {
   ADDED_AS_RECIPIENT_COMM_LOG: 'emailWhenAddedAsRecipientCommLog',
   ADDED_AS_POC_TRAINING_REPORT: 'emailWhenAddedAsPocTrainingReport',
   ADDED_AS_COLLABORATOR_TRAINING_REPORT: 'emailWhenAddedAsCollaboratorTrainingReport',
+  SESSION_SUBMITTED_COLLABORATOR_TRAINING_REPORT:
+    'emailWhenSessionSubmittedCollaboratorTrainingReport',
   SESSION_REVIEW_REQUESTED_TRAINING_REPORT: 'emailWhenSessionReviewRequestedTrainingReport',
   SESSION_CHANGES_REQUESTED_TRAINING_REPORT: 'emailWhenSessionChangesRequestedTrainingReport',
+  EVENT_IMPORTED_TRAINING_REPORT: 'emailWhenEventImportedTrainingReport',
   SESSION_DETAILS_20_DAYS_CREATOR_COLLABORATOR: 'emailWhenSessionDetails20DaysCreatorCollaborator',
   SESSION_DETAILS_20_DAYS_POC: 'emailWhenSessionDetails20DaysPoc',
   NO_SESSIONS_CREATOR_COLLABORATOR: 'emailWhenNoSessionsCreatorCollaborator',
@@ -335,6 +466,7 @@ const EMAIL_ACTIONS = {
   PLANNED_OUTAGE: 'emailWhenPlannedOutage',
   UNPLANNED_OUTAGE: 'emailWhenUnplannedOutage',
   MONITORING_DETAILS_ADDED: 'emailWhenMonitoringDetailsAdded',
+  MONITORING_DETAILS_ADDED_DIGEST: 'monitoringDetailsAddedDigest',
   ADDED_AS_CO_OWNER: 'emailWhenAddedAsCoOwner',
   SHARED_MY_GROUP: 'emailWhenSharedMyGroup',
 };
@@ -364,8 +496,10 @@ const IN_APP_NOTIFICATION_SETTING_KEYS = [
   'inAppWhenAddedAsRecipientCommLog',
   'inAppWhenAddedAsPocTrainingReport',
   'inAppWhenAddedAsCollaboratorTrainingReport',
+  'inAppWhenSessionSubmittedCollaboratorTrainingReport',
   'inAppWhenSessionReviewRequestedTrainingReport',
   'inAppWhenSessionChangesRequestedTrainingReport',
+  'inAppWhenEventImportedTrainingReport',
   'inAppWhenSessionDetails20DaysCreatorCollaborator',
   'inAppWhenSessionDetails20DaysPoc',
   'inAppWhenNoSessionsCreatorCollaborator',
@@ -463,13 +597,14 @@ const MAINTENANCE_TYPE = {
   IMPORT_PROCESS: 'IMPORT_PROCESS',
 };
 
+// Adding a flag needs no migration. When removing one, add a migration that calls
+// removeUsersFlags (src/lib/migration.js) so existing users don't fail model validation.
 const FEATURE_FLAGS = [
   'quality_assurance_dashboard',
-  'monitoring-regional-dashboard',
   'actionable_notifications',
-  'compliant_follow_up_reviews_tta_support',
   'tta_timeline',
   'recipient_tta_request',
+  'tta_hours_provided_over_time',
 ];
 
 const MAINTENANCE_CATEGORY = {
@@ -478,7 +613,15 @@ const MAINTENANCE_CATEGORY = {
   IMPORT: 'IMPORT',
 };
 
-const GOAL_CREATED_VIA = ['imported', 'activityReport', 'rtr', 'admin', 'monitoring', 'merge'];
+const GOAL_CREATED_VIA = [
+  'imported',
+  'activityReport',
+  'rtr',
+  'admin',
+  'monitoring',
+  'merge',
+  'ttaRequest',
+];
 
 const FEI_PROD_GOAL_TEMPLATE_ID = 19017;
 const CLASS_MONITORING_PROD_GOAL_TEMPLATE_ID = 18172;
@@ -527,8 +670,11 @@ const FEEDBACK_SURVEY_STATUSES = {
   ACTIVE: 'active',
   CLOSED: 'closed',
 };
+// Path HSES redirects back to after login; must match the registered redirect URI.
+const OAUTH2_CALLBACK_PATH = '/oauth2-client/login/oauth2/code/';
 
 module.exports = {
+  OAUTH2_CALLBACK_PATH,
   AR_GRANT_END_DATE_GRACE_DAYS,
   FEI_PROD_GOAL_TEMPLATE_ID,
   CLASS_MONITORING_PROD_GOAL_TEMPLATE_ID,

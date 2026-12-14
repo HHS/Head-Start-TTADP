@@ -1,22 +1,22 @@
-import { DECIMAL_BASE } from '@ttahub/common';
+import { DECIMAL_BASE, REPORT_STATUSES } from '@ttahub/common';
 import { fileTypeFromFile } from 'file-type';
 import * as fs from 'fs';
 import httpCodes from 'http-codes';
 import { v4 as uuidv4 } from 'uuid';
 import { FILE_STATUSES } from '../../constants';
 import handleErrors from '../../lib/apiErrorHandler';
-import { deleteFileFromS3, getSignedDownloadUrl, uploadFile } from '../../lib/s3';
+import { getSignedDownloadUrl, uploadFile } from '../../lib/s3';
 import { auditLogger, logger } from '../../logger';
 import { ActivityReport, ActivityReportObjective } from '../../models';
 import ActivityReportPolicy from '../../policies/activityReport';
 import CommunicationLogPolicy from '../../policies/communicationLog';
 import EventPolicy from '../../policies/event';
-import Users from '../../policies/user';
 import { validateUserAuthForAdmin } from '../../services/accessValidation';
 import { activityReportAndRecipientsById } from '../../services/activityReports';
 import { logById } from '../../services/communicationLog';
 import { currentUserId } from '../../services/currentUser';
 import { findEventBySmartsheetId } from '../../services/event';
+import userCanDownloadFile from '../../services/fileAccess';
 import {
   createActivityReportFileMetaData,
   createActivityReportObjectiveFileMetaData,
@@ -25,16 +25,18 @@ import {
   createSessionSupportingAttachmentMetaData,
   deleteActivityReportFile,
   deleteCommunicationLogFile,
-  deleteFile,
   deleteSessionFile,
   deleteSessionSupportingAttachment,
   deleteSpecificActivityReportObjectiveFile,
   getFileById,
+  markFilesQueuedForScan,
+  queueFilesForScan,
+  removeOrphanedFiles,
   updateStatus,
 } from '../../services/files';
-import addToScanQueue from '../../services/scanQueue';
 import { findSessionById } from '../../services/sessionReports';
 import { userById } from '../../services/users';
+import { onTransactionCommitted } from '../transactionWrapper';
 
 const multiparty = require('multiparty');
 
@@ -44,7 +46,7 @@ const logContext = {
   namespace,
 };
 
-const { UPLOADED, UPLOAD_FAILED, QUEUED, QUEUEING_FAILED } = FILE_STATUSES;
+const { UPLOADED, UPLOAD_FAILED } = FILE_STATUSES;
 
 const altFileTypes = [
   {
@@ -66,6 +68,14 @@ const hasReportAuthorization = async (user, reportId) => {
   return true;
 };
 
+const reportIsApproved = async (reportId) => {
+  const report = await ActivityReport.findOne({
+    where: { id: reportId },
+    attributes: ['calculatedStatus'],
+  });
+  return report?.calculatedStatus === REPORT_STATUSES.APPROVED;
+};
+
 const reportIsInAnEditableState = async (user, reportId) => {
   const report = await ActivityReport.findOne({
     where: { id: reportId },
@@ -75,58 +85,48 @@ const reportIsInAnEditableState = async (user, reportId) => {
   return authorization.reportHasEditableStatus();
 };
 
-const deleteOnlyFile = async (req, res) => {
-  const { fileId } = req.params;
-  const userId = await currentUserId(req, res);
-
-  const user = await userById(userId);
-  const policy = new Users(user);
-  if (!policy.canWriteInAtLeastOneRegion()) {
-    return res.status(400).send({ error: 'Write permissions required' });
-  }
-
-  try {
-    //
-    const file = await getFileById(fileId);
-    if (!file) {
-      return res.status(404).send({ error: 'File not found' });
-    }
-    if (
-      file.reports.length +
-        file.reportObjectiveFiles.length +
-        file.objectiveFiles.length +
-        file.objectiveTemplateFiles.length ===
-      0
-    ) {
-      await deleteFileFromS3(file.key);
-      await deleteFile(fileId);
-    }
-    return res.status(204).send();
-  } catch (error) {
-    return handleErrors(req, res, error, logContext);
-  }
-};
-
+// Each parent branch checks the user's access to the parent, then requires that parent to
+// link to the file. Without that link the user's access says nothing about the file, so the
+// request is refused with a 404 and nothing is unlinked or cleaned up.
 const deleteHandler = async (req, res) => {
   const { reportId, fileId, eventSessionId, communicationLogId, sessionAttachmentId } = req.params;
 
+  if (!reportId && !eventSessionId && !communicationLogId && !sessionAttachmentId) {
+    res.status(httpCodes.BAD_REQUEST).send({ error: 'A recognized parent id is required' });
+    return;
+  }
+
   const userId = await currentUserId(req, res);
   const user = await userById(userId);
 
   try {
     const file = await getFileById(fileId);
+    if (!file) {
+      res.status(httpCodes.NOT_FOUND).send({ error: 'File not found' });
+      return;
+    }
 
+    let unlinked = 0;
     if (reportId) {
       if (!(await hasReportAuthorization(user, reportId))) {
         res.sendStatus(403);
         return;
       }
-      const rf = file.reportFiles.find(
+      // The ActivityReportFile beforeDestroy hook enforced this; unlinking now skips hooks.
+      if (await reportIsApproved(reportId)) {
+        res
+          .status(httpCodes.BAD_REQUEST)
+          .send({ error: 'File cannot be removed from approved report' });
+        return;
+      }
+      const rf = (file.reportFiles || []).find(
         (r) => r.activityReportId === parseInt(reportId, DECIMAL_BASE)
       );
-      if (rf) {
-        await deleteActivityReportFile(rf.id);
+      if (!rf) {
+        res.status(httpCodes.NOT_FOUND).send({ error: 'File is not attached to this parent' });
+        return;
       }
+      unlinked = await deleteActivityReportFile(rf.id);
     } else if (eventSessionId) {
       const session = await findSessionById(eventSessionId);
       const event = await findEventBySmartsheetId(session.eventId);
@@ -138,12 +138,14 @@ const deleteHandler = async (req, res) => {
         return;
       }
 
-      const sof = file.sessionFiles.find(
+      const sof = (file.sessionFiles || []).find(
         (r) => r.sessionReportPilotId === parseInt(eventSessionId, DECIMAL_BASE)
       );
-      if (sof) {
-        await deleteSessionFile(sof.id);
+      if (!sof) {
+        res.status(httpCodes.NOT_FOUND).send({ error: 'File is not attached to this parent' });
+        return;
       }
+      unlinked = await deleteSessionFile(sof.id);
     } else if (communicationLogId) {
       const communicationLog = await logById(communicationLogId);
       const logPolicy = new CommunicationLogPolicy(user, 0, communicationLog);
@@ -153,12 +155,14 @@ const deleteHandler = async (req, res) => {
         return;
       }
 
-      const clf = file.communicationLogFiles.find(
+      const clf = (file.communicationLogFiles || []).find(
         (r) => r.communicationLogId === parseInt(communicationLogId, DECIMAL_BASE)
       );
-      if (clf) {
-        await deleteCommunicationLogFile(clf.id);
+      if (!clf) {
+        res.status(httpCodes.NOT_FOUND).send({ error: 'File is not attached to this parent' });
+        return;
       }
+      unlinked = await deleteCommunicationLogFile(clf.id);
     } else if (sessionAttachmentId) {
       // Session Supporting Attachments.
       const session = await findSessionById(sessionAttachmentId);
@@ -170,33 +174,22 @@ const deleteHandler = async (req, res) => {
         return;
       }
 
-      const sof = file.supportingAttachments.find(
+      const sof = (file.supportingAttachments || []).find(
         (r) => r.sessionReportPilotId === parseInt(sessionAttachmentId, DECIMAL_BASE)
       );
-      if (sof) {
-        await deleteSessionSupportingAttachment(sof.id);
+      if (!sof) {
+        res.status(httpCodes.NOT_FOUND).send({ error: 'File is not attached to this parent' });
+        return;
       }
+      unlinked = await deleteSessionSupportingAttachment(sof.id);
     }
 
-    const reportLength = file.reports ? file.reports.length : 0;
-    const reportObjectiveLength = file.reportObjectiveFiles ? file.reportObjectiveFiles.length : 0;
-    const objectiveLength = file.objectiveFiles ? file.objectiveFiles.length : 0;
-    const objectiveTemplateFilesLength = file.objectiveTemplateFiles
-      ? file.objectiveTemplateFiles.length
-      : 0;
-    const sessionLength = file.sessionFiles ? file.sessionFiles.length : 0;
-
-    const canDelete =
-      reportLength +
-        reportObjectiveLength +
-        objectiveLength +
-        objectiveTemplateFilesLength +
-        sessionLength ===
-      0;
-
-    if (canDelete) {
-      await deleteFileFromS3(file.key);
-      await deleteFile(fileId);
+    // Delete the file if that was its last link. The S3 delete is queued only after commit.
+    // `unlinked` is 0 if another request removed the same link first.
+    if (unlinked) {
+      await removeOrphanedFiles([file.id], {
+        afterCommit: (callback) => onTransactionCommitted(req, callback),
+      });
     }
 
     res.status(204).send();
@@ -501,9 +494,9 @@ const uploadHandler = async (req, res) => {
         auditLogger.info(
           `${logContext.namespace}:uploadHandler Uploaded file ${originalFilename} as ${uploadedFile.Key}`
         );
-        const url = getSignedDownloadUrl(uploadedFile.Key);
         await updateStatus(metadata.id, UPLOADED);
-        fileResponse.push({ ...metadata, url });
+        // metadata.url is the file's download link, which stays valid (see downloadHandler)
+        fileResponse.push(metadata);
       } catch (err) {
         if (metadata) {
           await updateStatus(metadata.id, UPLOAD_FAILED);
@@ -513,27 +506,22 @@ const uploadHandler = async (req, res) => {
     })
   );
 
-  if (!res.headersSent) {
-    if (error) {
-      res.status(status).send({ error });
-    } else {
-      res.status(httpCodes.OK).send(fileResponse);
-    }
-  }
+  // Set QUEUED inside the transaction, before any scan job exists.
+  await markFilesQueuedForScan(fileResponse);
 
-  return Promise.all(
-    fileResponse.map(async (data) => {
-      try {
-        addToScanQueue({ key: data.key });
-        await updateStatus(data.id, QUEUED);
-      } catch (err) {
-        auditLogger.error(
-          `${logContext} ${logContext.namespace}:uploadHander Failed to queue ${data.originalFileName}. Error: ${err}`
-        );
-        await updateStatus(data.id, QUEUEING_FAILED);
+  // Respond and queue scans only once the File rows are committed. The scan worker looks
+  // files up by key, and the client shouldn't get IDs for rows that might be rolled back.
+  onTransactionCommitted(req, async () => {
+    if (!res.headersSent) {
+      if (error) {
+        res.status(status).send({ error });
+      } else {
+        res.status(httpCodes.OK).send(fileResponse);
       }
-    })
-  );
+    }
+    await queueFilesForScan(fileResponse);
+  });
+  return undefined;
 };
 
 async function deleteActivityReportObjectiveFile(req, res) {
@@ -571,4 +559,41 @@ async function deleteActivityReportObjectiveFile(req, res) {
   }
 }
 
-export { deleteActivityReportObjectiveFile, deleteHandler, deleteOnlyFile, uploadHandler };
+/**
+ * Sends the user to a freshly signed S3 link for the file, after checking they can read a
+ * record it is attached to. Pages link here instead of to a signed URL because signed URLs
+ * expire after minutes, while this link stays valid for as long as the user has access.
+ */
+const downloadHandler = async (req, res) => {
+  try {
+    const { fileId } = req.params;
+    const userId = await currentUserId(req, res);
+    const user = await userById(userId);
+
+    const file = await getFileById(fileId);
+    if (!file) {
+      res.status(httpCodes.NOT_FOUND).send({ error: 'File not found' });
+      return;
+    }
+
+    if (!(await userCanDownloadFile(user, file))) {
+      res.sendStatus(httpCodes.FORBIDDEN);
+      return;
+    }
+
+    const { url, error } = getSignedDownloadUrl(file.key);
+    if (error || !url) {
+      auditLogger.error(`${logContext.namespace}:downloadHandler no link for file ${fileId}`);
+      res.sendStatus(httpCodes.INTERNAL_SERVER_ERROR);
+      return;
+    }
+
+    // The signed link is short lived and specific to this request, so it must not be cached.
+    res.set('Cache-Control', 'no-store');
+    res.redirect(httpCodes.TEMPORARY_REDIRECT, url);
+  } catch (error) {
+    await handleErrors(req, res, error, logContext);
+  }
+};
+
+export { deleteActivityReportObjectiveFile, deleteHandler, downloadHandler, uploadHandler };

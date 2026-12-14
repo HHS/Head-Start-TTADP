@@ -39,11 +39,21 @@ const eventIcons: Partial<Record<RecipientTimelineEvent['eventType'], IconDefini
   'Monitoring report received': faFileMagnifyingGlass,
 };
 
+const goalCycleActions: Partial<Record<RecipientTimelineEvent['eventType'], string>> = {
+  'Goal added': 'added',
+  'Goal reopened': 'reopened',
+  'Goal closed': 'closed',
+};
+
 interface TimelineEventProps {
   event: RecipientTimelineEvent;
   /** Omit the connector after the final event in a group. */
   isLast?: boolean;
   defaultExpanded?: boolean;
+  /** Show goal-cycle boundaries in the Monitoring and RTTAPA grouped views. */
+  showGoalCycleDivider?: boolean;
+  /** One level below the heading that contains the event; grouped views pass 4. */
+  headingLevel?: 3 | 4;
 }
 
 /** Renders the shared presentation contract without depending on a particular source model. */
@@ -51,7 +61,10 @@ function TimelineEvent({
   event,
   isLast = false,
   defaultExpanded = false,
+  showGoalCycleDivider = false,
+  headingLevel = 3,
 }: TimelineEventProps): React.ReactElement {
+  const Heading = `h${headingLevel}` as 'h3' | 'h4';
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [id] = useState(() => uniqueId('timeline-event-'));
   const date = moment.utc(event.date, moment.ISO_8601, true);
@@ -59,10 +72,26 @@ function TimelineEvent({
   const hasDetails = details.length > 0 || event.links.length > 0;
   const hasDuration = Number.isFinite(event.durationHours) && event.durationHours >= 0;
   const icon = eventIcons[event.eventType] ?? faUsersSolid;
+  const goalNumber = event.details.find(({ label }) => label === 'Goal number')?.items[0]?.text;
+  const cycleAction = goalCycleActions[event.eventType];
+  const dividerLabel =
+    showGoalCycleDivider &&
+    event.source === 'goalStatusChange' &&
+    /^G-[1-9]\d*$/.test(goalNumber ?? '') &&
+    cycleAction
+      ? `Goal ${goalNumber} ${cycleAction}`
+      : null;
+  const divider = dividerLabel ? (
+    <div className="display-flex flex-align-center flex-gap-1 font-sans-2xs">
+      <span aria-hidden="true" className="border-top smart-hub-border-base-lighter flex-fill" />
+      <span>{dividerLabel}</span>
+      <span aria-hidden="true" className="border-top smart-hub-border-base-lighter flex-fill" />
+    </div>
+  ) : null;
 
   return (
     <article
-      className="ttahub-timeline-event display-flex flex-gap-3 padding-top-1 padding-x-2 bg-white"
+      className="ttahub-timeline-event no-break-within display-flex flex-gap-3 padding-top-1 padding-x-2 bg-white"
       aria-labelledby={`${id}-title`}
     >
       <div
@@ -81,6 +110,7 @@ function TimelineEvent({
         )}
       </div>
       <div className="ttahub-timeline-event__content flex-fill padding-bottom-3">
+        {divider && cycleAction === 'closed' && <div className="margin-bottom-3">{divider}</div>}
         <div className="display-flex flex-wrap flex-gap-1 text-base-dark font-sans-2xs">
           {date.isValid() ? (
             <time dateTime={date.format('YYYY-MM-DD')}>{date.format('MMMM D, YYYY')}</time>
@@ -97,7 +127,7 @@ function TimelineEvent({
             </>
           )}
         </div>
-        <h3 id={`${id}-title`} className="ttahub-timeline-event__title margin-0 font-sans-sm">
+        <Heading id={`${id}-title`} className="ttahub-timeline-event__title margin-0 font-sans-sm">
           {event.indicators.includes('multiRecipient') && (
             <>
               <FontAwesomeIcon
@@ -116,7 +146,7 @@ function TimelineEvent({
               : <span className="text-normal">{event.subtitle}</span>
             </>
           )}
-        </h3>
+        </Heading>
         {event.byline && event.byline.values.length > 0 && (
           <p className="margin-0 font-sans-2xs">
             {event.byline.label}
@@ -139,7 +169,7 @@ function TimelineEvent({
                     <FontAwesomeIcon
                       aria-hidden="true"
                       className="flex-align-self-start margin-top-05"
-                      color={colors.warning}
+                      color={colors.error}
                       icon={faFlag}
                       focusable="false"
                     />
@@ -155,7 +185,7 @@ function TimelineEvent({
             <Button
               type="button"
               unstyled
-              className="ttahub-timeline-event__toggle display-flex flex-align-center flex-gap-1 margin-top-2"
+              className="ttahub-timeline-event__toggle no-print display-flex flex-align-center flex-gap-1 margin-top-2"
               aria-expanded={expanded}
               aria-controls={`${id}-details`}
               onClick={() => setExpanded((value) => !value)}
@@ -184,7 +214,13 @@ function TimelineEvent({
                         key={`${text}-${itemIndex}`}
                       >
                         {link && isSafeRenderableLink(link) ? (
-                          <Link href={link}>{text}</Link>
+                          link.startsWith('/') ? (
+                            <RouterLink className="usa-link" to={link}>
+                              {text}
+                            </RouterLink>
+                          ) : (
+                            <Link href={link}>{text}</Link>
+                          )
                         ) : (
                           text
                         )}
@@ -216,6 +252,7 @@ function TimelineEvent({
             </div>
           </>
         )}
+        {divider && cycleAction !== 'closed' && <div className="margin-top-3">{divider}</div>}
       </div>
     </article>
   );

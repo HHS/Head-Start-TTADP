@@ -5,7 +5,6 @@ const SITE_ACCESS = 1;
 const READ_WRITE_TRAINING_REPORTS = 7;
 
 const expectedNotificationActions = [
-  EMAIL_ACTIONS.TRAINING_REPORT_EVENT_IMPORTED,
   EMAIL_ACTIONS.TRAINING_REPORT_COLLABORATOR_ADDED,
   EMAIL_ACTIONS.TRAINING_REPORT_SESSION_CREATED,
   EMAIL_ACTIONS.TRAINING_REPORT_EVENT_COMPLETED,
@@ -160,6 +159,7 @@ const makeDeps = ({
     createFileMetaData: jest.fn().mockResolvedValue({ id: 5001 }),
     updateStatus: jest.fn().mockResolvedValue(undefined),
     addToScanQueue: jest.fn().mockResolvedValue(undefined),
+    addDeleteFileToQueue: jest.fn().mockResolvedValue(undefined),
     uploadFile: jest.fn().mockResolvedValue({}),
     downloadFile: jest.fn().mockImplementation(downloadFile),
     deleteFileFromS3: jest.fn().mockResolvedValue(undefined),
@@ -360,7 +360,7 @@ describe('queueExerciseLive', () => {
 
   it('fails notification flow when expected actions are missing', async () => {
     const deps = makeDeps({
-      notificationActions: [EMAIL_ACTIONS.TRAINING_REPORT_EVENT_IMPORTED],
+      notificationActions: [EMAIL_ACTIONS.TRAINING_REPORT_COLLABORATOR_ADDED],
     });
     const result = await runQueueExerciseLive(
       {

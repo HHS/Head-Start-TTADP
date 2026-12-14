@@ -1,5 +1,6 @@
 import { Op } from 'sequelize';
 import { NOTIFICATION_CONFIGURATION } from '../../constants';
+import normalizeSortDir, { type SortDirection } from '../../lib/normalizeSortDir';
 import { auditLogger, logger } from '../../logger';
 import db from '../../models';
 import type {
@@ -24,10 +25,8 @@ const EXPIRED_NOTIFICATION_DAYS = 30;
 // All should have a deterministic secondary sort (in this case, ID) to ensure stable pagination
 const ALLOWED_SORT_FIELDS = ['all', 'action_needed', 'informational', 'type'] as const;
 type AllowedSortField = (typeof ALLOWED_SORT_FIELDS)[number];
-const ALLOWED_SORT_DIRECTIONS = ['ASC', 'DESC'] as const;
-type AllowedSortDirection = (typeof ALLOWED_SORT_DIRECTIONS)[number];
 
-function buildOrder(sortBy: AllowedSortField, direction: AllowedSortDirection): [string, string][] {
+function buildOrder(sortBy: AllowedSortField, direction: SortDirection): [string, string][] {
   switch (sortBy) {
     case 'action_needed':
       // actionable=true floats to the top, then by createdAt in the requested direction
@@ -329,6 +328,53 @@ async function deleteExpiredArchivedNotifications(): Promise<number> {
 
   return deletedCount;
 }
+
+/*
+ * Swaps the CTA label on archived notifications for the type's `archiveLabel` (e.g. "Take
+ * action" -> "View AR"), since an archived notification no longer calls for action. Types
+ * with an `archiveLinkFn` also get a new link built from the notification's displayId.
+ * Types without an `archiveLabel` keep their original label. Global notifications (null
+ * `userId`) are skipped: their row is shared, so relabeling it would change the CTA for
+ * users who haven't archived it.
+ * @param notifications The notifications being archived.
+ * @returns {Promise<void>} Resolves once labels are updated.
+ */
+async function applyArchiveLabels(
+  notifications: {
+    id: number;
+    type: NotificationType;
+    userId: number | null;
+    displayId: string | null;
+  }[]
+): Promise<void> {
+  const idsByLabel = new Map<string, number[]>();
+  const linkUpdates: { id: number; link: string }[] = [];
+
+  notifications.forEach(({ id, type, userId, displayId }) => {
+    if (!userId) {
+      return;
+    }
+
+    const config = NOTIFICATION_CONFIGURATION[type];
+    const archiveLabel = config?.archiveLabel?.();
+    if (archiveLabel) {
+      idsByLabel.set(archiveLabel, [...(idsByLabel.get(archiveLabel) ?? []), id]);
+    }
+
+    const archiveLink = config?.archiveLinkFn?.({ displayId });
+    if (archiveLink) {
+      linkUpdates.push({ id, link: archiveLink });
+    }
+  });
+
+  await Promise.all([
+    ...[...idsByLabel].map(([label, ids]) =>
+      Notification.update({ label }, { where: { id: ids } })
+    ),
+    ...linkUpdates.map(({ id, link }) => Notification.update({ link }, { where: { id } })),
+  ]);
+}
+
 /*
  * Archives a single user's notifications for a given entity and one or more notification
  * types. This is the per-user counterpart to {@link archiveNotificationsByEntityAndType}:
@@ -372,14 +418,19 @@ async function archiveNotificationsByUserEntityAndType(
   }
 
   const notifications = (await Notification.findAll({
-    attributes: ['id'],
+    attributes: ['id', 'type', 'userId', 'displayId'],
     where: {
       entityId,
       type: { [Op.in]: notificationTypes },
       userId,
     },
     raw: true,
-  })) as unknown as { id: number }[];
+  })) as unknown as {
+    id: number;
+    type: NotificationType;
+    userId: number;
+    displayId: string | null;
+  }[];
 
   if (!notifications.length) {
     return;
@@ -387,6 +438,8 @@ async function archiveNotificationsByUserEntityAndType(
 
   const notificationIds = notifications.map((n) => n.id);
   const archivedAt = new Date();
+
+  await applyArchiveLabels(notifications);
 
   await NotificationUserState.update(
     { archivedAt },
@@ -456,13 +509,18 @@ async function archiveNotificationsByEntityAndType(
   }
 
   const notifications = (await Notification.findAll({
-    attributes: ['id', 'userId'],
+    attributes: ['id', 'userId', 'type', 'displayId'],
     where: {
       entityId,
       type: { [Op.in]: notificationTypes },
     },
     raw: true,
-  })) as unknown as { id: number; userId: number | null }[];
+  })) as unknown as {
+    id: number;
+    userId: number | null;
+    type: NotificationType;
+    displayId: string | null;
+  }[];
 
   if (!notifications.length) {
     return;
@@ -470,6 +528,8 @@ async function archiveNotificationsByEntityAndType(
 
   const notificationIds = notifications.map((n) => n.id);
   const archivedAt = new Date();
+
+  await applyArchiveLabels(notifications);
 
   await NotificationUserState.update(
     { archivedAt },
@@ -535,10 +595,7 @@ async function getNotifications(
   const sort = ALLOWED_SORT_FIELDS.includes(sortBy as AllowedSortField)
     ? (sortBy as AllowedSortField)
     : 'action_needed';
-  const normalizedDirection = sortDir.toUpperCase();
-  const direction = ALLOWED_SORT_DIRECTIONS.includes(normalizedDirection as AllowedSortDirection)
-    ? (normalizedDirection as AllowedSortDirection)
-    : 'DESC';
+  const direction = normalizeSortDir(sortDir);
 
   const rawLimit = Number(limit) || NOTIFICATION_PER_PAGE;
   const limitValue = Math.max(1, Math.min(rawLimit, 100));

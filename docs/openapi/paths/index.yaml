@@ -18,6 +18,8 @@
   $ref: './adminAllUsers.yaml'
 '/admin/recipients':
   $ref: './recipients.yaml'
+'/admin/notification-subscriptions':
+  $ref: './adminNotificationSubscriptions.yaml'
 '/activity-reports':
   $ref: './activity-reports/activity-reports.yaml'
 '/activity-reports/download-all':
@@ -48,6 +50,8 @@
   $ref: './activity-reports/reset.yaml'
 '/files':
   $ref: './files.yaml'
+'/files/{fileId}/download':
+  $ref: './fileDownload.yaml'
 '/recipient/{recipientId}':
   $ref: './recipient/recipient-id.yaml'
 '/recipient/{recipientId}/region/{regionId}/timeline':
@@ -64,12 +68,18 @@
   $ref: './monitoring/finding-categories.yaml'
 '/goals/changeStatus':
   $ref: './goals/goal-status.yaml'
+'/goals/{goalId}/history':
+  $ref: './goals/goal-history.yaml'
 '/courses/dashboard':
   $ref: './courses/dashboard.yaml'
 '/widgets/overview':
   $ref: './widgets/overview.yaml'
 '/widgets/ttaHistoryOverview':
   $ref: './widgets/ttaHistoryOverview.yaml'
+'/widgets/ttaHoursProvidedOverTime':
+  $ref: './widgets/ttaHoursProvidedOverTime.yaml'
+'/widgets/ttaMonitoringReviewPeriods':
+  $ref: './widgets/ttaMonitoringReviewPeriods.yaml'
 '/widgets/monitoringOverview':
   $ref: './widgets/monitoringOverview.yaml'
 '/widgets/monitoringTta':
@@ -103,6 +113,8 @@
   $ref: './event/pocId/pocId.yaml'
 '/event/collaboratorId/${collaboratorId}':
   $ref: './event/collaboratorId/collaboratorId.yaml'
+'/events/{status}':
+  $ref: './event/status/status.yaml'
 
 '/session-reports':
   $ref: './session-reports/index.yaml'
@@ -112,10 +124,28 @@
   $ref: './session-reports/eventId/eventId.yaml'
 '/tta-requests':
   $ref: './tta-requests/index.yaml'
+'/tta-requests/approved':
+  $ref: './tta-requests/approved.yaml'
+'/tta-requests/approve':
+  $ref: './tta-requests/batch-approve.yaml'
 '/tta-requests/{ttaRequestId}':
   $ref: './tta-requests/id.yaml'
+'/tta-requests/{ttaRequestId}/submit':
+  $ref: './tta-requests/submit.yaml'
+'/tta-requests/{ttaRequestId}/review':
+  $ref: './tta-requests/review.yaml'
+'/tta-requests/{ttaRequestId}/approve':
+  $ref: './tta-requests/approve.yaml'
 '/tta-requests/region/{regionId}/recipient/{recipientId}':
   $ref: './tta-requests/recipient.yaml'
+'/tta-requests/region/{regionId}/recipient/{recipientId}/approved':
+  $ref: './tta-requests/recipient-approved.yaml'
+'/tta-requests/region/{regionId}/reviewers':
+  $ref: './tta-requests/reviewers.yaml'
+'/tta-requests/region/{regionId}/assignable-staff':
+  $ref: './tta-requests/assignable-staff.yaml'
+'/tta-requests/region/{regionId}/approvers':
+  $ref: './tta-requests/approvers.yaml'
 
 '/notifications/count':
   $ref: './notifications-count.yaml'

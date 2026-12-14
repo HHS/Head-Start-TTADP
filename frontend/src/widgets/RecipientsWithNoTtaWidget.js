@@ -20,7 +20,7 @@ function RecipientsWithNoTtaWidget({ data, loading, resetPagination, setResetPag
   const [recipientsPerPage, setRecipientsPerPage] = useState([]);
   const [checkBoxes, setCheckBoxes] = useState({});
 
-  const { offset, activePage, handlePageChange, requestSort, exportRows, sortConfig } =
+  const { offset, activePage, handlePageChange, requestSort, exportRows, sortConfig, sortRows } =
     useWidgetPaging(
       pageData ? pageData.headers : [],
       'recipientsWithNoTta',
@@ -34,16 +34,23 @@ function RecipientsWithNoTtaWidget({ data, loading, resetPagination, setResetPag
       checkBoxes,
       'RecipientsWithNoTta',
       setRecipientsPerPage,
-      ['Recipient'],
+      ['name'],
       ['Date_of_Last_TTA'],
       'recipientsWithNoTta.csv'
     );
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only new page data should reset the rows; the current sort is read, not watched, so sorting does not refill them
   useEffect(() => {
     try {
       // Set local data.
       setLocalLoading(true);
-      setAllRecipientData(pageData ? pageData.RecipientsWithNoTta : []); // TODO: Put this back.
+      const recipients = pageData ? pageData.RecipientsWithNoTta : [];
+      // Keep new rows in the order the sort header shows.
+      setAllRecipientData(
+        sortConfig.sortBy
+          ? sortRows(recipients, sortConfig.sortBy, sortConfig.direction)
+          : recipients
+      );
       setRecipientCount(pageData ? pageData.RecipientsWithNoTta.length : 0);
     } finally {
       setLocalLoading(false);
@@ -102,6 +109,7 @@ function RecipientsWithNoTtaWidget({ data, loading, resetPagination, setResetPag
         headers={pageData ? pageData.headers : []}
         data={recipientsPerPage || []}
         firstHeading="Recipient"
+        firstHeadingSortKey="name"
         enableSorting
         sortConfig={sortConfig}
         requestSort={requestSort}

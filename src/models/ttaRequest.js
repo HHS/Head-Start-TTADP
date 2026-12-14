@@ -3,7 +3,8 @@ const { TTA_REQUEST_ORIGINATORS, TTA_REQUEST_STATUSES } = require('@ttahub/commo
 
 /**
  * A TTA request, created by a TTA Request Creator and saved as a draft until it is
- * submitted for review. Goals are only created from a request when it is approved.
+ * submitted for review. Goals are only created from a request when its COR approves it,
+ * and are linked to it through TtaRequestGoals.
  */
 export default (sequelize, DataTypes) => {
   class TtaRequest extends Model {
@@ -45,6 +46,38 @@ export default (sequelize, DataTypes) => {
       TtaRequest.hasMany(models.TtaRequestCitation, {
         foreignKey: 'ttaRequestId',
         as: 'citations',
+      });
+      TtaRequest.hasMany(models.TtaRequestReviewer, {
+        foreignKey: 'ttaRequestId',
+        as: 'reviewers',
+      });
+      TtaRequest.hasMany(models.TtaRequestApprover, {
+        foreignKey: 'ttaRequestId',
+        as: 'approvers',
+      });
+      TtaRequest.hasMany(models.TtaRequestNote, {
+        foreignKey: 'ttaRequestId',
+        as: 'notes',
+      });
+      TtaRequest.hasMany(models.TtaRequestAssignedStaff, {
+        foreignKey: 'ttaRequestId',
+        as: 'assignedStaffLinks',
+      });
+      TtaRequest.belongsToMany(models.User, {
+        through: models.TtaRequestAssignedStaff,
+        foreignKey: 'ttaRequestId',
+        otherKey: 'userId',
+        as: 'assignedStaff',
+      });
+      TtaRequest.hasMany(models.TtaRequestGoal, {
+        foreignKey: 'ttaRequestId',
+        as: 'requestGoals',
+      });
+      TtaRequest.belongsToMany(models.Goal, {
+        through: models.TtaRequestGoal,
+        foreignKey: 'ttaRequestId',
+        otherKey: 'goalId',
+        as: 'goals',
       });
     }
   }
@@ -101,6 +134,14 @@ export default (sequelize, DataTypes) => {
         type: DataTypes.ENUM(Object.values(TTA_REQUEST_STATUSES)),
         allowNull: false,
         defaultValue: TTA_REQUEST_STATUSES.DRAFT,
+      },
+      submittedAt: {
+        type: DataTypes.DATE,
+        allowNull: true,
+      },
+      approvedAt: {
+        type: DataTypes.DATE,
+        allowNull: true,
       },
       displayId: {
         type: DataTypes.VIRTUAL,

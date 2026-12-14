@@ -41,6 +41,7 @@ type MonitoringTtaCsvResponse = {
   recipientId: number;
   recipientName: string;
   citation: string; // citation.citation
+  reviewNames: string; // separated by newline
   status: string; // citation.calculated_status
   findingType: string; // citation.calculated_finding_type
   category: string; // citation.calculated_category
@@ -1075,6 +1076,9 @@ export async function* monitoringTtaCsvGenerator(
         recipientId: item.recipientId,
         recipientName: item.recipientName,
         citation: item.citationNumber,
+        reviewNames: uniqueStrings(item.reviews.map((review) => review.name).filter(Boolean)).join(
+          '\n'
+        ),
         status: item.status,
         findingType: item.findingType,
         category: item.category,

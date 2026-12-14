@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import React from 'react';
 import RecipientsWithNoTtaWidget from '../RecipientsWithNoTtaWidget';
 
@@ -104,5 +105,90 @@ describe('Recipients with no tta Widget', () => {
 
     expect(screen.getByRole('cell', { name: /90/i })).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: /91/i })).toBeInTheDocument();
+  });
+
+  it('sorts rows by recipient name when the Recipient header is clicked', async () => {
+    window.sessionStorage.clear();
+    const row = (name, extra) => ({
+      heading: name,
+      name,
+      isUrl: true,
+      hideLinkIcon: true,
+      link: '/recipient-tta-records/376/region/1/profile',
+      data: extra,
+    });
+    rendersRecipientsWithNoTta({
+      widgetData: {},
+      pageData: {
+        headers: ['Date of Last TTA', 'Days Since Last TTA'],
+        RecipientsWithNoTta: [
+          row('Bravo Recipient', [{ title: 'Days_Since_Last_TTA', value: 100 }]),
+          row('alpha Recipient', [{ title: 'Days_Since_Last_TTA', value: 100 }]),
+          row('Charlie Recipient', [{ title: 'Days_Since_Last_TTA', value: 100 }]),
+        ],
+      },
+    });
+
+    const recipientOrder = () =>
+      screen.getAllByRole('link', { name: /Recipient$/ }).map((link) => link.textContent);
+
+    expect(recipientOrder()).toEqual(['Bravo Recipient', 'alpha Recipient', 'Charlie Recipient']);
+
+    userEvent.click(
+      screen.getByRole('button', { name: /^Recipient\. Activate to sort ascending/ })
+    );
+    expect(recipientOrder()).toEqual(['alpha Recipient', 'Bravo Recipient', 'Charlie Recipient']);
+
+    userEvent.click(
+      screen.getByRole('button', { name: /^Recipient\. Activate to sort descending/ })
+    );
+    expect(recipientOrder()).toEqual(['Charlie Recipient', 'Bravo Recipient', 'alpha Recipient']);
+  });
+
+  it('keeps the recipient sort when new rows arrive', async () => {
+    window.sessionStorage.clear();
+    const row = (name) => ({
+      heading: name,
+      name,
+      isUrl: true,
+      hideLinkIcon: true,
+      link: '/recipient-tta-records/376/region/1/profile',
+      data: [{ title: 'Days_Since_Last_TTA', value: 100 }],
+    });
+    const pageData = (names) => ({
+      widgetData: {},
+      pageData: {
+        headers: ['Date of Last TTA', 'Days Since Last TTA'],
+        RecipientsWithNoTta: names.map(row),
+      },
+    });
+    const ui = (data) => (
+      <RecipientsWithNoTtaWidget
+        data={data}
+        loading={false}
+        resetPagination={false}
+        setResetPagination={() => {}}
+        perPageNumber={10}
+      />
+    );
+    const recipientOrder = () =>
+      screen.getAllByRole('link', { name: /Recipient$/ }).map((link) => link.textContent);
+
+    const { rerender } = render(ui(pageData(['Bravo Recipient', 'alpha Recipient'])));
+    userEvent.click(
+      screen.getByRole('button', { name: /^Recipient\. Activate to sort ascending/ })
+    );
+    userEvent.click(
+      screen.getByRole('button', { name: /^Recipient\. Activate to sort descending/ })
+    );
+    expect(recipientOrder()).toEqual(['Bravo Recipient', 'alpha Recipient']);
+
+    // A filter change sends fresh rows in the default order.
+    rerender(ui(pageData(['alpha Recipient', 'Delta Recipient', 'Charlie Recipient'])));
+
+    expect(recipientOrder()).toEqual(['Delta Recipient', 'Charlie Recipient', 'alpha Recipient']);
+    expect(
+      screen.getByRole('button', { name: /^Recipient\. Activate to sort ascending/ })
+    ).toBeInTheDocument();
   });
 });

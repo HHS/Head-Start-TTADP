@@ -1,5 +1,19 @@
 {
   "items": {
+    "SCA-FRONTEND-GHSA-qr28-fpjm-wq7f-decode-uri-component-0.2.2": {
+      "id": "SCA-FRONTEND-GHSA-qr28-fpjm-wq7f-decode-uri-component-0.2.2",
+      "scanType": "sca",
+      "scanner": "yarn-audit",
+      "scope": "frontend",
+      "scannerFindingId": "GHSA-qr28-fpjm-wq7f",
+      "module": "decode-uri-component",
+      "affectedVersion": "0.2.2",
+      "sourceSeverity": "high",
+      "severity": "high",
+      "firstSeen": "2026-11-12",
+      "lastObserved": "2026-12-02",
+      "escalationState": "escalated"
+    },
     "SCA-FRONTEND-GHSA-vcc3-ghjq-m6fr-decode-uri-component-0.2.2": {
       "id": "SCA-FRONTEND-GHSA-vcc3-ghjq-m6fr-decode-uri-component-0.2.2",
       "scanType": "sca",
@@ -11,8 +25,8 @@
       "sourceSeverity": "moderate",
       "severity": "moderate",
       "firstSeen": "2026-10-16",
-      "lastObserved": "2026-10-16",
-      "escalationState": "warning"
+      "lastObserved": "2026-12-02",
+      "escalationState": "escalated"
     }
   }
 }

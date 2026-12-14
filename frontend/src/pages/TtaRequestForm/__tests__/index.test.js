@@ -1,15 +1,20 @@
 import '@testing-library/jest-dom';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { SCOPE_IDS } from '@ttahub/common';
 import fetchMock from 'fetch-mock';
 import { createMemoryHistory } from 'history';
 import React from 'react';
 import { Route, Router } from 'react-router-dom';
 import selectEvent from 'react-select-event';
 import AppLoadingContext from '../../../AppLoadingContext';
+import UserContext from '../../../UserContext';
 import { shouldUpdateFormData } from '../../../utils/formRichTextEditorHelper';
-import { AUTOSAVE_INTERVAL, NO_REGION_ERROR, SAVE_ERROR } from '../constants';
+import { AUTOSAVE_INTERVAL, NO_REGION_ERROR, SAVE_ERROR, SUBMIT_ERROR } from '../constants';
 import TtaRequestForm from '../index';
+
+// a field's own error, as opposed to the form's error summary that lists it again
+const INLINE_ERROR = { selector: '.usa-error-message' };
 
 // eslint-disable-next-line react/prop-types
 // the real guard looks for the cursor in a react-draft-wysiwyg editor, which the mocked
@@ -85,7 +90,7 @@ const CITATIONS = [
   },
 ];
 
-const APPROVERS = [
+const REVIEWERS = [
   { id: 5, name: 'Rachel Green' },
   { id: 6, name: 'Ross Geller' },
 ];
@@ -93,7 +98,7 @@ const APPROVERS = [
 const mockFetches = () => {
   fetchMock.get('begin:/api/goal-templates', [MONITORING_GOAL, OTHER_GOAL]);
   fetchMock.get('begin:/api/citations/region', CITATIONS);
-  fetchMock.get('begin:/api/activity-reports/approvers', APPROVERS);
+  fetchMock.get('begin:/api/tta-requests/region/', REVIEWERS);
   fetchMock.get('begin:/api/feeds/item', '');
 };
 
@@ -102,17 +107,26 @@ const BACK_LINK = '/recipient-tta-records/10/region/14/tta-request';
 const mockSetIsAppLoading = jest.fn();
 const mockSetAppLoadingText = jest.fn();
 
-const renderWithAppLoading = (ui) =>
+// the saved requests below are this user's, in a region they can write in
+const CREATOR = {
+  id: 1,
+  name: 'Rachel Green',
+  permissions: [{ regionId: 14, scopeId: SCOPE_IDS.READ_WRITE_TTA_REQUESTS }],
+};
+
+const renderWithAppLoading = (ui, user = CREATOR) =>
   render(
-    <AppLoadingContext.Provider
-      value={{
-        isAppLoading: false,
-        setIsAppLoading: mockSetIsAppLoading,
-        setAppLoadingText: mockSetAppLoadingText,
-      }}
-    >
-      {ui}
-    </AppLoadingContext.Provider>
+    <UserContext.Provider value={{ user }}>
+      <AppLoadingContext.Provider
+        value={{
+          isAppLoading: false,
+          setIsAppLoading: mockSetIsAppLoading,
+          setAppLoadingText: mockSetAppLoadingText,
+        }}
+      >
+        {ui}
+      </AppLoadingContext.Provider>
+    </UserContext.Provider>
   );
 
 const renderForm = (props = {}, history = createMemoryHistory()) =>
@@ -123,14 +137,15 @@ const renderForm = (props = {}, history = createMemoryHistory()) =>
   );
 
 // rendered the way the routes do, so the form can read the request id
-const renderFormAt = (path, props = {}) => {
+const renderFormAt = (path, props = {}, user = CREATOR) => {
   const history = createMemoryHistory({ initialEntries: [path] });
   renderWithAppLoading(
     <Router history={history}>
       <Route path="/tta-requests/:ttaRequestId(new|[0-9]*)">
         <TtaRequestForm backLinkTo="/tta-requests" {...props} />
       </Route>
-    </Router>
+    </Router>,
+    user
   );
   return history;
 };
@@ -140,6 +155,7 @@ const SAVED_REQUEST = {
   displayId: 'R14-REQ-42',
   regionId: 14,
   status: 'draft',
+  creator: { id: CREATOR.id, name: CREATOR.name },
   recipientAware: false,
   originator: 'Regional Office',
   context: '<p>Saved context</p>',
@@ -231,15 +247,19 @@ describe('TtaRequestForm', () => {
   it('takes the region from the chosen grant when it was not given one', async () => {
     renderForm({ recipientOptions: [RECIPIENT] });
 
-    expect(fetchMock.called('begin:/api/activity-reports/approvers')).toBe(false);
+    expect(fetchMock.called('begin:/api/tta-requests/region/')).toBe(false);
 
     await selectEvent.select(screen.getByLabelText(/recipient/i), 'Children and Families First');
 
-    // the grant is in region 14, so that is whose approvers and goals are offered
+    // the grant is in region 14, so that is whose reviewers and goals are offered
     await waitFor(() => {
-      expect(fetchMock.called('begin:/api/activity-reports/approvers?region=14')).toBe(true);
+      expect(fetchMock.called('begin:/api/tta-requests/region/14/reviewers')).toBe(true);
     });
     expect(fetchMock.called('begin:/api/goal-templates')).toBe(true);
+    // monitoring is offered even to grants without a monitoring goal
+    expect(fetchMock.lastUrl('begin:/api/goal-templates')).toContain(
+      'includeMonitoringWithoutGoal=true'
+    );
   });
 
   it('surfaces every required field when an empty form is submitted', async () => {
@@ -247,11 +267,23 @@ describe('TtaRequestForm', () => {
 
     userEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
-    expect(await screen.findByText('Select a recipient')).toBeVisible();
-    expect(await screen.findByText('Select one')).toBeVisible();
-    expect(await screen.findByText('Select who originated this request')).toBeVisible();
-    expect(await screen.findByText('Select a goal')).toBeVisible();
-    expect(await screen.findByText('Select a reviewing TTAC or manager')).toBeVisible();
+    expect(await screen.findByText('Select a recipient', INLINE_ERROR)).toBeVisible();
+    expect(await screen.findByText('Select one', INLINE_ERROR)).toBeVisible();
+    expect(
+      await screen.findByText('Select who originated this request', INLINE_ERROR)
+    ).toBeVisible();
+    expect(await screen.findByText('Select a goal', INLINE_ERROR)).toBeVisible();
+    expect(
+      await screen.findByText('Select a reviewing TTAC or manager', INLINE_ERROR)
+    ).toBeVisible();
+
+    // and lists them above the submit button, where the user is looking
+    const summary = screen.getByTestId('form-error-summary');
+    expect(summary).toHaveTextContent(
+      'This form has errors. Please fix the following fields before submitting:'
+    );
+    expect(summary).toHaveTextContent('Select a goal');
+    expect(summary).toHaveTextContent('Select a reviewing TTAC or manager');
   });
 
   it('asks for a grant when the recipient has several and none are checked', async () => {
@@ -259,7 +291,7 @@ describe('TtaRequestForm', () => {
 
     userEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
-    expect(await screen.findByText('Select a recipient grant')).toBeVisible();
+    expect(await screen.findByText('Select a recipient grant', INLINE_ERROR)).toBeVisible();
 
     userEvent.click(
       screen.getByRole('checkbox', {
@@ -268,7 +300,7 @@ describe('TtaRequestForm', () => {
     );
 
     await waitFor(() => {
-      expect(screen.queryByText('Select a recipient grant')).toBeNull();
+      expect(screen.queryByText('Select a recipient grant', INLINE_ERROR)).toBeNull();
     });
   });
 
@@ -287,6 +319,28 @@ describe('TtaRequestForm', () => {
     await waitFor(() => {
       expect(screen.queryByText('Citations being addressed')).toBeNull();
     });
+  });
+
+  it('warns instead of asking for citations when the recipient has no monitoring report', async () => {
+    fetchMock.get('begin:/api/citations/region', [], { overwriteRoutes: true });
+    renderForm({ recipient: RECIPIENT, regionId: 14 });
+
+    expect(screen.getByText(/This goal will be added to the recipient's RTTAPA/)).toBeVisible();
+
+    await selectEvent.select(screen.getByLabelText(/select goal/i), MONITORING_GOAL.name);
+
+    expect(
+      await screen.findByText(/The TTA Hub doesn't have this recipient's monitoring report/)
+    ).toBeVisible();
+    expect(screen.queryByText(/This goal will be added to the recipient's RTTAPA/)).toBeNull();
+    expect(screen.queryByText('Citations being addressed')).toBeNull();
+
+    await selectEvent.select(screen.getByLabelText(/select goal/i), OTHER_GOAL.name);
+
+    expect(
+      await screen.findByText(/This goal will be added to the recipient's RTTAPA/)
+    ).toBeVisible();
+    expect(screen.queryByText(/monitoring report/)).toBeNull();
   });
 
   it('drops a goal chosen for a grant that is no longer selected', async () => {
@@ -330,7 +384,7 @@ describe('TtaRequestForm', () => {
     expect(await screen.findByText(/^Draft saved on \d{2}\/\d{2}\/\d{4} at /)).toBeVisible();
     // saving by hand isn't an autosave
     expect(screen.queryByText(/autosaved on:/i)).toBeNull();
-    expect(screen.queryByText('Select a goal')).toBeNull();
+    expect(screen.queryByText('Select a goal', INLINE_ERROR)).toBeNull();
   });
 
   it('creates the draft on its first save, then saves changes to it', async () => {
@@ -387,6 +441,151 @@ describe('TtaRequestForm', () => {
     expect(screen.getByText('Regional Office')).toBeVisible();
     expect(screen.getByText(OTHER_GOAL.name)).toBeVisible();
     expect(screen.getByText('Ross Geller')).toBeVisible();
+  });
+
+  describe('sent back for changes', () => {
+    const NEEDS_ACTION_REQUEST = {
+      ...SAVED_REQUEST,
+      status: 'needs_action',
+      // the creator's last notes are in the history, so the field starts blank
+      creatorNotes: null,
+      notes: [
+        {
+          id: 1,
+          step: 'creator',
+          action: 'submitted',
+          note: 'Request is for monitoring citations.',
+          createdAt: '2026-06-23T09:32:00.000Z',
+          user: { id: 1, name: 'Rachel Green', fullName: 'Rachel Green, ECS' },
+        },
+        {
+          id: 2,
+          step: 'reviewer',
+          action: 'needs_action',
+          note: 'Please add the agenda details we discussed.',
+          createdAt: '2026-06-23T10:05:00.000Z',
+          user: {
+            id: 6,
+            name: 'Ross Geller',
+            fullName: 'Ross Geller, TTAC',
+            roles: [{ name: 'TTAC' }],
+          },
+        },
+      ],
+      reviewers: [
+        {
+          id: 1,
+          userId: 6,
+          status: 'needs_action',
+          user: {
+            id: 6,
+            name: 'Ross Geller',
+            fullName: 'Ross Geller, TTAC',
+            roles: [{ name: 'TTAC' }],
+          },
+        },
+      ],
+    };
+
+    const renderNeedsAction = (user = CREATOR) => {
+      fetchMock.get('/api/tta-requests/42', NEEDS_ACTION_REQUEST);
+      return renderFormAt(
+        '/tta-requests/42',
+        {
+          recipient: RECIPIENT,
+          recipientOptions: [RECIPIENT],
+          regionId: 14,
+        },
+        user
+      );
+    };
+
+    it("sends anyone but its creator to the request's read-only view", async () => {
+      const history = renderNeedsAction({ ...CREATOR, id: 2 });
+
+      await waitFor(() => expect(history.location.pathname).toBe('/tta-requests/view/42'));
+    });
+
+    it('sends a creator who can no longer write in its region to the read-only view', async () => {
+      const history = renderNeedsAction({ ...CREATOR, permissions: [] });
+
+      await waitFor(() => expect(history.location.pathname).toBe('/tta-requests/view/42'));
+    });
+
+    it('says who asked for changes, with the notes so far, for the creator to edit', async () => {
+      const history = renderNeedsAction();
+
+      expect(
+        await screen.findByText('Ross Geller (TTAC) is asking for changes to this TTA request.')
+      ).toBeVisible();
+      expect(
+        screen.getByText(/please review any notes below and resubmit for review/i)
+      ).toBeVisible();
+      // the creator stays on the form rather than going to the read-only view
+      expect(history.location.pathname).toBe('/tta-requests/42');
+
+      const summary = screen.getByRole('heading', { name: 'Notes summary' }).closest('section');
+      const entries = within(summary).getAllByRole('listitem');
+      expect(entries).toHaveLength(2);
+      expect(entries[0]).toHaveTextContent('Draft TTA Request');
+      expect(entries[0]).toHaveTextContent('Request is for monitoring citations.');
+      expect(entries[1]).toHaveTextContent('TTA Request review - needs action');
+      expect(entries[1]).toHaveTextContent('Please add the agenda details we discussed.');
+
+      expect(screen.getByLabelText(/add creator notes/i)).toHaveValue('');
+      // the banner says who asked for changes, so there is no review status list as well
+      expect(screen.queryByText('Review status')).toBeNull();
+      expect(screen.queryByText(/needs action from/i)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Update request' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Submit' })).toBeNull();
+    });
+
+    it('resubmits the request for review', async () => {
+      fetchMock.put('/api/tta-requests/42/submit', { ...SAVED_REQUEST, status: 'submitted' });
+      const history = renderNeedsAction();
+
+      userEvent.type(await screen.findByLabelText(/add creator notes/i), 'Agenda details added.');
+      userEvent.click(screen.getByRole('button', { name: 'Update request' }));
+
+      await waitFor(() => expect(history.location.pathname).toBe('/tta-requests'));
+      expect(JSON.parse(fetchMock.lastOptions('/api/tta-requests/42/submit').body)).toMatchObject({
+        creatorNotes: 'Agenda details added.',
+        reviewerId: 6,
+      });
+    });
+
+    it('shows neither the banner nor the review status on a draft', async () => {
+      fetchMock.get('/api/tta-requests/42', SAVED_REQUEST);
+      renderFormAt('/tta-requests/42', { recipientOptions: [RECIPIENT] });
+
+      await screen.findByRole('button', { name: 'Submit' });
+      expect(screen.queryByText(/is asking for changes/i)).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Notes summary' })).toBeNull();
+      expect(screen.queryByText('Review status')).toBeNull();
+    });
+  });
+
+  it('sends the reviewer of a submitted request to the review, where they edit it', async () => {
+    const reviewer = {
+      id: 6,
+      name: 'Ross Geller',
+      permissions: [{ regionId: 14, scopeId: SCOPE_IDS.REVIEW_TTA_REQUESTS }],
+    };
+    fetchMock.get('/api/tta-requests/42', { ...SAVED_REQUEST, status: 'submitted' });
+    const history = renderFormAt('/tta-requests/42', { recipientOptions: [RECIPIENT] }, reviewer);
+
+    await waitFor(() => expect(history.location.pathname).toBe('/tta-requests/view/42'));
+  });
+
+  it('sends a submitted request to its read-only view', async () => {
+    fetchMock.get('/api/tta-requests/42', { ...SAVED_REQUEST, status: 'submitted' });
+    const history = renderFormAt('/tta-requests/42', {
+      recipient: RECIPIENT,
+      recipientOptions: [RECIPIENT],
+      regionId: 14,
+    });
+
+    await waitFor(() => expect(history.location.pathname).toBe('/tta-requests/view/42'));
   });
 
   it('saves to the draft in the route after moving from one draft to another', async () => {
@@ -560,7 +759,7 @@ describe('TtaRequestForm', () => {
 
     expect(await screen.findByDisplayValue('Saved notes')).toBeVisible();
     await waitFor(() => {
-      expect(fetchMock.called('/api/activity-reports/approvers?region=14')).toBe(true);
+      expect(fetchMock.called('begin:/api/tta-requests/region/14/reviewers')).toBe(true);
     });
   });
 
@@ -776,10 +975,7 @@ describe('TtaRequestForm', () => {
     }
   });
 
-  it('returns to the list once a complete request is submitted', async () => {
-    const history = createMemoryHistory();
-    renderForm({ recipient: RECIPIENT, regionId: 14 }, history);
-
+  const fillCompleteRequest = async () => {
     userEvent.click(screen.getByRole('radio', { name: 'Yes' }));
     await selectEvent.select(screen.getByLabelText(/who originated this request/i), 'TTA Staff');
     await selectEvent.select(screen.getByLabelText(/select goal/i), OTHER_GOAL.name);
@@ -788,20 +984,90 @@ describe('TtaRequestForm', () => {
       'Some context'
     );
     await selectEvent.select(screen.getByLabelText(/reviewing ttac or manager/i), 'Rachel Green');
+  };
 
+  it('creates, submits and returns to the list with a message once a request is submitted', async () => {
+    fetchMock.post('/api/tta-requests', SAVED_REQUEST);
+    fetchMock.put('/api/tta-requests/42/submit', { ...SAVED_REQUEST, status: 'submitted' });
+    const history = createMemoryHistory();
+    renderForm({ recipient: RECIPIENT, regionId: 14 }, history);
+
+    await fillCompleteRequest();
     userEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
     await waitFor(() => {
       expect(history.location.pathname).toBe(BACK_LINK);
     });
+    expect(history.location.state.message).toEqual({
+      reportId: 42,
+      displayId: 'R14-REQ-42',
+      time: expect.stringMatching(/^\d{2}\/\d{2}\/\d{4} at \d{1,2}:\d{2} (am|pm) \w+$/),
+      status: 'submitted',
+    });
+    const submitted = JSON.parse(fetchMock.lastOptions('/api/tta-requests/42/submit').body);
+    expect(submitted).toEqual(
+      expect.objectContaining({
+        recipientAware: true,
+        originator: 'TTA Staff',
+        context: 'Some context',
+      })
+    );
+    expect(mockSetAppLoadingText).toHaveBeenCalledWith('Submitting');
+    expect(mockSetIsAppLoading).toHaveBeenLastCalledWith(false);
   });
 
-  it('offers the region approvers as reviewers', async () => {
+  it('submits a saved draft without creating another', async () => {
+    fetchMock.get('/api/tta-requests/42', SAVED_REQUEST);
+    fetchMock.put('/api/tta-requests/42/submit', { ...SAVED_REQUEST, status: 'submitted' });
+    fetchMock.post('/api/tta-requests', SAVED_REQUEST);
+    const history = renderFormAt('/tta-requests/42', { recipientOptions: [RECIPIENT] });
+
+    await screen.findByRole('button', { name: 'Submit' });
+    await fillCompleteRequest();
+    userEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/tta-requests');
+    });
+    expect(fetchMock.called('/api/tta-requests', { method: 'POST' })).toBe(false);
+    expect(history.location.state.message.reportId).toBe(42);
+  });
+
+  it('stays on the form and says so when the submit fails', async () => {
+    fetchMock.post('/api/tta-requests', SAVED_REQUEST);
+    fetchMock.put('/api/tta-requests/42/submit', 500);
+    const history = createMemoryHistory();
+    renderForm({ recipient: RECIPIENT, regionId: 14 }, history);
+
+    await fillCompleteRequest();
+    userEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(await screen.findByText(SUBMIT_ERROR)).toBeVisible();
+    expect(history.location.pathname).not.toBe(BACK_LINK);
+    expect(mockSetIsAppLoading).toHaveBeenLastCalledWith(false);
+  });
+
+  it('shows why the server refused the submit', async () => {
+    const reason = 'The reviewer must be able to review TTA requests in the request region';
+    fetchMock.post('/api/tta-requests', SAVED_REQUEST);
+    fetchMock.put('/api/tta-requests/42/submit', { status: 400, body: { error: reason } });
+    const history = createMemoryHistory();
+    renderForm({ recipient: RECIPIENT, regionId: 14 }, history);
+
+    await fillCompleteRequest();
+    userEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(await screen.findByText(reason)).toBeVisible();
+    expect(screen.queryByText(SUBMIT_ERROR)).toBeNull();
+    expect(history.location.pathname).not.toBe(BACK_LINK);
+  });
+
+  it('offers the region reviewers', async () => {
     renderForm({ recipient: RECIPIENT, regionId: 14 });
 
     const reviewer = screen.getByLabelText(/reviewing ttac or manager/i);
     await waitFor(() => {
-      expect(fetchMock.called('begin:/api/activity-reports/approvers')).toBe(true);
+      expect(fetchMock.called('begin:/api/tta-requests/region/')).toBe(true);
     });
 
     selectEvent.openMenu(reviewer);

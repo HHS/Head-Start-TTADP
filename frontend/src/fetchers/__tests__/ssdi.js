@@ -1,6 +1,10 @@
 import fetchMock from 'fetch-mock';
 import join from 'url-join';
-import { containsFiltersThatAreNotApplicable, getSelfServiceData } from '../ssdi';
+import {
+  containsFiltersThatAreNotApplicable,
+  getSelfServiceData,
+  getSelfServiceDataQueryString,
+} from '../ssdi';
 
 const ssdiUrl = join('/', 'api', 'ssdi', 'api', 'dashboards', 'qa');
 
@@ -105,7 +109,7 @@ describe('SSDI fetcher', () => {
     expect(containsFiltersThatAreNotApplicable('recipients-with-no-tta', filters)).toBe(true);
   });
 
-  it('grantStatus is an allowed filter for recipients-with-no-tta', () => {
+  it('grantStatus is not an allowed filter for recipients-with-no-tta', () => {
     const filters = [
       {
         id: '9ac8381c-2507-4b4a-a30c-6f1f87a00901',
@@ -120,7 +124,20 @@ describe('SSDI fetcher', () => {
         query: 'active',
       },
     ];
-    expect(containsFiltersThatAreNotApplicable('recipients-with-no-tta', filters)).toBe(false);
+    expect(containsFiltersThatAreNotApplicable('recipients-with-no-tta', filters)).toBe(true);
+  });
+
+  it('sends the group filter to recipients-with-class-scores-and-goals', () => {
+    const filters = [
+      { id: '1', topic: 'region', condition: 'is', query: '1' },
+      { id: '2', topic: 'group', condition: 'is', query: '7' },
+    ];
+    expect(
+      containsFiltersThatAreNotApplicable('recipients-with-class-scores-and-goals', filters)
+    ).toBe(false);
+    expect(
+      getSelfServiceDataQueryString('recipients-with-class-scores-and-goals', filters)
+    ).toContain('group');
   });
 
   it('containsFiltersThatAreNotApplicable throws for an invalid filterName', () => {

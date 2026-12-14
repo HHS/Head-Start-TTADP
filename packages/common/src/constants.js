@@ -180,13 +180,52 @@ exports.EVENT_REPORT_STATUSES = EVENT_REPORT_STATUSES;
 
 const TTA_REQUEST_STATUSES = {
   DRAFT: 'draft',
+  SUBMITTED: 'submitted',
+  NEEDS_ACTION: 'needs_action',
+  AWAITING_APPROVAL: 'awaiting_approval',
+  APPROVED: 'approved',
 };
 
 exports.TTA_REQUEST_STATUSES = TTA_REQUEST_STATUSES;
 
+// the steps a request passes through: the creator submits, the reviewer reviews, the approver approves
+const TTA_REQUEST_STEPS = {
+  CREATOR: 'creator',
+  REVIEWER: 'reviewer',
+  APPROVER: 'approver',
+};
+
+exports.TTA_REQUEST_STEPS = TTA_REQUEST_STEPS;
+
+// what was done at a step when a note was left
+const TTA_REQUEST_NOTE_ACTIONS = {
+  SUBMITTED: 'submitted',
+  NEEDS_ACTION: 'needs_action',
+  SENT_FOR_APPROVAL: 'sent_for_approval',
+  APPROVED: 'approved',
+};
+
+exports.TTA_REQUEST_NOTE_ACTIONS = TTA_REQUEST_NOTE_ACTIONS;
+
+// the most staff the reviewer can assign to a request
+const TTA_REQUEST_MAX_ASSIGNED_STAFF = 5;
+
+exports.TTA_REQUEST_MAX_ASSIGNED_STAFF = TTA_REQUEST_MAX_ASSIGNED_STAFF;
+
+// the roles of the regional team members the reviewer can assign: specialists, managers and
+// TTACs, but not admin assistants or program specialists
+const TTA_REQUEST_ASSIGNABLE_ROLES = ['HS', 'SS', 'ECS', 'GS', 'FES', 'TTAC', 'ECM', 'GSM'];
+
+exports.TTA_REQUEST_ASSIGNABLE_ROLES = TTA_REQUEST_ASSIGNABLE_ROLES;
+
 const TTA_REQUEST_ORIGINATORS = ['Central Office', 'Recipient', 'Regional Office', 'TTA Staff'];
 
 exports.TTA_REQUEST_ORIGINATORS = TTA_REQUEST_ORIGINATORS;
+
+// the goal template standard that citations apply to
+const TTA_REQUEST_MONITORING_STANDARD = 'Monitoring';
+
+exports.TTA_REQUEST_MONITORING_STANDARD = TTA_REQUEST_MONITORING_STANDARD;
 
 const TIMELINE_FILTER_TOPICS = ['date', 'purpose', 'standard', 'eventType'];
 
@@ -322,8 +361,18 @@ const SCOPE_IDS = {
   UNLOCK_APPROVED_REPORTS: 6,
   READ_WRITE_TRAINING_REPORTS: 7,
   POC_TRAINING_REPORTS: 9,
+  READ_WRITE_TTA_REQUESTS: 10,
+  REVIEW_TTA_REQUESTS: 11,
+  APPROVE_TTA_REQUESTS: 12,
+  BACKUP_APPROVE_TTA_REQUESTS: 13,
 };
 exports.SCOPE_IDS = SCOPE_IDS;
+
+// a user can hold only one scope of each pair in a region
+const MUTUALLY_EXCLUSIVE_SCOPES = [
+  [SCOPE_IDS.APPROVE_TTA_REQUESTS, SCOPE_IDS.BACKUP_APPROVE_TTA_REQUESTS],
+];
+exports.MUTUALLY_EXCLUSIVE_SCOPES = MUTUALLY_EXCLUSIVE_SCOPES;
 
 const DECIMAL_BASE = 10;
 exports.DECIMAL_BASE = DECIMAL_BASE;
@@ -536,6 +585,42 @@ const TRACE_IDS = {
 
 exports.TRACE_IDS = TRACE_IDS;
 
+const COLLAB_REPORT_CONDUCT_METHODS = [
+  { label: 'Email', value: 'email' },
+  { label: 'Phone', value: 'phone' },
+  { label: 'In person', value: 'in_person' },
+  { label: 'Virtual', value: 'virtual' },
+];
+exports.COLLAB_REPORT_CONDUCT_METHODS = COLLAB_REPORT_CONDUCT_METHODS;
+
+const COLLAB_REPORT_REASONS = {
+  participate_work_groups:
+    'Participate in national, regional, state, and local work groups and meetings',
+  support_coordination:
+    'Support partnerships, coordination, and collaboration with state/regional partners',
+  agg_regional_data: 'Aggregate, analyze, and/or present regional data',
+  develop_presentations:
+    'Develop and provide presentations, training, and resources to RO and/or state/regional partners',
+};
+exports.COLLAB_REPORT_REASONS = COLLAB_REPORT_REASONS;
+
+const COLLAB_REPORT_DATA = {
+  census_data: 'Census data',
+  child_abuse_and_neglect: 'Child abuse and neglect',
+  child_safety: 'Child safety',
+  child_family_health: 'Child/family health',
+  disabilities: 'Disabilities',
+  foster_care: 'Foster care',
+  homelessness: 'Homelessness',
+  kids_count: 'Kids Count',
+  licensing_data: 'Licensing data',
+  ohs_monitoring: 'OHS Monitoring',
+  pir: 'PIR',
+  tta_hub: 'TTA Hub',
+  other: 'Other',
+};
+exports.COLLAB_REPORT_DATA = COLLAB_REPORT_DATA;
+
 const COLLAB_REPORT_PARTICIPANTS = [
   'Child Care and Development Fund',
   'Child care licensing',
@@ -716,8 +801,14 @@ const NOTIFICATION_TYPES = {
   TRAINING_REPORT_SESSION_CREATED: 'trainingReportSessionCreated',
   // TR-3: Creator submits a session for approval
   TRAINING_REPORT_SESSION_SUBMITTED: 'trainingReportSessionSubmitted',
+  // Event collaborators are notified when the creator submits a session for approval.
+  TRAINING_REPORT_SESSION_SUBMITTED_COLLABORATOR: 'trainingReportSessionSubmittedCollaborator',
   // TR-4: Approver requests changes to a session
   TRAINING_REPORT_SESSION_NEEDS_ACTION: 'trainingReportSessionNeedsAction',
+  // TR-4c: Approver requests changes to a session (collaborator, informational)
+  TRAINING_REPORT_SESSION_NEEDS_ACTION_COLLABORATOR: 'trainingReportSessionNeedsActionCollaborator',
+  // TR-4e: Approver requests changes to a session (Regional point of contact, actionable)
+  TRAINING_REPORT_SESSION_NEEDS_ACTION_POC: 'trainingReportSessionNeedsActionPoc',
   // TR-5/6: Creator or collaborator re-submits a session for review
   TRAINING_REPORT_SESSION_RESUBMITTED: 'trainingReportSessionResubmitted',
   // Event completed (existing)
@@ -808,8 +899,10 @@ const EMAIL_NOTIFICATION_SETTING_KEYS = [
   'emailWhenAddedAsRecipientCommLog',
   'emailWhenAddedAsPocTrainingReport',
   'emailWhenAddedAsCollaboratorTrainingReport',
+  'emailWhenSessionSubmittedCollaboratorTrainingReport',
   'emailWhenSessionReviewRequestedTrainingReport',
   'emailWhenSessionChangesRequestedTrainingReport',
+  'emailWhenEventImportedTrainingReport',
   'emailWhenSessionDetails20DaysCreatorCollaborator',
   'emailWhenSessionDetails20DaysPoc',
   'emailWhenNoSessionsCreatorCollaborator',
@@ -847,8 +940,10 @@ const IN_APP_NOTIFICATION_SETTING_KEYS = [
   'inAppWhenAddedAsRecipientCommLog',
   'inAppWhenAddedAsPocTrainingReport',
   'inAppWhenAddedAsCollaboratorTrainingReport',
+  'inAppWhenSessionSubmittedCollaboratorTrainingReport',
   'inAppWhenSessionReviewRequestedTrainingReport',
   'inAppWhenSessionChangesRequestedTrainingReport',
+  'inAppWhenEventImportedTrainingReport',
   'inAppWhenSessionDetails20DaysCreatorCollaborator',
   'inAppWhenSessionDetails20DaysPoc',
   'inAppWhenNoSessionsCreatorCollaborator',

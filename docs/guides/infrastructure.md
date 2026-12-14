@@ -183,6 +183,8 @@ CircleCI's project-based "environment variables" are used for secret management.
 - The application `SESSION_SECRET`.
 - The application `JWT_SECRET`.
 - NewRelic license key, passed to the application as `NEW_RELIC_LICENSE_KEY`
+- Amazon SES SMTP credentials, passed to the application as `SMTP_USER` and `SMTP_PASSWORD`. See
+  [Rotating the SES SMTP credential](#rotating-the-ses-smtp-credential).
 
 Exception:
 
@@ -198,6 +200,228 @@ There are a few different things you will need to do in order to add a new secre
   - If the value is secret, for now you will add the var name here with reference to what it will be called in CircleCI. ie `NEW_VAR: "${CIRCLE_VAR_NAME}"`
 - If you created a secret-style var, you will now need to add it as a project-based "environment variable" in CircleCI.
   - Go to CircleCI [project settings](https://app.circleci.com/settings/project/github/HHS/Head-Start-TTADP/environment-variables).  You can create a separate value for each environment here, or use the same value across all environments, depending on what you defined in the deployment config yml files.
+
+### Rotating a database credential
+
+Use this runbook when a cloud.gov database credential (an `aws-rds` service instance such as `ttahub-prod` or
+`ttahub-process`) may have been exposed, or on a regular rotation schedule. Rotating a credential the production
+application is bound to causes downtime, so plan a window and put the app into [maintenance mode](#using-maintenance-mode).
+
+> **Never print a credential.** Don't run `cf env`, `env`, `printenv` or `echo $VCAP_SERVICES`, and don't paste connection
+> strings, passwords or `cf service-key` output into chat, tickets, docs or CI logs. CircleCI job logs for this project are
+> publicly readable. To compare credentials, use a hash (below). Clear your terminal scrollback when you finish.
+
+1. **Know what you are rotating.** `ttahub-prod` is the production database used by `tta-smarthub-prod`. `ttahub-process`
+   is the scratch database that the nightly `restore_db_cron` job uses to anonymize production data; it is bound to
+   `tta-automation` only while a job runs. Target the right space first: `cf target -s <space>`.
+
+2. **Check what is bound to the instance and what keys exist**, because anything else using the credential will not pick up
+   the new one automatically:
+
+   ```bash
+   cf service <instance>
+   cf service-keys <instance>
+   cf curl "/v3/service_credential_bindings?service_instance_names=<instance>"
+   ```
+
+   Also check whether the instance is shared into other spaces (shown by `cf service`). Do not rotate while a job that
+   uses the instance is running (the nightly `restore_db_cron` job starts at 04:00 UTC, which is midnight Eastern). The automation jobs share a
+   CircleCI serial group (`tta-automation-lock`).
+
+3. **Production only: schedule a window and turn on maintenance mode.**
+
+   ```bash
+   ./bin/maintenance -m on -e prod
+   ```
+
+4. **Fingerprint the current credential without printing it.** From a shell in the app (`cf ssh <app> -t -c "/tmp/lifecycle/shell"`),
+   this prints only the first 12 characters of a SHA-256 hash. It selects the binding by instance name, because an app can
+   be bound to more than one `aws-rds` instance:
+
+   ```bash
+   node -e 'const c=JSON.parse(process.env.VCAP_SERVICES)["aws-rds"].find((s)=>s.instance_name===process.argv[1]).credentials;console.log(require("crypto").createHash("sha256").update(c.password).digest("hex").slice(0,12))' <instance>
+   ```
+
+   For an instance with no bound app, use `cf service-key <instance> <key-name> | sha256sum` instead; the pipe keeps the
+   password off your screen. Compare the hash after the rotation: a different hash means the credential changed.
+
+   **If you will run the old-credential check in step 11, capture the old connection values now.** A hash can't be turned back
+   into the password, and step 6 replaces the binding and step 8 deletes old keys, so after the rotation there is no
+   documented way to retrieve the old values. Copy the old database name, username and password to a secure,
+   non-logging place that you control (for example your password manager's secure note), not into a terminal command,
+   shell history, chat, ticket or file in the repo. Delete that copy as soon as step 11 is done (step 12).
+
+5. **Rotate the credential**, then wait for the update to finish before doing anything else:
+
+   ```bash
+   cf update-service <instance> -c '{"rotate_credentials": true}'
+   cf service <instance>   # repeat until the last operation shows "update succeeded"
+   ```
+
+   `cf curl /v3/jobs/<job-guid>` shows the state of an asynchronous operation (`PROCESSING`, `COMPLETE`, `FAILED`) and the
+   error text if one failed.
+
+6. **Rebind the app (apps bound to the instance only).** Unbinding and binding right after the update can fail with
+   `instance not available yet. Please wait and try again`. That is the broker still settling, so wait a few minutes and
+   retry. Don't force or delete anything to get past it.
+
+   ```bash
+   cf unbind-service <app> <instance>
+   cf bind-service <app> <instance>
+   ```
+
+7. **Restage so the app picks up the new credential.** Don't restage before the binding exists, because the new instances
+   would start without database credentials.
+
+   ```bash
+   cf restage <app> --strategy rolling
+   ```
+
+8. **Rotate or recreate service keys.** Delete any key that predates the rotation, and recreate keys that are still needed.
+   (The automation jobs create their own temporary keys at run time.) Look for a leftover `SERVICE_CONNECT` key too. That
+   is the temporary key `cf connect-to-service` creates for a session and normally deletes at the end. If one is still
+   listed, confirm nobody has a session open, then delete it.
+
+   ```bash
+   cf service-keys <instance>
+   cf delete-service-key <instance> <service-key-name>
+   cf create-service-key <instance> <service-key-name>
+   ```
+
+9. **Verify.**
+   - The app is healthy: `cf app <app>` shows the instances running, and `cf logs <app> --recent` shows no database
+     connection errors.
+   - **The app can reach the database with its new binding.** Don't rely on loading the public site for this. While an
+     environment is in maintenance mode, its public route points at the maintenance page, not the application (see
+     `bin/maintenance`), so a page that loads says nothing about the rotated credential. Check from inside the app
+     instead; this prints only a fixed result, never the connection string:
+
+     ```bash
+     cf ssh <app> -t -c "/tmp/lifecycle/shell"
+     # then, in the app's shell:
+     node -e 'const {Client}=require("pg");const c=JSON.parse(process.env.VCAP_SERVICES)["aws-rds"].find((s)=>s.instance_name===process.argv[1]).credentials;const cl=new Client({connectionString:c.uri,ssl:{rejectUnauthorized:false}});cl.connect().then(()=>cl.query("select 1")).then(()=>{console.log("db ok");return cl.end()}).catch(e=>{console.log("db check failed:",e.code);process.exit(1)})' <instance>
+     ```
+
+     `db ok` means the app's new binding connects. Don't turn maintenance mode off (step 10) until you see it. This snippet
+     has been tested only against a fake binding, not yet through a real rotation, so adjust it if the environment differs.
+   - The fingerprint from step 4 changed.
+
+10. **Production only: turn maintenance mode off**, only after the database check in step 9 passed.
+
+    ```bash
+    ./bin/maintenance -m off -e prod
+    ```
+
+11. **Verify that the old credential is revoked.** Open a tunnel and try the old credentials. Instance hosts are on a
+    private network, so you can't connect to them directly from outside cloud.gov. This check doesn't need maintenance mode.
+
+    ```bash
+    # terminal 1: open the tunnel through a running app in the space and leave it running.
+    # RDS_HOST is the instance's hostname. To get it without printing credentials, run this from a shell in the app and copy
+    # only the host that it prints:
+    #   echo "$VCAP_SERVICES" | jq -r '."aws-rds"[] | select(.instance_name=="<instance>") | .credentials.host'
+    cf ssh -N -L 5433:$RDS_HOST:5432 <running-app>
+    ```
+
+    ```bash
+    # terminal 2: enter the OLD values at the prompts, never in the command itself
+    read "DBNAME?Database name: "
+    read "DBUSER?Old username: "
+    read -s "PGPASSWORD?Old password: "; echo
+    export PGPASSWORD
+    psql "host=localhost port=5433 dbname=$DBNAME user=$DBUSER sslmode=require connect_timeout=5" -c "select 1"
+    unset PGPASSWORD DBNAME DBUSER
+    ```
+
+    `password authentication failed` (or `role ... does not exist`) means the old credential is revoked. If it
+    returns a row, the old credential still works. A timeout or `connection refused` is inconclusive.
+    The `read` prompts above are zsh syntax. In bash use `read -p "Database name: " DBNAME`,
+    `read -p "Old username: " DBUSER` and `read -s -p "Old password: " PGPASSWORD`.
+
+12. **Clean up and record it.** Delete the copy of the old connection values from step 4, close the tunnel, run
+    `unset PGPASSWORD DBNAME DBUSER`, and clear your terminal scrollback. Note the date, the instance, and that the old
+    credential was rejected, in the ticket and the incident report. Record conclusions only: never the credential,
+    connection string, username or hostname.
+
+### Rotating the SES SMTP credential
+
+Rotate the SMTP credential at least every 365 days, and right away if it may have been exposed. Last rotated:
+December 10, 2026 (TTAHUB-6198). Next due: December 10, 2027.
+
+TTA Hub sends email through Amazon SES in the ACF AWS GovCloud account. The application signs in to the SES SMTP endpoint
+with credentials that belong to a dedicated IAM user (`ses-smtp-user-<date>`). That user can only send email and has no
+console access. Dev, staging and production all read the same CircleCI variables, `SMTP_USER` and `SMTP_PASSWORD`
+(see `deployment_config/*_vars.yml`). Dev and staging connect to `STAGING_SMTP_HOST`, and production connects to
+`SMTP_HOST`.
+
+The old and new credentials both work until the old access key is deactivated, so the environments can switch to the new
+credential at different times and nothing goes down during the rotation.
+
+> **Never print the credential.** Don't paste the SMTP username or password into chat, tickets, pull requests or command
+> arguments, and don't run `cf env` on a deployed app. CI logs on this project are publicly readable.
+
+1. **Check SES sending policies.** In the GovCloud console, open Amazon SES, then **Identities**, then each verified
+   identity, then **Authorization**. If a policy names the current SMTP user, plan to add the new user to it.
+
+2. **Create the new credential.** In Amazon SES, open **SMTP settings** and choose **Create SMTP credentials**. Name the
+   user `ses-smtp-user-<YYYYMMDD>`. AWS creates a new IAM user and shows the SMTP username and password once, so store
+   both in the team password vault right away. Keep in mind:
+   - The SMTP username is the access key ID shown on that page, not the IAM user name.
+   - The SMTP password is not the IAM secret access key. Use the SMTP password from that page or its CSV download.
+   - SMTP passwords only work in the region where they were created. Create the credential in the same region as the
+     SMTP endpoint shown on the **SMTP settings** page.
+   - Confirm the new user's policy only allows sending email, matching the old user.
+
+3. **Test the new credential from your machine before changing CircleCI.** From the repository root, run the command
+   below. It prompts for each value, so nothing ends up on screen or in your shell history, and sends one email to you.
+   Use the SMTP endpoint from the SES **SMTP settings** page and the from address the application uses (the sender on
+   any TTA Hub notification email).
+
+   ```bash
+   read "SMTP_HOST?SMTP host: " && read "SMTP_USER?SMTP username: " && read -s "SMTP_PASSWORD?SMTP password: " && echo && read "FROM?From address: " && read "TO?Your email: " && SMTP_HOST="$SMTP_HOST" SMTP_USER="$SMTP_USER" SMTP_PASSWORD="$SMTP_PASSWORD" FROM="$FROM" TO="$TO" node -e "require('nodemailer').createTransport({host:process.env.SMTP_HOST,port:587,secure:false,auth:{user:process.env.SMTP_USER,pass:process.env.SMTP_PASSWORD}}).sendMail({from:process.env.FROM,to:process.env.TO,subject:'SES SMTP test',text:'New credential test'}).then(r=>console.log('SENT:',r.response),e=>console.log('FAILED:',e.response||e.message))"; unset SMTP_HOST SMTP_USER SMTP_PASSWORD FROM TO
+   ```
+
+   - `SENT: 250 Ok ...` means the credential works. Check that the email arrives.
+   - `535 Authentication Credentials Invalid` means the username, password or region is wrong (see step 2).
+   - `554` with "not authorized" means the user can sign in but can't send. Check the user's IAM policy and the sending
+     policies from step 1.
+
+   The `read` prompts are zsh syntax. In bash use `read -p "SMTP host: " SMTP_HOST` and
+   `read -s -p "SMTP password: " SMTP_PASSWORD`.
+
+4. **Update CircleCI.** In the CircleCI
+   [project settings](https://app.circleci.com/settings/project/github/HHS/Head-Start-TTADP/environment-variables),
+   replace `SMTP_USER` and `SMTP_PASSWORD` with the values you just tested. Paste them exactly, with no spaces or line
+   breaks before or after. CircleCI shows the last four characters of each variable, so compare those with your values.
+
+5. **Test in a dev environment.** Deploy `main` to a dev environment so it picks up the new variables, then trigger a
+   notification email. The simplest is having someone add you as a collaborator on an activity report.
+   - **Set your notification preference in that environment first.** The collaborator email is only queued when the
+     recipient has "I'm added as a collaborator on an activity report" saved as **Immediately**, and each environment has
+     its own database. Without a saved preference the app queues nothing and logs nothing, which looks like an email
+     failure. Open Notification Preferences on that environment as yourself (not while impersonating), save, then have
+     the author remove you as a collaborator and add you back.
+   - **Check the worker log.** Every email job logs either `Successfully sent`, `Did not send` (preferences) or `failed`
+     (with the SMTP error):
+
+     ```bash
+     cf logs tta-smarthub-<env> --recent | grep -E "Successfully sent|Did not send|failed"
+     ```
+
+   Staging uses the same SMTP settings as dev, so it needs a deploy but not its own test.
+
+6. **Deploy staging and production.** Each environment switches to the new credential on its next deploy. After the
+   production deploy, confirm notification emails still go out.
+
+7. **Confirm the old key is idle.** In IAM, open **Users**. After the production deploy, the old user's last activity
+   should stop changing, and the new user's should keep updating.
+
+8. **Deactivate the old key.** Only do this after dev, staging and production have all been deployed with the new
+   credential. Keep it deactivated for at least one day. It can be reactivated in seconds if an environment still needs
+   it. Then delete the old access key and the old IAM user.
+
+9. **Record the rotation.** Note the date in the ticket, update the "Last rotated" and "Next due" dates at the top of this
+   section, and remove the old credential from the password vault.
 
 ## Interacting with a deployed application or database
 
@@ -294,7 +518,11 @@ Run `/tmp/lifecycle/launcher /home/vcap/app sh '{}'` or add it to the SSH comman
     cf logs tta-smarthub-dev-blue --recent
     # Example 2: checking dev logs, grep just for task logs
     cf logs tta-smarthub-dev-blue --recent | grep APP/TASK/
+    # Example 3: automation tasks (database backup, restore, process) run in the tta-automation app
+    cf logs tta-automation --recent
    ```
+
+   CI does not stream `tta-automation` task output into CircleCI, because CircleCI job logs are publicly readable. Retrieve it with `cf logs` as above. Do not copy it into tickets, chat or other public places, since task output can contain sensitive data.
 
 #### Run script in an interactive shell
 
@@ -372,6 +600,74 @@ We can quickly take a production backup via the CircleCI web interface. To do so
 ## Data in non-production environments
 
 In order to keep the non-production environments as close to production as possible we developed a way to transform a restored version of the production database locally if using local database. This process is run automatically every night, so all non-prod envs will have a fresh, anonymized database each morning.
+
+### The nightly refresh (`restore_db_cron`)
+
+The `restore_db_cron` CircleCI workflow runs at 04:00 UTC on `main`. Its jobs share the `tta-automation-lock` serial
+group and run through the `tta-automation` cloud.gov app in the prod space:
+
+1. `backup_prod_db` backs up `ttahub-prod` to S3 under the `production` prefix.
+2. `restore_prod_to_temp` drops and recreates the `ttahub-process` database, then restores the `production` backup into it.
+   From here until step 3 succeeds, `ttahub-process` holds **unanonymized production data**.
+3. `process_temp_db` runs `src/tools/processDataCLI.js`. `processData` anonymizes the data in a single transaction, and
+   `verifyProcessedData` runs at the end of that transaction, before it commits. It checks, using counts only, that no
+   user email was left unreplaced, no audit (`ZAL`) table still has rows, and `RequestErrors` is empty; any non-zero
+   count fails the job. Any failure, including a failed verification, rolls back to the raw restored data rather than
+   leaving it half processed. Processing is attempted once: it takes about 40 minutes, so a retry could not finish
+   inside the job's 60-minute limit. The job output shows the counts line and, on failure, the error name.
+4. `backup_temp_db` backs up `ttahub-process` under the `processed` prefix. `processed-latest-backup.txt` is only updated
+   after the upload succeeds.
+5. `restore (<env>)` restores the latest `processed` backup into each lower environment and waits for `yarn db:migrate:prod`.
+
+Lower environments only ever restore from the `processed` prefix, and `backup_temp_db` `requires` `process_temp_db`, so
+an unprocessed copy cannot reach them: if processing fails, nothing downstream runs and the lower environments keep the
+previous night's anonymized data.
+
+`backup_prod_manual` (`action=backup_prod`) runs steps 1-4, with the same alerts and cleanup.
+
+#### Alerts
+
+Every job in the workflow posts to `#acf-head-start-alerts` when it fails, with the job name, a job link, and a workflow
+link. Cancelling a single job does not send this alert, but the clear job below still runs and posts what it did.
+
+#### Cleanup when restoring or processing fails
+
+If `restore_prod_to_temp` or `process_temp_db` fails or is cancelled, a `clear ttahub-process (...)` job runs
+`automation/db-backup/scripts/db_clear.sh`, which drops and recreates the `ttahub-process` database (it refuses any other
+service) and prints `Verification counts: tables=0 rows=0` to the job output. It posts to `#acf-head-start-alerts` when it
+clears the database, and alerts again if it cannot. The clear job does not run if the whole workflow is cancelled.
+
+Cancelling a CircleCI job does not stop the cloud.gov task it started, so before clearing, the clear job terminates any
+restore or processing task (matched by name pattern, so every retry attempt is included) that is still pending, running
+or cancelling, and waits for it to end. The drop uses `WITH (FORCE)`, so a client that reconnects in the meantime cannot
+block it. Likewise, when a task outlives its job's
+timeout, `cf_lambda.sh` terminates it by its task ID before failing the job.
+
+#### Database state after each failure
+
+| Failed job | `ttahub-process` after cleanup | Lower environments | Operator action |
+|------------|--------------------------------|--------------------|-----------------|
+| `backup_prod_db` | Previous night's anonymized data | Unchanged | Rerun the workflow once the cause is fixed |
+| `restore_prod_to_temp` | Empty (cleared) | Unchanged | Fix the cause, rerun |
+| `process_temp_db` | Empty (cleared) | Unchanged | Fix the cause, rerun |
+| `backup_temp_db` | Anonymized data | Unchanged | Rerun, or let the next night's run replace it |
+| `restore (<env>)` | Anonymized data | That environment may be empty, partially restored, or not migrated | Rerun the restore for that environment (below) |
+| `clear ttahub-process (...)` | **May hold unanonymized production data** | Unchanged | Clear it manually (below) today |
+
+#### Operator actions
+
+- **Rerun the refresh:** trigger a pipeline on `main` with `action=backup_prod`, then `action=restore_db` with
+  `target_env` for each lower environment, or wait for the next night's run. Avoid 04:00 UTC: the jobs share a lock.
+- **Restore one lower environment:** trigger `action=restore_db` with `target_env`. It restores the latest `processed`
+  backup and does not touch production.
+- **Clear `ttahub-process` manually** if the clear job failed or the whole workflow was cancelled: rerun the failed
+  `clear ttahub-process (...)` job from the CircleCI UI, or connect with `cf connect-to-service tta-smarthub-prod ttahub-process`
+  in the prod space, switch to the `postgres` database (`\c postgres`), and run the same terminate, `DROP DATABASE`, and
+  `CREATE DATABASE` statements as `db_clear.sh`.
+- **Verify a cleared or processed database with counts only.** Use the counts in the job output
+  (`Verification counts: ...` or `verifyProcessedData counts: ...`), or run count queries such as
+  `SELECT COUNT(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema');`.
+  Never record row values or personal data in tickets or Slack.
 
 ### Running a db refresh manually
 

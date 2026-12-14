@@ -25,9 +25,38 @@ const renderBarGraph = (data = TEST_DATA) => {
 };
 
 describe('Bar Graph', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it.each([null, []])('fits both plots to the container when data arrives after %p', async (data) => {
+    const width = jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(500);
+    const widgetRef = createRef();
+    const { rerender } = render(<BarGraph data={data} widgetRef={widgetRef} />);
+
+    rerender(<BarGraph data={TEST_DATA} widgetRef={widgetRef} />);
+
+    const expectPlotWidths = async (expectedWidth) => {
+      await waitFor(() => {
+        const plots = document.querySelectorAll('.js-plotly-plot .svg-container');
+        expect(plots).toHaveLength(2);
+        plots.forEach((plot) => expect(plot).toHaveStyle({ width: `${expectedWidth}px` }));
+      });
+    };
+
+    await expectPlotWidths(476);
+
+    width.mockReturnValue(400);
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+
+    await expectPlotWidths(376);
+  });
+
   it('handles null data', () => {
     renderBarGraph(null);
-    expect(document.querySelector('svg')).toBe(null);
+    expect(document.querySelector('.js-plotly-plot svg')).toBe(null);
   });
   it('is shown', async () => {
     renderBarGraph();

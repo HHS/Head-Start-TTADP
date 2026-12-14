@@ -16,6 +16,7 @@ import {
   getAlerts,
   getReport,
   getReports,
+  resetToDraft,
   reviewReport,
   saveReport,
   sendCollabReportCSV,
@@ -24,8 +25,18 @@ import {
   unlockReport,
 } from './handlers';
 
-jest.mock('../../services/collabReports');
-jest.mock('../../lib/mailer');
+jest.mock('../../services/collabReports', () => ({
+  collabReportById: jest.fn(),
+  createOrUpdateReport: jest.fn(),
+  deleteReport: jest.fn(),
+  getCSVReports: jest.fn(),
+  getReports: jest.fn(),
+  lockCollabReport: jest.fn(),
+  resetReportToDraft: jest.fn(),
+}));
+jest.mock('../../lib/mailer', () => ({
+  collaboratorAssignedNotification: jest.fn(),
+}));
 jest.mock('../../services/currentUser');
 jest.mock('../../services/users');
 jest.mock('../../services/accessValidation');
@@ -361,14 +372,14 @@ describe('Collaboration Reports Handlers', () => {
     it('should not reset approver statuses when an initial approver is added', async () => {
       const existingReport = {
         id: '1',
-        title: 'Original Report',
-        content: 'Original content',
+        name: 'Original Report',
+        description: 'Original content',
         regionId: 1,
         approvers: [],
       };
 
       mockRequest.body = {
-        title: 'Updated Report',
+        name: 'Updated Report',
         approvers: [{ user: { id: 456 } }],
       };
 
@@ -912,9 +923,9 @@ describe('Collaboration Reports Handlers', () => {
   describe('createReport', () => {
     beforeEach(() => {
       mockRequest.body = {
-        title: 'New Report',
+        name: 'New Report',
         regionId: 1,
-        collaborators: [{ userId: 456, email: 'collaborator@example.com' }],
+        collabReportSpecialists: [{ specialistId: 456 }],
       };
       (currentUserId as jest.Mock).mockResolvedValue(123);
       (userById as jest.Mock).mockResolvedValue({ id: 123, name: 'Test User' });
@@ -928,10 +939,11 @@ describe('Collaboration Reports Handlers', () => {
 
     it('should successfully create a new report', async () => {
       const newReport = {
-        title: 'New Report',
+        name: 'New Report',
         regionId: 1,
-        collaborators: [{ userId: 456, email: 'collaborator@example.com' }],
+        collabReportSpecialists: [{ specialistId: 456 }],
         submissionStatus: 'draft',
+        calculatedStatus: 'draft',
         userId: 123,
         lastUpdatedById: 123,
       };
@@ -951,8 +963,8 @@ describe('Collaboration Reports Handlers', () => {
       expect(mockSendStatus).not.toHaveBeenCalled();
     });
 
-    it('should return HTTP 400 when request body is missing', async () => {
-      mockRequest.body = null;
+    it.each([{ body: null }, { body: [] }])('rejects invalid body $body', async ({ body }) => {
+      mockRequest.body = body;
 
       await createReport(mockRequest as Request, mockResponse as Response);
 
@@ -976,16 +988,46 @@ describe('Collaboration Reports Handlers', () => {
       expect(CRServices.createOrUpdateReport).not.toHaveBeenCalled();
     });
 
+    it('should ignore protected fields but keep editable fields and regionId', async () => {
+      mockRequest.body = {
+        id: 999,
+        userId: 999,
+        lastUpdatedById: 999,
+        regionId: 3,
+        submissionStatus: 'submitted',
+        calculatedStatus: 'approved',
+        submittedAt: '2024-01-01',
+        approvedAt: '2024-01-01',
+        name: 'New Report',
+      };
+      (CRServices.createOrUpdateReport as jest.Mock).mockResolvedValue({ id: '1' });
+
+      await createReport(mockRequest as Request, mockResponse as Response);
+
+      expect(CRServices.createOrUpdateReport).toHaveBeenCalledWith(
+        {
+          name: 'New Report',
+          regionId: 3,
+          submissionStatus: 'draft',
+          calculatedStatus: 'draft',
+          userId: 123,
+          lastUpdatedById: 123,
+        },
+        null
+      );
+    });
+
     it('should create report without collaborators', async () => {
       mockRequest.body = {
-        title: 'Solo Report',
+        name: 'Solo Report',
         regionId: 1,
       };
 
       const newReport = {
-        title: 'Solo Report',
+        name: 'Solo Report',
         regionId: 1,
         submissionStatus: 'draft',
+        calculatedStatus: 'draft',
         userId: 123,
         lastUpdatedById: 123,
       };
@@ -1022,8 +1064,8 @@ describe('Collaboration Reports Handlers', () => {
     beforeEach(() => {
       mockRequest.params = { collabReportId: '1' };
       mockRequest.body = {
-        title: 'Updated Report',
-        content: 'Updated content',
+        name: 'Updated Report',
+        description: 'Updated content',
       };
       (currentUserId as jest.Mock).mockResolvedValue(123);
       (userById as jest.Mock).mockResolvedValue({ id: 123, name: 'Test User' });
@@ -1038,16 +1080,16 @@ describe('Collaboration Reports Handlers', () => {
     it('should successfully save a report', async () => {
       const existingReport = {
         id: '1',
-        title: 'Original Report',
-        content: 'Original content',
+        name: 'Original Report',
+        description: 'Original content',
         regionId: 1,
         userId: 123,
         collabReportSpecialists: [{ user: { email: 'existing@example.com' } }],
       };
 
       const updatedReport = {
-        title: 'Updated Report',
-        content: 'Updated content',
+        name: 'Updated Report',
+        description: 'Updated content',
         lastUpdatedById: 123,
       };
 
@@ -1072,8 +1114,8 @@ describe('Collaboration Reports Handlers', () => {
       );
     });
 
-    it('should return HTTP 400 when request body is missing', async () => {
-      mockRequest.body = null;
+    it.each([{ body: null }, { body: [] }])('rejects invalid body $body', async ({ body }) => {
+      mockRequest.body = body;
 
       await saveReport(mockRequest as Request, mockResponse as Response);
 
@@ -1094,7 +1136,7 @@ describe('Collaboration Reports Handlers', () => {
     it('should return HTTP 403 when user is not authorized to update', async () => {
       const existingReport = {
         id: '1',
-        title: 'Original Report',
+        name: 'Original Report',
         regionId: 1,
       };
 
@@ -1112,21 +1154,62 @@ describe('Collaboration Reports Handlers', () => {
       expect(CRServices.createOrUpdateReport).not.toHaveBeenCalled();
     });
 
+    it('should ignore protected fields and keep editable fields', async () => {
+      const existingReport = {
+        id: '1',
+        name: 'Original Report',
+        regionId: 1,
+        userId: 123,
+        submissionStatus: 'draft',
+        calculatedStatus: 'draft',
+        collabReportSpecialists: [],
+      };
+
+      mockRequest.body = {
+        id: 999,
+        userId: 999,
+        regionId: 2,
+        submissionStatus: 'submitted',
+        calculatedStatus: 'approved',
+        submittedAt: '2024-01-01',
+        approvedAt: '2024-01-01',
+        createdAt: '2024-01-01',
+        deletedAt: '2024-01-01',
+        name: 'Updated Report',
+        reportReasons: ['reason'],
+      };
+
+      (CRServices.collabReportById as jest.Mock).mockResolvedValue(existingReport);
+      (CRServices.createOrUpdateReport as jest.Mock).mockResolvedValue(existingReport);
+
+      await saveReport(mockRequest as Request, mockResponse as Response);
+
+      expect(CRServices.createOrUpdateReport).toHaveBeenCalledWith(
+        {
+          ...existingReport,
+          name: 'Updated Report',
+          reportReasons: ['reason'],
+          lastUpdatedById: 123,
+        },
+        existingReport
+      );
+    });
+
     it('should remove regionId from updates', async () => {
       const existingReport = {
         id: '1',
-        title: 'Original Report',
+        name: 'Original Report',
         regionId: 1,
         collabReportSpecialists: [],
       };
 
       mockRequest.body = {
-        title: 'Updated Report',
+        name: 'Updated Report',
         regionId: 2, // This should be removed
       };
 
       const expectedUpdate = {
-        title: 'Updated Report',
+        name: 'Updated Report',
         lastUpdatedById: 123,
       };
 
@@ -1427,6 +1510,32 @@ describe('Collaboration Reports Handlers', () => {
   });
 
   describe('sendCollabReportCSV', () => {
+    const expectedHeaders = [
+      'Report ID',
+      'Creator',
+      'Collaborators',
+      'Managers',
+      'Date created',
+      'Date submitted',
+      'Date approved',
+      'Activity name',
+      'Activity start date',
+      'Activity end date',
+      'Duration',
+      'Activity purpose',
+      'Activity type',
+      'States involved',
+      'Activity method',
+      'Activity description',
+      'Participants',
+      'Data collected/shared',
+      'Supporting goals',
+      'Next steps',
+      'Anticipated completion',
+    ]
+      .map((header) => `"${header}"`)
+      .join(',');
+
     beforeEach(() => {
       (collabReportToCsvRecord as jest.Mock).mockClear();
     });
@@ -1455,11 +1564,11 @@ describe('Collaboration Reports Handlers', () => {
 
       // Verify CSV content structure
       const csvCall = mockSend.mock.calls[0][0];
-      expect(csvCall).toContain(
-        '"Report ID","Activity name","Start date","End date","Duration","Purpose","Is state activity","Method","Description","Next steps","Created date","Last updated date"'
-      );
-      expect(csvCall).toContain('"R01-CR-001","Report 1"');
-      expect(csvCall).toContain('"R01-CR-002","Report 2"');
+      expect(csvCall).toContain(expectedHeaders);
+      expect(csvCall).toContain('"R01-CR-001"');
+      expect(csvCall).toContain('"Report 1"');
+      expect(csvCall).toContain('"R01-CR-002"');
+      expect(csvCall).toContain('"Report 2"');
     });
 
     it('should generate empty CSV when no reports exist', async () => {
@@ -1491,21 +1600,20 @@ describe('Collaboration Reports Handlers', () => {
       expect(mockSend).toHaveBeenCalled();
 
       const csvCall = mockSend.mock.calls[0][0];
-      expect(csvCall).toContain(
-        '"Report ID","Activity name","Start date","End date","Duration","Purpose","Is state activity","Method","Description","Next steps","Created date","Last updated date"'
-      );
-      expect(csvCall).toContain('"R01-CR-001","Single Report"');
+      expect(csvCall).toContain(expectedHeaders);
+      expect(csvCall).toContain('"R01-CR-001"');
+      expect(csvCall).toContain('"Single Report"');
     });
 
     it('should handle reports with special characters in CSV', async () => {
       const mockReports = [
-        { id: '1', name: 'Report "with quotes"', descriptionFormatted: 'Description,with,commas' },
+        { id: '1', name: 'Report "with quotes"', description: 'Description,with,commas' },
       ];
 
       const mockCsvRecord = {
         displayId: 'R01-CR-001',
         name: 'Report "with quotes"',
-        descriptionFormatted: 'Description,with,commas',
+        description: 'Description,with,commas',
       };
 
       (collabReportToCsvRecord as jest.Mock).mockResolvedValue(mockCsvRecord);
@@ -1559,14 +1667,12 @@ describe('Collaboration Reports Handlers', () => {
     });
 
     it('should generate proper CSV format with correct column structure', async () => {
-      const mockReports = [
-        { id: '1', name: 'Test Report', descriptionFormatted: 'Test Description' },
-      ];
+      const mockReports = [{ id: '1', name: 'Test Report', description: 'Test Description' }];
 
       const mockCsvRecord = {
         displayId: 'R01-CR-001',
         name: 'Test Report',
-        descriptionFormatted: 'Test Description',
+        description: 'Test Description',
       };
 
       (collabReportToCsvRecord as jest.Mock).mockResolvedValue(mockCsvRecord);
@@ -1579,9 +1685,7 @@ describe('Collaboration Reports Handlers', () => {
 
       // Should have header and data lines
       expect(lines.length).toBeGreaterThanOrEqual(2);
-      expect(lines[0]).toBe(
-        '"Report ID","Activity name","Start date","End date","Duration","Purpose","Is state activity","Method","Description","Next steps","Created date","Last updated date"'
-      );
+      expect(lines[0]).toBe(expectedHeaders);
       expect(lines[1]).toContain('"R01-CR-001"');
       expect(lines[1]).toContain('"Test Report"');
       expect(lines[1]).toContain('"Test Description"');
@@ -1674,6 +1778,82 @@ describe('Collaboration Reports Handlers', () => {
         mockError,
         expect.objectContaining({ namespace: 'SERVICE:COLLAB_REPORTS' })
       );
+    });
+  });
+
+  describe('resetToDraft', () => {
+    const mockReport = {
+      id: 1,
+      calculatedStatus: REPORT_STATUSES.SUBMITTED,
+    };
+
+    const mockPolicy = (canAdminReset: boolean) =>
+      (CollabReportPolicy as jest.MockedClass<typeof CollabReportPolicy>).mockImplementation(
+        () => ({ canAdminReset: () => canAdminReset }) as unknown as jest.Mocked<CollabReportPolicy>
+      );
+
+    beforeEach(() => {
+      mockRequest.params = { collabReportId: '1' };
+      (currentUserId as jest.Mock).mockResolvedValue(123);
+      (userById as jest.Mock).mockResolvedValue({
+        id: 123,
+        permissions: [{ scopeId: SCOPES.ADMIN, regionId: 14 }],
+      });
+    });
+
+    it('should return HTTP 404 when report is not found', async () => {
+      (CRServices.collabReportById as jest.Mock).mockResolvedValue(null);
+
+      await resetToDraft(mockRequest as Request, mockResponse as Response);
+
+      expect(mockSendStatus).toHaveBeenCalledWith(404);
+      expect(CRServices.resetReportToDraft).not.toHaveBeenCalled();
+    });
+
+    it('should return HTTP 403 when user cannot reset the report', async () => {
+      (CRServices.collabReportById as jest.Mock).mockResolvedValue(mockReport);
+      mockPolicy(false);
+
+      await resetToDraft(mockRequest as Request, mockResponse as Response);
+
+      expect(mockSendStatus).toHaveBeenCalledWith(403);
+      expect(CRServices.resetReportToDraft).not.toHaveBeenCalled();
+    });
+
+    it('should reset the report and return it', async () => {
+      const draft = { id: 1, calculatedStatus: REPORT_STATUSES.DRAFT };
+      (CRServices.collabReportById as jest.Mock).mockResolvedValue(mockReport);
+      (CRServices.resetReportToDraft as jest.Mock).mockResolvedValue({ toJSON: () => draft });
+      mockPolicy(true);
+
+      await resetToDraft(mockRequest as Request, mockResponse as Response);
+
+      expect(CRServices.resetReportToDraft).toHaveBeenCalledWith(mockReport);
+      expect(mockJson).toHaveBeenCalledWith(draft);
+    });
+
+    it('should lock the report before reading it', async () => {
+      (CRServices.collabReportById as jest.Mock).mockResolvedValue(mockReport);
+      (CRServices.resetReportToDraft as jest.Mock).mockResolvedValue({ toJSON: () => mockReport });
+      mockPolicy(true);
+
+      await resetToDraft(mockRequest as Request, mockResponse as Response);
+
+      expect(CRServices.lockCollabReport).toHaveBeenCalledWith('1');
+      expect((CRServices.lockCollabReport as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
+        (CRServices.collabReportById as jest.Mock).mock.invocationCallOrder[0]
+      );
+    });
+
+    it('should call handleErrors when an exception occurs', async () => {
+      const error = new Error('Database error');
+      (CRServices.collabReportById as jest.Mock).mockRejectedValue(error);
+
+      await resetToDraft(mockRequest as Request, mockResponse as Response);
+
+      expect(handleErrors).toHaveBeenCalledWith(mockRequest, mockResponse, error, {
+        namespace: 'SERVICE:COLLAB_REPORTS',
+      });
     });
   });
 });

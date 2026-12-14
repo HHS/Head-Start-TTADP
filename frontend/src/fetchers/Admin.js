@@ -46,6 +46,13 @@ export const updateUser = async (userId, data) => {
   return user.json();
 };
 
+export const requireEmailVerification = async (userId) => {
+  const result = await put(
+    join('/', 'api', 'admin', 'users', String(userId), 'require-email-verification')
+  );
+  return result.json();
+};
+
 export const getRecipients = async () => {
   const recipients = await get(join('/', 'api', 'admin', 'recipients'));
   return recipients.json();
@@ -118,6 +125,23 @@ export const flushRedis = async () => {
   return result.json();
 };
 
+export const runEmailDigests = async (frequency) => {
+  const result = await post(join('/', 'api', 'admin', 'email-testing', 'digests', frequency));
+  return result.json();
+};
+
+export const runMonitoringDeliveries = async () => {
+  const result = await post(join('/', 'api', 'admin', 'email-testing', 'monitoring-deliveries'));
+  return result.json();
+};
+
+export const simulateMonitoringReview = async (regionId) => {
+  const result = await post(
+    join('/', 'api', 'admin', 'email-testing', 'simulate-monitoring-review', String(regionId))
+  );
+  return result.json();
+};
+
 export const deleteNationalCenter = async (id) => {
   const result = await destroy(join('/', 'api', 'admin', 'national-center', String(id)));
   return result.json();
@@ -176,4 +200,46 @@ export const importCsv = async (importType, data) => {
 export const updateLegacyUsers = async (id, data) => {
   const result = await put(join('/', 'api', 'admin', 'legacy-reports', String(id), 'users'), data);
   return result.json();
+};
+
+export const getNotificationSubscriptions = async (
+  notification,
+  {
+    regions = [],
+    roles = [],
+    name = '',
+    changedOnly = false,
+    emailFrequencies = [],
+    inApp = '',
+    offset = 0,
+    limit = 10,
+    all = false,
+  } = {}
+) => {
+  const params = new URLSearchParams({ notification });
+  regions.forEach((region) => {
+    params.append('region.in', String(region));
+  });
+  roles.forEach((role) => {
+    params.append('role.in', String(role));
+  });
+  emailFrequencies.forEach((frequency) => {
+    params.append('email.in', frequency);
+  });
+  if (inApp) {
+    params.set('inApp.in', inApp);
+  }
+  if (name) {
+    params.set('name.ctn', name);
+  }
+  params.set('changedOnly.in', String(changedOnly));
+  params.set('offset', String(offset));
+  params.set('limit', String(limit));
+  if (all) {
+    params.set('all', 'true');
+  }
+  const response = await get(
+    `${join('/', 'api', 'admin', 'notification-subscriptions')}?${params.toString()}`
+  );
+  return response.json();
 };

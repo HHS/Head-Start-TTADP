@@ -1,9 +1,11 @@
 import '@testing-library/jest-dom';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { SCOPE_IDS } from '@ttahub/common';
 import fetchMock from 'fetch-mock';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
+import UserContext from '../../../UserContext';
 import { blobToCsvDownload } from '../../../utils';
 import ActiveTtaRequestsTable from '../ActiveTtaRequestsTable';
 
@@ -38,7 +40,11 @@ const apiRequest = (n, overrides = {}) => ({
   creator: { id: 1, name: 'Rachel Green' },
   reviewer: { id: 2, name: 'Ross Geller' },
   recipient: RECIPIENTS[n % 3],
-  goalTemplate: { id: 3, templateName: 'Monitoring' },
+  goalTemplate: {
+    id: 3,
+    templateName: 'The recipient will develop and implement a plan to correct its findings.',
+    standard: 'Monitoring',
+  },
   grants: [{ id: n, stateCode: STATES[n % 3] }],
   ...overrides,
 });
@@ -48,12 +54,21 @@ const NEWEST = TWELVE_REQUESTS[11];
 
 const listOf = (rows) => ({ count: rows.length, rows });
 
-const renderTable = (rows = TWELVE_REQUESTS) => {
+// the creator of the requests apiRequest makes
+const CREATOR = { id: 1 };
+
+const renderTable = (rows = TWELVE_REQUESTS, canCreate = true, user = CREATOR) => {
   fetchMock.get(RECIPIENT_URL, listOf(rows));
   render(
-    <MemoryRouter>
-      <ActiveTtaRequestsTable recipientId={RECIPIENT_ID} regionId={REGION_ID} />
-    </MemoryRouter>
+    <UserContext.Provider value={{ user }}>
+      <MemoryRouter>
+        <ActiveTtaRequestsTable
+          recipientId={RECIPIENT_ID}
+          regionId={REGION_ID}
+          canCreate={canCreate}
+        />
+      </MemoryRouter>
+    </UserContext.Provider>
   );
 };
 
@@ -188,6 +203,26 @@ describe('ActiveTtaRequestsTable', () => {
     expect(cells[3]).toHaveTextContent('-');
   });
 
+  it("shows the goal's category rather than its full name", async () => {
+    renderTable();
+    await waitForRows();
+
+    const goalCell = within(screen.getAllByRole('row')[1]).getAllByRole('cell')[2];
+
+    expect(goalCell).toHaveTextContent(/^Monitoring$/);
+  });
+
+  it('leaves the goal blank when its template has no category', async () => {
+    renderTable([
+      apiRequest(1, { goalTemplate: { id: 4, templateName: 'A goal', standard: null } }),
+    ]);
+    await waitForRows();
+
+    const goalCell = within(screen.getAllByRole('row')[1]).getAllByRole('cell')[2];
+
+    expect(goalCell).toHaveTextContent(/^-$/);
+  });
+
   it('links the request id and the draft status back into the request', async () => {
     renderTable();
     await waitForRows();
@@ -201,6 +236,202 @@ describe('ActiveTtaRequestsTable', () => {
     expect(within(firstRow).getByRole('link', { name: 'Draft' })).toHaveAttribute(
       'href',
       `${RECIPIENT_PATH}/tta-request/${NEWEST.id}`
+    );
+  });
+
+  it('links a submitted request id to its read-only view, and leaves its status unlinked', async () => {
+    renderTable([apiRequest(1, { status: 'submitted', submittedAt: '2026-06-02T16:00:00.000Z' })]);
+    await waitForRows();
+
+    const firstRow = screen.getAllByRole('row')[1];
+
+    expect(within(firstRow).getByRole('link', { name: 'R14-REQ-101' })).toHaveAttribute(
+      'href',
+      `${RECIPIENT_PATH}/tta-request/view/101`
+    );
+    expect(within(firstRow).getByText('TTAC/Manager review pending')).toBeVisible();
+    expect(
+      within(firstRow).queryByRole('link', { name: 'TTAC/Manager review pending' })
+    ).toBeNull();
+  });
+
+  it('shows a submitted request as needing action to its reviewer, linked to its review', async () => {
+    renderTable(
+      [apiRequest(1, { status: 'submitted', submittedAt: '2026-06-02T16:00:00.000Z' })],
+      true,
+      { id: 2 }
+    );
+    await waitForRows();
+
+    const firstRow = screen.getAllByRole('row')[1];
+
+    expect(within(firstRow).getByRole('link', { name: 'Needs action' })).toHaveAttribute(
+      'href',
+      `${RECIPIENT_PATH}/tta-request/view/101`
+    );
+    expect(within(firstRow).queryByText('TTAC/Manager review pending')).toBeNull();
+    expect(within(firstRow).getByRole('link', { name: 'R14-REQ-101' })).toHaveAttribute(
+      'href',
+      `${RECIPIENT_PATH}/tta-request/view/101`
+    );
+  });
+
+  it('shows a submitted request as pending review to anyone other than its reviewer', async () => {
+    renderTable(
+      [apiRequest(1, { status: 'submitted', submittedAt: '2026-06-02T16:00:00.000Z' })],
+      true,
+      { id: 3 }
+    );
+    await waitForRows();
+
+    const firstRow = screen.getAllByRole('row')[1];
+
+    expect(within(firstRow).getByText('TTAC/Manager review pending')).toBeVisible();
+    expect(within(firstRow).queryByText('Needs action')).toBeNull();
+  });
+
+  it('shows a request awaiting approval, linked to its read-only view', async () => {
+    renderTable([apiRequest(1, { status: 'awaiting_approval' })]);
+    await waitForRows();
+
+    const firstRow = screen.getAllByRole('row')[1];
+
+    expect(within(firstRow).getByText('COR approval pending')).toBeVisible();
+    expect(within(firstRow).getByRole('link', { name: 'R14-REQ-101' })).toHaveAttribute(
+      'href',
+      `${RECIPIENT_PATH}/tta-request/view/101`
+    );
+  });
+
+  it('links a request sent back for changes into the form for its creator', async () => {
+    renderTable([apiRequest(1, { status: 'needs_action' })]);
+    await waitForRows();
+
+    const firstRow = screen.getAllByRole('row')[1];
+
+    expect(within(firstRow).getByRole('link', { name: 'R14-REQ-101' })).toHaveAttribute(
+      'href',
+      `${RECIPIENT_PATH}/tta-request/101`
+    );
+    expect(within(firstRow).getByRole('link', { name: 'Needs action' })).toHaveAttribute(
+      'href',
+      `${RECIPIENT_PATH}/tta-request/101`
+    );
+  });
+
+  it('shows the approver and links a request awaiting approval to its COR', async () => {
+    renderTable(
+      [
+        apiRequest(1, {
+          status: 'awaiting_approval',
+          approvers: [{ id: 1, userId: 5, status: null, user: { id: 5, name: 'Chandler Bing' } }],
+        }),
+      ],
+      true,
+      { id: 5 }
+    );
+    await waitForRows();
+
+    const firstRow = screen.getAllByRole('row')[1];
+
+    expect(within(firstRow).getByText('Chandler Bing')).toBeVisible();
+    expect(within(firstRow).getByRole('link', { name: 'Needs action' })).toHaveAttribute(
+      'href',
+      `${RECIPIENT_PATH}/tta-request/view/101`
+    );
+  });
+
+  it('shows the staff the reviewer assigned to a request awaiting approval', async () => {
+    renderTable([
+      apiRequest(1, {
+        status: 'awaiting_approval',
+        approvers: [{ id: 1, userId: 5, status: null, user: { id: 5, name: 'Chandler Bing' } }],
+        assignedStaff: [
+          { id: 7, name: 'Monica Geller' },
+          { id: 8, name: 'Phoebe Buffay' },
+        ],
+      }),
+    ]);
+    await waitForRows();
+
+    const cells = within(screen.getAllByRole('row')[1]).getAllByRole('cell');
+    // Request ID, Created date, Goal, Reviewer, Approver, Assigned staff, Status
+    expect(cells[5]).toHaveTextContent('Monica Geller, Phoebe Buffay');
+  });
+
+  it('leaves assigned staff blank when the list has none for the request', async () => {
+    renderTable([apiRequest(1, { status: 'submitted', assignedStaff: [] })]);
+    await waitForRows();
+
+    const cells = within(screen.getAllByRole('row')[1]).getAllByRole('cell');
+    expect(cells[5]).toHaveTextContent('-');
+  });
+
+  it('links a request the COR sent back to its reviewer', async () => {
+    renderTable(
+      [
+        apiRequest(1, {
+          status: 'awaiting_approval',
+          approvers: [
+            { id: 1, userId: 5, status: 'needs_action', user: { id: 5, name: 'Chandler Bing' } },
+          ],
+        }),
+      ],
+      true,
+      { id: 2 }
+    );
+    await waitForRows();
+
+    const firstRow = screen.getAllByRole('row')[1];
+
+    expect(within(firstRow).getByRole('link', { name: 'Needs action' })).toHaveAttribute(
+      'href',
+      `${RECIPIENT_PATH}/tta-request/view/101`
+    );
+  });
+
+  it('links a request sent back for changes to its read-only view for anyone else', async () => {
+    renderTable([apiRequest(1, { status: 'needs_action' })], true, { id: 2 });
+    await waitForRows();
+
+    const firstRow = screen.getAllByRole('row')[1];
+
+    expect(within(firstRow).getByRole('link', { name: 'R14-REQ-101' })).toHaveAttribute(
+      'href',
+      `${RECIPIENT_PATH}/tta-request/view/101`
+    );
+    expect(within(firstRow).getByText('Pending changes')).toBeVisible();
+    expect(within(firstRow).queryByRole('link', { name: 'Pending changes' })).toBeNull();
+  });
+
+  it('links a request sent back for changes into the form for an admin', async () => {
+    renderTable([apiRequest(1, { status: 'needs_action' })], true, {
+      id: 2,
+      permissions: [{ scopeId: SCOPE_IDS.ADMIN, regionId: 14 }],
+    });
+    await waitForRows();
+
+    const firstRow = screen.getAllByRole('row')[1];
+
+    expect(within(firstRow).getByRole('link', { name: 'R14-REQ-101' })).toHaveAttribute(
+      'href',
+      `${RECIPIENT_PATH}/tta-request/101`
+    );
+    expect(within(firstRow).getByRole('link', { name: 'Pending changes' })).toHaveAttribute(
+      'href',
+      `${RECIPIENT_PATH}/tta-request/101`
+    );
+  });
+
+  it('links a request sent back for changes to its read-only view without a user', async () => {
+    renderTable([apiRequest(1, { status: 'needs_action' })], true, null);
+    await waitForRows();
+
+    const firstRow = screen.getAllByRole('row')[1];
+
+    expect(within(firstRow).getByRole('link', { name: 'R14-REQ-101' })).toHaveAttribute(
+      'href',
+      `${RECIPIENT_PATH}/tta-request/view/101`
     );
   });
 
@@ -282,6 +513,16 @@ describe('ActiveTtaRequestsTable', () => {
     ).toBeNull();
   });
 
+  it("doesn't offer to start a request to someone who can't create one", async () => {
+    renderTable([], false);
+
+    expect(
+      await screen.findByRole('heading', { name: "You're all caught up!", level: 3 })
+    ).toBeVisible();
+    expect(screen.queryByText('Would you like to begin a new TTA request?')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'New TTA request' })).toBeNull();
+  });
+
   describe('with the recipient columns', () => {
     const REGION_FILTERS = [{ id: '1', topic: 'region', condition: 'is', query: '14' }];
 
@@ -289,7 +530,7 @@ describe('ActiveTtaRequestsTable', () => {
       fetchMock.get(ALL_REGIONS_URL, listOf(rows));
       render(
         <MemoryRouter>
-          <ActiveTtaRequestsTable showRecipientColumns filters={REGION_FILTERS} />
+          <ActiveTtaRequestsTable showRecipientColumns filters={REGION_FILTERS} canCreate />
         </MemoryRouter>
       );
     };
@@ -328,11 +569,11 @@ describe('ActiveTtaRequestsTable', () => {
 
       const cells = within(screen.getAllByRole('row')[1]).getAllByRole('cell');
 
-      expect(cells[1]).toHaveTextContent(NEWEST.recipient.name);
-      expect(cells[2]).toHaveTextContent('14');
-      expect(cells[4]).toHaveTextContent('Rachel Green');
+      expect(cells[2]).toHaveTextContent(NEWEST.recipient.name);
+      expect(cells[3]).toHaveTextContent('14');
+      expect(cells[5]).toHaveTextContent('Rachel Green');
       // the state the request's grant is in
-      expect(cells[6]).toHaveTextContent(NEWEST.grants[0].stateCode);
+      expect(cells[7]).toHaveTextContent(NEWEST.grants[0].stateCode);
     });
 
     it('lists each state once when the grants are in several', async () => {
@@ -348,7 +589,7 @@ describe('ActiveTtaRequestsTable', () => {
       await waitForRows();
 
       const cells = within(screen.getAllByRole('row')[1]).getAllByRole('cell');
-      expect(cells[6]).toHaveTextContent('DE, MD');
+      expect(cells[7]).toHaveTextContent('DE, MD');
     });
 
     it('leaves the recipient blank, and unlinked, until the draft has one', async () => {
@@ -358,7 +599,7 @@ describe('ActiveTtaRequestsTable', () => {
       const row = screen.getAllByRole('row')[1];
       const cells = within(row).getAllByRole('cell');
 
-      expect(cells[1]).toHaveTextContent('-');
+      expect(cells[2]).toHaveTextContent('-');
       expect(
         within(row)
           .getAllByRole('link')
@@ -397,7 +638,7 @@ describe('ActiveTtaRequestsTable', () => {
       const recipients = screen
         .getAllByRole('row')
         .slice(1)
-        .map((row) => within(row).getAllByRole('cell')[1].textContent);
+        .map((row) => within(row).getAllByRole('cell')[2].textContent);
 
       expect(recipients).toEqual([...recipients].sort((a, b) => a.localeCompare(b)));
     });
@@ -412,7 +653,7 @@ describe('ActiveTtaRequestsTable', () => {
       const states = screen
         .getAllByRole('row')
         .slice(1)
-        .map((row) => within(row).getAllByRole('cell')[6].textContent);
+        .map((row) => within(row).getAllByRole('cell')[7].textContent);
 
       expect(states).toEqual([...states].sort((a, b) => a.localeCompare(b)));
     });
@@ -435,7 +676,7 @@ describe('ActiveTtaRequestsTable', () => {
         const regions = screen
           .getAllByRole('row')
           .slice(1)
-          .map((row) => within(row).getAllByRole('cell')[2].textContent);
+          .map((row) => within(row).getAllByRole('cell')[3].textContent);
         expect(regions).toEqual(['2', '9', '10']);
       });
     });
@@ -465,6 +706,271 @@ describe('ActiveTtaRequestsTable', () => {
       expect(rows[1]).toBe(
         `R14-REQ-112,Children and Families First,14,06/12/2026,Rachel Green,Monitoring,DE,Ross Geller,,,Draft`
       );
+    });
+  });
+
+  describe('batch approval', () => {
+    const REGION_FILTERS = [{ id: '1', topic: 'region', condition: 'is', query: '14' }];
+    const COR_ID = 30;
+    const COR = {
+      id: COR_ID,
+      permissions: [{ regionId: 14, scopeId: SCOPE_IDS.APPROVE_TTA_REQUESTS }],
+    };
+    const NOT_A_COR = {
+      id: 40,
+      permissions: [{ regionId: 14, scopeId: SCOPE_IDS.READ_WRITE_TTA_REQUESTS }],
+    };
+    const BATCH_URL = '/api/tta-requests/approve';
+    const NOT_APPROVER =
+      'If you would like to approve multiple requests, select only those you are the approver on and use the actions menu to approve.';
+
+    const awaiting = (n, approverId = COR_ID) =>
+      apiRequest(n, {
+        status: 'awaiting_approval',
+        approvers: [
+          { id: n, userId: approverId, status: null, user: { id: approverId, name: 'A COR' } },
+        ],
+      });
+    const MINE = [awaiting(1), awaiting(2)];
+    const OTHER_CORS = awaiting(3, 99);
+    const ROWS = [...MINE, OTHER_CORS];
+
+    const renderForUser = (user, onBatchApproved = jest.fn(), rows = ROWS) => {
+      fetchMock.get(ALL_REGIONS_URL, listOf(rows));
+      render(
+        <UserContext.Provider value={{ user }}>
+          <MemoryRouter>
+            <ActiveTtaRequestsTable
+              showRecipientColumns
+              filters={REGION_FILTERS}
+              canCreate
+              onBatchApproved={onBatchApproved}
+            />
+          </MemoryRouter>
+        </UserContext.Provider>
+      );
+      return onBatchApproved;
+    };
+
+    const select = (request) =>
+      userEvent.click(screen.getByRole('checkbox', { name: `Select ${request.displayId}` }));
+
+    // the menu stays open while rows are selected, and its toggle would close it again
+    const showActions = async () => {
+      if (!screen.queryByRole('menu')) {
+        await openActionsMenu();
+      }
+    };
+
+    const approveItem = () => screen.queryByRole('button', { name: 'Approve selected requests' });
+
+    it('only offers checkboxes on the all regions page', async () => {
+      renderTable(ROWS, true, COR);
+      await waitForRows();
+
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+      expect(screen.queryByText('Select all')).not.toBeInTheDocument();
+    });
+
+    it('selects the rows from a select all control above the table, counting them in a pill', async () => {
+      renderForUser(COR);
+      await waitForRows();
+
+      // the table's header has no select all of its own
+      expect(screen.queryByLabelText('Select or de-select all')).not.toBeInTheDocument();
+      expect(screen.queryByText(/selected$/)).not.toBeInTheDocument();
+
+      await select(MINE[0]);
+      expect(screen.getByText('1 selected')).toBeVisible();
+      expect(screen.getByRole('checkbox', { name: 'Select all' })).not.toBeChecked();
+
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+      expect(screen.getByText(`${ROWS.length} selected`)).toBeVisible();
+      for (const request of ROWS) {
+        expect(screen.getByRole('checkbox', { name: `Select ${request.displayId}` })).toBeChecked();
+      }
+
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+      expect(screen.queryByText(/selected$/)).not.toBeInTheDocument();
+    });
+
+    it('clears the whole selection from the pill', async () => {
+      renderForUser(COR);
+      await waitForRows();
+
+      await select(MINE[0]);
+      await select(OTHER_CORS);
+      expect(screen.getByText('2 selected')).toBeVisible();
+      expect(screen.getByText(NOT_APPROVER)).toBeVisible();
+
+      await userEvent.click(screen.getByRole('button', { name: 'deselect all requests' }));
+
+      expect(screen.queryByText(/selected$/)).not.toBeInTheDocument();
+      expect(screen.queryByText(NOT_APPROVER)).not.toBeInTheDocument();
+      for (const checkbox of screen.getAllByRole('checkbox')) {
+        expect(checkbox).not.toBeChecked();
+      }
+    });
+
+    it('drops selections the new filters no longer show, keeping the rest', async () => {
+      fetchMock.get(ALL_REGIONS_URL, listOf(ROWS));
+      const table = (filters) => (
+        <UserContext.Provider value={{ user: COR }}>
+          <MemoryRouter>
+            <ActiveTtaRequestsTable showRecipientColumns filters={filters} canCreate />
+          </MemoryRouter>
+        </UserContext.Provider>
+      );
+      const { rerender } = render(table(REGION_FILTERS));
+      await waitForRows();
+
+      await select(MINE[0]);
+      await select(OTHER_CORS);
+      expect(screen.getByText('2 selected')).toBeVisible();
+      expect(screen.getByText(NOT_APPROVER)).toBeVisible();
+
+      fetchMock.get(ALL_REGIONS_URL, listOf(MINE), { overwriteRoutes: true });
+      rerender(table([{ ...REGION_FILTERS[0], query: '15' }]));
+
+      await waitFor(() => expect(screen.getByText('1 selected')).toBeVisible());
+      expect(screen.queryByText(NOT_APPROVER)).not.toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: `Select ${MINE[0].displayId}` })).toBeChecked();
+
+      await showActions();
+      await userEvent.click(approveItem());
+      fetchMock.put(BATCH_URL, []);
+      await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      await waitFor(() => expect(fetchMock.called(BATCH_URL)).toBe(true));
+      expect(JSON.parse(fetchMock.lastOptions(BATCH_URL).body)).toEqual({ ids: [MINE[0].id] });
+    });
+
+    it('offers to approve only once the COR has selected requests awaiting them', async () => {
+      renderForUser(COR);
+      await waitForRows();
+
+      await showActions();
+      expect(approveItem()).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: /export selected rows/i })
+      ).not.toBeInTheDocument();
+
+      await select(MINE[0]);
+      await select(MINE[1]);
+      await showActions();
+
+      const menuLabels = screen
+        .getAllByRole('button')
+        .map((button) => button.textContent)
+        .filter((label) =>
+          /^(Approve selected requests|Export selected rows|Export table)$/.test(label)
+        );
+      expect(menuLabels).toEqual([
+        'Approve selected requests',
+        'Export selected rows',
+        'Export table',
+      ]);
+      expect(screen.queryByText(NOT_APPROVER)).not.toBeInTheDocument();
+    });
+
+    it("warns a COR who selects another COR's request until they deselect it", async () => {
+      renderForUser(COR);
+      await waitForRows();
+
+      await select(MINE[0]);
+      await select(OTHER_CORS);
+
+      expect(screen.getByText(NOT_APPROVER)).toBeVisible();
+      await showActions();
+      expect(approveItem()).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /export selected rows/i })).toBeVisible();
+
+      await select(OTHER_CORS);
+
+      expect(screen.queryByText(NOT_APPROVER)).not.toBeInTheDocument();
+      await showActions();
+      expect(approveItem()).toBeVisible();
+    });
+
+    it('warns a COR who selects a request not yet awaiting approval', async () => {
+      const draft = apiRequest(4);
+      renderForUser(COR, jest.fn(), [...MINE, draft]);
+      await waitForRows();
+
+      await select(draft);
+
+      expect(screen.getByText(NOT_APPROVER)).toBeVisible();
+    });
+
+    it('never warns someone who is not a COR, who can still export what they select', async () => {
+      renderForUser(NOT_A_COR);
+      await waitForRows();
+
+      await select(OTHER_CORS);
+
+      expect(screen.queryByText(NOT_APPROVER)).not.toBeInTheDocument();
+      await showActions();
+      expect(approveItem()).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: /export selected rows/i }));
+
+      const [blob] = blobToCsvDownload.mock.calls[0];
+      const rows = (await readBlob(blob)).split('\n');
+      expect(rows).toHaveLength(2);
+      expect(rows[1]).toMatch(new RegExp(`^${OTHER_CORS.displayId},`));
+    });
+
+    it('confirms before approving, and cancelling approves nothing', async () => {
+      fetchMock.put(BATCH_URL, []);
+      renderForUser(COR);
+      await waitForRows();
+
+      await select(MINE[0]);
+      await showActions();
+      await userEvent.click(approveItem());
+
+      expect(
+        screen.getByRole('heading', { name: 'Are you sure you want to continue?' })
+      ).toBeVisible();
+      expect(screen.getByText('All selected TTA requests will be approved.')).toBeVisible();
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      expect(fetchMock.called(BATCH_URL)).toBe(false);
+    });
+
+    it('approves the selected requests on continue, then clears the selection', async () => {
+      fetchMock.put(BATCH_URL, []);
+      const onBatchApproved = renderForUser(COR);
+      await waitForRows();
+
+      await select(MINE[0]);
+      await select(MINE[1]);
+      await showActions();
+      await userEvent.click(approveItem());
+      await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+      await waitFor(() => expect(onBatchApproved).toHaveBeenCalled());
+      expect(JSON.parse(fetchMock.lastOptions(BATCH_URL).body)).toEqual({
+        ids: [MINE[0].id, MINE[1].id],
+      });
+      for (const checkbox of screen.getAllByRole('checkbox')) {
+        expect(checkbox).not.toBeChecked();
+      }
+    });
+
+    it('says so when the requests cannot be approved', async () => {
+      fetchMock.put(BATCH_URL, 403);
+      const onBatchApproved = renderForUser(COR);
+      await waitForRows();
+
+      await select(MINE[0]);
+      await showActions();
+      await userEvent.click(approveItem());
+      await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+      expect(await screen.findByText('Unable to approve the selected TTA requests.')).toBeVisible();
+      expect(onBatchApproved).not.toHaveBeenCalled();
+      expect(screen.getByRole('checkbox', { name: `Select ${MINE[0].displayId}` })).toBeChecked();
     });
   });
 });

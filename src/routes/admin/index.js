@@ -4,6 +4,7 @@ import { MONITORING_DIAGNOSTIC_RESOURCES } from '../../services/monitoringDiagno
 import transactionWrapper from '../transactionWrapper';
 import buildInfo from './buildInfo';
 import courseRouter from './course';
+import emailTestingRouter from './emailTesting';
 import feedbackSurveyRouter from './feedbackSurvey';
 import feedbackSurveyDefinitionRouter from './feedbackSurveyDefinitions';
 import goalRouter from './goal';
@@ -16,6 +17,7 @@ import {
   getMonitoringDiagnostics,
 } from './monitoringHandlers';
 import nationalCenterRouter from './nationalCenter';
+import notificationSubscriptionsRouter from './notificationSubscriptions';
 import recipientRouter from './recipient';
 import redisRouter from './redis';
 import roleRouter from './role';
@@ -41,7 +43,9 @@ router.use('/goals', goalRouter);
 router.use('/roles', roleRouter);
 router.use('/alerts', siteAlertRouter);
 router.use('/redis', redisRouter);
+router.use('/email-testing', emailTestingRouter);
 router.use('/national-center', nationalCenterRouter);
+router.use('/notification-subscriptions', notificationSubscriptionsRouter);
 router.use('/training-reports', trainingReportRouter);
 router.use('/legacy-reports', legacyReportRouter);
 router.use('/courses', courseRouter);

@@ -40,8 +40,8 @@ export default function GrantsList({ summary }) {
     programs: grant.programs
       ? getDistinctSortedArray(grant.programs.map((program) => program.programType)).join(', ')
       : '',
-    startDate: grant.startDate ? moment(grant.startDate).format('MM/DD/yyyy') : null,
-    endDate: grant.endDate ? moment(grant.endDate).format('MM/DD/yyyy') : null,
+    startDate: grant.startDate ? moment.utc(grant.startDate).format('MM/DD/yyyy') : null,
+    endDate: grant.endDate ? moment.utc(grant.endDate).format('MM/DD/yyyy') : null,
   }));
 
   return (

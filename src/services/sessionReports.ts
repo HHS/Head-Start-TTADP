@@ -4,10 +4,23 @@ import { cast, type Model, Op } from 'sequelize';
 import type { Cast } from 'sequelize/types/utils';
 import { getActivityReportParticipantCount } from '../lib/activityReportParticipantCount';
 import parseDate from '../lib/date';
+import { trSessionSubmittedToCollaborators } from '../lib/mailer';
+import runInSavepoint from '../lib/runInSavepoint';
+import { auditLogger } from '../logger';
 import db, { sequelize } from '../models';
 import filtersToScopes from '../scopes';
 import { findEventByDbId, findEventBySmartsheetId } from './event';
 import { isSessionSubmitted } from './eventFlow';
+import { removeOrphanedFiles } from './files';
+import {
+  archiveSessionNeedsActionNotifications,
+  archiveSessionSubmittedNotifications,
+  createNotificationForSessionSubmittedCollaborators,
+  createSessionNeedsActionNotification,
+  createSessionNeedsActionNotificationForCollaborators,
+  createSessionNeedsActionNotificationForPocs,
+  createSessionSubmittedNotification,
+} from './notifications/trainingReport';
 import type { EventShape, SessionShape } from './types/event';
 import type {
   GetSessionReportsForRecipientParams,
@@ -164,20 +177,31 @@ export const validateFields = (request, requiredFields: string[]) => {
 };
 
 export async function destroySession(id: number): Promise<void> {
-  // Delete files.
-  await SessionReportPilotFile.destroy(
-    { where: { sessionReportPilotId: id } },
-    { individualHooks: true }
+  const where = { sessionReportPilotId: id };
+  const [sessionFiles, supportingAttachments] = await Promise.all([
+    SessionReportPilotFile.findAll({ attributes: ['fileId'], where, raw: true }),
+    SessionReportPilotSupportingAttachment.findAll({ attributes: ['fileId'], where, raw: true }),
+  ]);
+
+  // Delete file links and supporting attachments, then any files nothing else uses.
+  await SessionReportPilotFile.destroy({ where });
+  await SessionReportPilotSupportingAttachment.destroy({ where });
+  await removeOrphanedFiles([...sessionFiles, ...supportingAttachments].map((f) => f.fileId));
+
+  await runInSavepoint(
+    () => archiveSessionNeedsActionNotifications(id),
+    `Error archiving session needs action notifications for session ${id}:`
   );
 
-  // Delete supporting attachments.
-  await SessionReportPilotSupportingAttachment.destroy(
-    { where: { sessionReportPilotId: id } },
-    { individualHooks: true }
+  // deleted before approval, so the approver no longer needs to act
+  await runInSavepoint(
+    () => archiveSessionSubmittedNotifications(id),
+    `Error archiving session submitted notifications for session ${id}:`
   );
 
-  // Delete session.
-  await SessionReportPilot.destroy({ where: { id } }, { individualHooks: true });
+  // Delete session. individualHooks runs beforeDestroy, which refuses to delete a session
+  // on a completed Training Report; the route's transaction then rolls back the deletes above.
+  await SessionReportPilot.destroy({ where: { id }, individualHooks: true });
 }
 
 // eslint-disable-next-line max-len
@@ -323,19 +347,35 @@ export async function createSession(request) {
   return findSessionHelper({ id: created.dataValues.id }) as Promise<SessionReportShape>;
 }
 
-export async function updateSession(id: number, request) {
+/**
+ * @param runAfterCommit Defers best-effort side effects (emails) until the request's
+ * transaction commits, so their queries can't abort it. Route handlers pass
+ * onTransactionCommitted; the default runs the work immediately.
+ */
+export async function updateSession(
+  id: number,
+  request,
+  runAfterCommit: (work: () => Promise<void>) => void | Promise<void> = (work) => work()
+) {
+  validateFields(request, ['eventId', 'data']);
+
   const session = await SessionReportPilot.findOne({
     where: { id },
   });
 
   if (!session) {
-    return createSession(request);
+    // request.eventId is the event's display (Smartsheet) ID, the same ID callers authorize
+    // against, so resolve it here rather than letting createSession treat it as a database ID.
+    const targetEvent = await findEventBySmartsheetId(String(request.eventId));
+    if (!targetEvent) {
+      throw new Error(`Event with display ID ${request.eventId} not found`);
+    }
+    return createSession({ ...request, eventId: targetEvent.id });
   }
 
-  validateFields(request, ['eventId', 'data']);
-
+  // A session's event is fixed at creation; the client-supplied eventId is never
+  // used to move a session to another event.
   const {
-    eventId,
     data: { approverId, goalTemplates, submitterId, trainers, ...data },
   } = request;
 
@@ -356,26 +396,28 @@ export async function updateSession(id: number, request) {
   // approver chosen from the old candidate list must not carry over.
   const newData = facilitationChanged ? resetSessionCompletion(mergedData) : mergedData;
 
-  const event = await findEventBySmartsheetId(eventId);
+  const event = await findEventByDbId(session.eventId as number);
+  if (!event) {
+    throw new Error(`Event with database ID ${session.eventId} for session ${id} not found`);
+  }
 
   const hasStartDate = Object.hasOwn(cleanIncomingData, 'startDate');
   const hasEndDate = Object.hasOwn(cleanIncomingData, 'endDate');
 
   const update = {
-    eventId: event.id,
     startDate: hasStartDate
       ? (parseDate(incomingStartDate as string | null | undefined) as Date | null)
       : (session.get('startDate') as unknown as Date | null),
     endDate: hasEndDate
       ? (parseDate(incomingEndDate as string | null | undefined) as Date | null)
       : (session.get('endDate') as unknown as Date | null),
-    data: cast(JSON.stringify(newData), 'jsonb'),
   } as {
-    eventId: number;
     approverId?: number | null;
     submitterId?: number;
     startDate?: Date | null;
     endDate?: Date | null;
+    submittedAt?: Date;
+    needsActionAt?: Date;
     data: Cast;
   };
 
@@ -389,10 +431,141 @@ export async function updateSession(id: number, request) {
     update.submitterId = Number(submitterId);
   }
 
+  // Only a first submission notifies collaborators (TR-3c); resubmissions after
+  // changes were requested are covered by TR-5c. `hasBeenSubmitted` is sticky:
+  // facilitation changes clear completion flags and the approver, and participant
+  // submits overwrite status, so neither tells us whether the session was ever submitted.
+  const wasSubmitted = isSessionSubmitted(event, {
+    approverId: session.approverId,
+    data: existingData,
+  } as unknown as SessionShape);
+  const isSubmitted = isSessionSubmitted(event, {
+    approverId: update.approverId !== undefined ? update.approverId : session.approverId,
+    data: newData,
+  } as unknown as SessionShape);
+  // wasSubmitted and NEEDS_ACTION cover sessions submitted before the marker existed
+  const hasBeenSubmitted =
+    Boolean(existingData.hasBeenSubmitted) ||
+    wasSubmitted ||
+    existingData.status === REPORT_STATUSES.NEEDS_ACTION;
+  const isFirstSubmission = isSubmitted && !hasBeenSubmitted;
+
+  if (hasBeenSubmitted || isSubmitted) {
+    newData.hasBeenSubmitted = true;
+  }
+
+  const wasNeedsAction = existingData.status === REPORT_STATUSES.NEEDS_ACTION;
+  const isNeedsAction = newData.status === REPORT_STATUSES.NEEDS_ACTION;
+  const wasComplete = existingData.status === TRAINING_REPORT_STATUSES.COMPLETE;
+  const isComplete = newData.status === TRAINING_REPORT_STATUSES.COMPLETE;
+
+  // submitted, or resubmitted after changes were requested. A session reset by a facilitation
+  // change can leave needs action before it is complete, so being submitted again counts too.
+  const isSubmission = isSubmitted && !isNeedsAction && (wasNeedsAction || !wasSubmitted);
+
+  const newApproverId = update.approverId !== undefined ? update.approverId : session.approverId;
+  const approverChanged = newApproverId !== session.approverId;
+  // an admin handed a session awaiting review to a different approver; the work is still
+  // done, so it stays submitted and the new approver is asked to review it
+  const isReassigned =
+    wasSubmitted && isSubmitted && approverChanged && !isNeedsAction && !isComplete;
+
+  if (isSubmission || isReassigned) {
+    // read by the TR-21 digest
+    update.submittedAt = new Date();
+  }
+
+  if (isNeedsAction && !wasNeedsAction) {
+    // read by the TR-22 digest
+    update.needsActionAt = new Date();
+  }
+
+  update.data = cast(JSON.stringify(newData), 'jsonb');
+
   await SessionReportPilot.update(update, {
     where: { id },
     individualHooks: true,
   });
+
+  if (isFirstSubmission) {
+    // TR-3a: the approver needs to review the session
+    await runInSavepoint(
+      () =>
+        createSessionSubmittedNotification(event, {
+          id,
+          approverId: newApproverId,
+          data: newData as { sessionName?: string },
+        }),
+      `Error creating session submitted approver notification for session ${id}:`
+    );
+
+    await runInSavepoint(
+      () =>
+        createNotificationForSessionSubmittedCollaborators(event, {
+          id,
+          data: newData as { sessionName?: string },
+        }),
+      `Error creating session submitted notifications for session ${id}:`
+    );
+
+    // TR-3d: the mailer catches its own errors, but a failed query would still abort the
+    // request transaction (CLS), so send only after the session is committed
+    await runAfterCommit(() => trSessionSubmittedToCollaborators(event, { id, data: newData }));
+  }
+
+  // a facilitation reset or approver change can leave the status untouched, so the former
+  // approver's alert must be archived on those too
+  const isWithdrawn = wasSubmitted && (!isSubmitted || approverChanged);
+
+  if ((isNeedsAction && !wasNeedsAction) || (isComplete && !wasComplete) || isWithdrawn) {
+    // the approver approved the session, requested changes, or can no longer review it,
+    // so they no longer need to act
+    await runInSavepoint(
+      () => archiveSessionSubmittedNotifications(id),
+      `Error archiving session submitted notifications for session ${id}:`
+    );
+  }
+
+  if (isReassigned) {
+    // TR-3a for the new approver, created after the former approver's alert is archived
+    await runInSavepoint(
+      () =>
+        createSessionSubmittedNotification(event, {
+          id,
+          approverId: newApproverId,
+          data: newData as { sessionName?: string },
+        }),
+      `Error creating session submitted approver notification for session ${id}:`
+    );
+  }
+
+  if (isNeedsAction && !wasNeedsAction) {
+    // the approver requested changes: TR-4a for the owner, TR-4c for collaborators, TR-4e for
+    // Regional points of contact
+    const needsActionSession = {
+      id,
+      approverId: update.approverId !== undefined ? update.approverId : session.approverId,
+      data: newData as { sessionName?: string },
+    };
+    await runInSavepoint(
+      () => createSessionNeedsActionNotification(event, needsActionSession),
+      `Error creating session needs action notifications for session ${id}:`
+    );
+    await runInSavepoint(
+      () => createSessionNeedsActionNotificationForCollaborators(event, needsActionSession),
+      `Error creating session needs action collaborator notifications for session ${id}:`
+    );
+    await runInSavepoint(
+      () => createSessionNeedsActionNotificationForPocs(event, needsActionSession),
+      `Error creating session needs action POC notifications for session ${id}:`
+    );
+  } else if (isSubmission) {
+    // resubmitted, so the owner no longer needs to act
+    await runInSavepoint(
+      () => archiveSessionNeedsActionNotifications(id),
+      `Error archiving session needs action notifications for session ${id}:`
+    );
+  }
 
   if (goalTemplates) {
     await updateSessionReportRelatedModels(
@@ -506,19 +679,20 @@ function removeRegionFilters(filters: Record<string, unknown>): Record<string, u
   }, {});
 }
 
-function recipientGrantFilter(grantIds: number[]) {
+export function recipientGrantFilter(grantIds: number[]) {
   return sequelize.literal(`EXISTS (
     SELECT 1
-    FROM jsonb_array_elements("SessionReportPilot"."data"->'recipients') elem
-    WHERE (
-      jsonb_typeof(elem->'value') = 'number'
-      OR (jsonb_typeof(elem->'value') = 'string' AND elem->>'value' ~ '^[0-9]+$')
-    )
-    AND (elem->>'value')::integer IN (${grantIds.join(', ')})
+    FROM jsonb_array_elements(
+      CASE WHEN jsonb_typeof("SessionReportPilot"."data"->'recipients') = 'array'
+           THEN "SessionReportPilot"."data"->'recipients'
+           ELSE '[]'::jsonb END
+    ) elem
+    WHERE CASE WHEN elem->>'value' ~ '^[0-9]+$'
+               THEN (elem->>'value')::integer END IN (${grantIds.join(', ')})
   )`);
 }
 
-// Map frontend column header keys (HorizontalTableWidget sends displayName.replaceAll(' ', '_')) to backend sort keys
+// Legacy underscore keys still sent by default sort configs and saved localStorage state
 const sessionReportSortByAliases: Record<string, string> = {
   Session_name: 'sessionName',
   Session_start_date: 'startDate',
@@ -548,7 +722,12 @@ function sessionReportOrderClause(sortBy: string, sortDir: string) {
     topics: [sequelize.literal('("SessionReportPilot".data->\'objectiveTopics\'->>0)::text')],
   };
 
-  // Use the requested sort column or default to id descending
+  if (!sortMap[resolvedSortBy]) {
+    auditLogger.warn(
+      `sessionReportOrderClause: unknown sortBy ${JSON.stringify(sortBy)}, falling back to id`
+    );
+  }
+
   const sortEntry = sortMap[resolvedSortBy] || sortMap.id;
 
   if (sortEntry === sortMap.id) {
@@ -577,6 +756,7 @@ const sessionReportAttributes = [
   [sequelize.literal('"SessionReportPilot"."data"->\'participants\''), 'participants'],
   [sequelize.literal('"SessionReportPilot"."data"->\'duration\''), 'duration'],
   [sequelize.literal('"SessionReportPilot"."data"->>\'deliveryMethod\''), 'deliveryMethod'],
+  [sequelize.literal('"SessionReportPilot"."data"->>\'otherTrainers\''), 'otherTrainers'],
   // Selected raw so participantCount can be derived with getActivityReportParticipantCount,
   // the same helper the dashboards and overview widget use. Casting these to ::integer in SQL
   // fails on the empty strings the session form writes into the fields that don't apply to the
@@ -696,6 +876,11 @@ async function fetchSessionReports(
         through: { attributes: [] },
         required: false,
       },
+      {
+        ...userInclude('trainers'),
+        through: { attributes: [] },
+        required: false,
+      },
     ],
     order: orderClause,
     subQuery: false,
@@ -704,6 +889,7 @@ async function fetchSessionReports(
   // Transform rows to plain objects with goalTemplates included
   const rows = result.map((row: Model) => {
     const plain = row.get({ plain: true });
+    const otherTrainers = typeof plain.otherTrainers === 'string' ? plain.otherTrainers.trim() : '';
     return {
       id: plain.id,
       eventId: plain.eventId,
@@ -718,6 +904,10 @@ async function fetchSessionReports(
       participants: plain.participants,
       participantCount: getActivityReportParticipantCount(plain),
       deliveryMethod: plain.deliveryMethod,
+      trainers: [
+        ...(plain.trainers || []),
+        ...(otherTrainers ? [{ fullName: otherTrainers }] : []),
+      ],
     };
   });
 

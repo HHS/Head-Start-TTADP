@@ -1,3 +1,9 @@
+import {
+  trSessionChangesRequested,
+  trSessionChangesRequestedToCollaborators,
+  trSessionChangesRequestedToPocs,
+  trSessionSubmittedForApproval,
+} from '../../lib/mailer';
 import SCOPES from '../../middleware/scopeConstants';
 import db from '../../models';
 import EventReport from '../../policies/event';
@@ -27,6 +33,12 @@ import {
 } from './handlers';
 import { checkUpdateSessionBody } from './middleware';
 
+jest.mock('../../lib/mailer', () => ({
+  trSessionChangesRequested: jest.fn(),
+  trSessionChangesRequestedToCollaborators: jest.fn(),
+  trSessionChangesRequestedToPocs: jest.fn(),
+  trSessionSubmittedForApproval: jest.fn(),
+}));
 jest.mock('../../services/event');
 jest.mock('../../policies/event');
 jest.mock('../../policies/recipient');
@@ -425,6 +437,157 @@ describe('session report handlers', () => {
       expect(mockResponse.status).toHaveBeenCalledWith(201);
     });
 
+    it('defers updateSession side effects until the transaction commits', async () => {
+      EventReport.mockImplementation(() => ({
+        canEditSession: () => true,
+      }));
+      findEventBySmartsheetId.mockResolvedValue(mockEvent);
+      findSessionById.mockResolvedValue(mockSession);
+      updateSession.mockResolvedValue(mockSession);
+      const work = jest.fn();
+      const req = { ...mockRequest, inTransactionWrapper: true };
+
+      await updateHandler(req, mockResponse);
+      const [, , runAfterCommit] = updateSession.mock.calls[updateSession.mock.calls.length - 1];
+      runAfterCommit(work);
+
+      expect(work).not.toHaveBeenCalled();
+      expect(req.transactionCommittedCallbacks).toEqual([work]);
+    });
+
+    it('notifies the approver when the session becomes submitted', async () => {
+      EventReport.mockImplementation(() => ({
+        canEditSession: () => true,
+      }));
+      const submittedSession = { ...mockSession, submitted: true };
+      findEventBySmartsheetId.mockResolvedValue(mockEvent);
+      findSessionById.mockResolvedValue({ ...mockSession, submitted: false });
+      updateSession.mockResolvedValue(submittedSession);
+      trSessionSubmittedForApproval.mockClear();
+      const req = { ...mockRequest, inTransactionWrapper: true };
+      await updateHandler(req, mockResponse);
+      expect(mockResponse.status).toHaveBeenCalledWith(201);
+      expect(trSessionSubmittedForApproval).not.toHaveBeenCalled();
+      expect(req.transactionCommittedCallbacks).toHaveLength(1);
+
+      await req.transactionCommittedCallbacks[0]();
+
+      expect(trSessionSubmittedForApproval).toHaveBeenCalledWith(mockEvent, submittedSession);
+    });
+
+    it('does not notify the approver when the session was already submitted', async () => {
+      EventReport.mockImplementation(() => ({
+        canEditSession: () => true,
+      }));
+      findEventBySmartsheetId.mockResolvedValue(mockEvent);
+      findSessionById.mockResolvedValue({ ...mockSession, submitted: true });
+      updateSession.mockResolvedValue({ ...mockSession, submitted: true });
+      trSessionSubmittedForApproval.mockClear();
+      await updateHandler(mockRequest, mockResponse);
+      expect(trSessionSubmittedForApproval).not.toHaveBeenCalled();
+    });
+
+    it('notifies the new approver when a submitted session is reassigned', async () => {
+      EventReport.mockImplementation(() => ({
+        canEditSession: () => true,
+      }));
+      const reassignedSession = { ...mockSession, submitted: true, approverId: 2 };
+      findEventBySmartsheetId.mockResolvedValue(mockEvent);
+      findSessionById.mockResolvedValue({ ...mockSession, submitted: true, approverId: 1 });
+      updateSession.mockResolvedValue(reassignedSession);
+      trSessionSubmittedForApproval.mockClear();
+      const req = { ...mockRequest, inTransactionWrapper: true };
+      await updateHandler(req, mockResponse);
+      expect(trSessionSubmittedForApproval).not.toHaveBeenCalled();
+      expect(req.transactionCommittedCallbacks).toHaveLength(1);
+
+      await req.transactionCommittedCallbacks[0]();
+
+      expect(trSessionSubmittedForApproval).toHaveBeenCalledWith(mockEvent, reassignedSession);
+    });
+
+    it('does not notify a new approver while the session needs action', async () => {
+      EventReport.mockImplementation(() => ({
+        canEditSession: () => true,
+      }));
+      findEventBySmartsheetId.mockResolvedValue(mockEvent);
+      findSessionById.mockResolvedValue({
+        ...mockSession,
+        submitted: true,
+        approverId: 1,
+        data: { status: 'needs_action' },
+      });
+      updateSession.mockResolvedValue({
+        ...mockSession,
+        submitted: true,
+        approverId: 2,
+        data: { status: 'needs_action' },
+      });
+      trSessionSubmittedForApproval.mockClear();
+      await updateHandler(mockRequest, mockResponse);
+      expect(trSessionSubmittedForApproval).not.toHaveBeenCalled();
+    });
+
+    it('does not notify the approver when the session is not submitted', async () => {
+      EventReport.mockImplementation(() => ({
+        canEditSession: () => true,
+      }));
+      findEventBySmartsheetId.mockResolvedValue(mockEvent);
+      findSessionById.mockResolvedValue({ ...mockSession, submitted: false });
+      updateSession.mockResolvedValue({ ...mockSession, submitted: false });
+      trSessionSubmittedForApproval.mockClear();
+      await updateHandler(mockRequest, mockResponse);
+      expect(trSessionSubmittedForApproval).not.toHaveBeenCalled();
+    });
+
+    it('emails the owner after commit when the session moves into needs action', async () => {
+      EventReport.mockImplementation(() => ({
+        canEditSession: () => true,
+      }));
+      const needsActionSession = { ...mockSession, data: { status: 'needs_action' } };
+      findEventBySmartsheetId.mockResolvedValue(mockEvent);
+      findSessionById.mockResolvedValue({ ...mockSession, data: { status: 'submitted' } });
+      updateSession.mockResolvedValue(needsActionSession);
+      trSessionChangesRequested.mockClear();
+      const req = { ...mockRequest, inTransactionWrapper: true };
+
+      await updateHandler(req, mockResponse);
+
+      expect(mockResponse.status).toHaveBeenCalledWith(201);
+      expect(trSessionChangesRequested).not.toHaveBeenCalled();
+      expect(req.transactionCommittedCallbacks).toHaveLength(1);
+
+      await req.transactionCommittedCallbacks[0]();
+
+      expect(trSessionChangesRequested).toHaveBeenCalledTimes(1);
+      expect(trSessionChangesRequested).toHaveBeenCalledWith(mockEvent, needsActionSession);
+      // TR-4d and TR-4f
+      expect(trSessionChangesRequestedToCollaborators).toHaveBeenCalledWith(
+        mockEvent,
+        needsActionSession
+      );
+      expect(trSessionChangesRequestedToPocs).toHaveBeenCalledWith(mockEvent, needsActionSession);
+    });
+
+    it('does not email the owner when the session was already in needs action', async () => {
+      EventReport.mockImplementation(() => ({
+        canEditSession: () => true,
+      }));
+      findEventBySmartsheetId.mockResolvedValue(mockEvent);
+      findSessionById.mockResolvedValue({ ...mockSession, data: { status: 'needs_action' } });
+      updateSession.mockResolvedValue({ ...mockSession, data: { status: 'needs_action' } });
+      trSessionChangesRequested.mockClear();
+      const req = { ...mockRequest, inTransactionWrapper: true };
+
+      await updateHandler(req, mockResponse);
+
+      expect(mockResponse.status).toHaveBeenCalledWith(201);
+      expect(req.transactionCommittedCallbacks).toBeUndefined();
+      expect(trSessionChangesRequested).not.toHaveBeenCalled();
+      expect(trSessionChangesRequestedToCollaborators).not.toHaveBeenCalled();
+      expect(trSessionChangesRequestedToPocs).not.toHaveBeenCalled();
+    });
+
     it('allows update for event role only', async () => {
       EventReport.mockImplementation(() => ({
         canEditSession: () => true,
@@ -444,6 +607,109 @@ describe('session report handlers', () => {
       findSessionById.mockResolvedValue(mockSession);
       await updateHandler(mockRequest, mockResponse);
       expect(mockResponse.sendStatus).toHaveBeenCalledWith(403);
+    });
+
+    it('authorizes against the session saved event', async () => {
+      EventReport.mockImplementation(() => ({
+        canEditSession: () => true,
+      }));
+      findEventBySmartsheetId.mockResolvedValue(mockEvent);
+      findSessionById.mockResolvedValue(mockSession);
+      updateSession.mockResolvedValue(mockSession);
+      await updateHandler(mockRequest, mockResponse);
+      expect(findEventBySmartsheetId).toHaveBeenCalledWith(String(mockSession.eventId));
+      expect(mockResponse.status).toHaveBeenCalledWith(201);
+    });
+
+    it('returns 403 without writing when the body eventId does not match the session', async () => {
+      EventReport.mockImplementation(() => ({
+        canEditSession: () => true,
+      }));
+      findEventBySmartsheetId.mockResolvedValue(mockEvent);
+      findSessionById.mockResolvedValue(mockSession);
+      await updateHandler(
+        { ...mockRequest, body: { data: {}, eventId: 'R01-PD-SOMEONE-ELSES' } },
+        mockResponse
+      );
+      expect(mockResponse.status).toHaveBeenCalledWith(403);
+      expect(findEventBySmartsheetId).not.toHaveBeenCalled();
+      expect(updateSession).not.toHaveBeenCalled();
+    });
+
+    it('requires create permission on the body event when the session does not exist', async () => {
+      const canCreateSession = jest.fn(() => false);
+      const canEditSession = jest.fn(() => true);
+      EventReport.mockImplementation(() => ({ canCreateSession, canEditSession }));
+      findEventBySmartsheetId.mockResolvedValue(mockEvent);
+      findSessionById.mockResolvedValue(null);
+      await updateHandler(mockRequest, mockResponse);
+      expect(findEventBySmartsheetId).toHaveBeenCalledWith(String(mockRequest.body.eventId));
+      expect(canCreateSession).toHaveBeenCalled();
+      expect(canEditSession).not.toHaveBeenCalled();
+      expect(mockResponse.sendStatus).toHaveBeenCalledWith(403);
+      expect(updateSession).not.toHaveBeenCalled();
+    });
+
+    describe('creating a missing session on a Regional PD event with National Centers', () => {
+      const ncEvent = {
+        ...mockEvent,
+        data: { eventOrganizer: 'Regional PD Event (with National Centers)' },
+      };
+
+      beforeEach(() => {
+        EventReport.mockImplementation(() => ({
+          canCreateSession: () => true,
+          canEditSession: () => true,
+        }));
+        findEventBySmartsheetId.mockResolvedValue(ncEvent);
+      });
+
+      it.each([undefined, '', 'invalid'])(
+        'returns 400 without writing when facilitation is %p',
+        async (facilitation) => {
+          findSessionById.mockResolvedValue(null);
+          await updateHandler(
+            { ...mockRequest, body: { ...mockRequest.body, data: { facilitation } } },
+            mockResponse
+          );
+          expect(mockResponse.status).toHaveBeenCalledWith(400);
+          expect(mockStatusSend).toHaveBeenCalledWith({
+            message:
+              'Select who is providing the training: national_center, regional_tta_staff, or both',
+          });
+          expect(updateSession).not.toHaveBeenCalled();
+        }
+      );
+
+      it('creates the session when facilitation is valid', async () => {
+        findSessionById.mockResolvedValue(null);
+        updateSession.mockResolvedValue(mockSession);
+        await updateHandler(
+          {
+            ...mockRequest,
+            body: { ...mockRequest.body, data: { facilitation: 'regional_tta_staff' } },
+          },
+          mockResponse
+        );
+        expect(updateSession).toHaveBeenCalled();
+        expect(mockResponse.status).toHaveBeenCalledWith(201);
+      });
+
+      it('does not require facilitation when updating an existing session', async () => {
+        findSessionById.mockResolvedValue(mockSession);
+        updateSession.mockResolvedValue(mockSession);
+        await updateHandler(mockRequest, mockResponse);
+        expect(updateSession).toHaveBeenCalled();
+        expect(mockResponse.status).toHaveBeenCalledWith(201);
+      });
+    });
+
+    it('returns 404 when the event is not found', async () => {
+      findEventBySmartsheetId.mockResolvedValue(null);
+      findSessionById.mockResolvedValue(mockSession);
+      await updateHandler(mockRequest, mockResponse);
+      expect(mockResponse.status).toHaveBeenCalledWith(404);
+      expect(updateSession).not.toHaveBeenCalled();
     });
 
     it('returns 400 when there is no body', async () => {
@@ -561,6 +827,7 @@ describe('session report handlers', () => {
           participantCount: 13,
           deliveryMethod: 'hybrid',
           objectiveTopics: ['Topic 1', 'Topic 2'],
+          trainers: [{ fullName: 'Jane Trainer, SS' }, { fullName: 'John Trainer, ECS' }],
         },
         {
           id: 2,
@@ -572,6 +839,7 @@ describe('session report handlers', () => {
           participantCount: 8,
           deliveryMethod: 'virtual',
           objectiveTopics: ['Topic 3'],
+          trainers: [],
         },
       ],
     };
@@ -682,6 +950,7 @@ describe('session report handlers', () => {
       expect(csvOutput).toContain('Topics');
       expect(csvOutput).toContain('Participant Count');
       expect(csvOutput).toContain('Delivery type');
+      expect(csvOutput).toContain('Trainers');
 
       expect(csvOutput).toContain('1037');
       expect(csvOutput).toContain('Event 1');
@@ -692,6 +961,7 @@ describe('session report handlers', () => {
       expect(csvOutput).toContain('Topic 2');
       expect(csvOutput).toContain('13');
       expect(csvOutput).toContain('hybrid');
+      expect(csvOutput).toContain('"Jane Trainer, SS; John Trainer, ECS"');
 
       expect(csvOutput).toContain('1038');
       expect(csvOutput).toContain('Event 2');

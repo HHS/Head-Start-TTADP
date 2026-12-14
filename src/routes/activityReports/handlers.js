@@ -2,10 +2,14 @@ import { APPROVER_STATUSES, DECIMAL_BASE, REPORT_STATUSES } from '@ttahub/common
 import stringify from 'csv-stringify/lib/sync';
 import { once } from 'events';
 import { uniq } from 'lodash';
-import { QueryTypes } from 'sequelize';
 import { EMAIL_ACTIONS, USER_SETTINGS } from '../../constants';
 import { goalsForGrants, setActivityReportGoalAsActivelyEdited } from '../../goalServices/goals';
 import handleErrors from '../../lib/apiErrorHandler';
+import {
+  ACTIVITY_REPORT_EDITABLE_FIELDS,
+  CREATE_ONLY_REPORT_FIELDS,
+  pickEditableFields,
+} from '../../lib/editableReportFields';
 import {
   approverAssignedNotification,
   approverReportApprovedNotification,
@@ -16,7 +20,9 @@ import {
   programSpecialistRecipientReportApprovedNotification,
   reportApprovedNotification,
 } from '../../lib/mailer';
+import parsePositiveInteger from '../../lib/parsePositiveInteger';
 import { activityReportToCsvRecord, extractListOfGoalsAndObjectives } from '../../lib/transform';
+import validateOtherEntityObjectives from '../../lib/validateOtherEntityObjectives';
 import { auditLogger, logger } from '../../logger';
 import SCOPES from '../../middleware/scopeConstants';
 import {
@@ -24,7 +30,6 @@ import {
   ActivityReportGoal,
   ActivityReport as ActivityReportModel,
   Role,
-  sequelize,
   User as UserModel,
 } from '../../models';
 import ActivityReport from '../../policies/activityReport';
@@ -38,6 +43,7 @@ import {
   activityReportByLegacyId,
   activityReports,
   activityReportsForCleanup,
+  adminResetReportToDraft,
   assertApproversAreNotParticipants,
   createOrUpdate,
   getAllDownloadableActivityReportAlerts,
@@ -50,6 +56,7 @@ import {
   setStatus,
 } from '../../services/activityReports';
 import { currentUserId } from '../../services/currentUser';
+import { grantRegionsById } from '../../services/grant';
 import { groupsByRegion } from '../../services/groups';
 import {
   archiveApproverApprovedNotificationForUser,
@@ -68,6 +75,7 @@ import {
   createResubmittedNotificationForApprovers,
   createResubmittedNotificationForCollaborators,
   createResubmittedNotificationForCreator,
+  programSpecialistsForReport,
 } from '../../services/notifications/activityReport';
 import { getObjectivesByReportId, saveObjectivesForReport } from '../../services/objectives';
 import { userSettingOverridesById } from '../../services/userSettings';
@@ -311,7 +319,8 @@ export async function getLegacyReport(req, res) {
 }
 
 /**
- * Gets all goals for any number of grants for use in an activity report
+ * Gets all goals for any number of grants for use in an activity report.
+ * The caller must be able to read every region the requested grants belong to.
  *
  * @param {*} req - request
  * @param {*} res - response
@@ -319,7 +328,40 @@ export async function getLegacyReport(req, res) {
 export async function getGoals(req, res) {
   try {
     const { grantIds } = req.query;
-    const goals = await goalsForGrants(grantIds);
+
+    // Reject missing or malformed ids up front so none can slip past the region check.
+    const parsedGrantIds =
+      grantIds === undefined ? [] : [grantIds].flat().map(parsePositiveInteger);
+    if (!parsedGrantIds.length || parsedGrantIds.includes(null)) {
+      res.sendStatus(400);
+      return;
+    }
+    const uniqueGrantIds = uniq(parsedGrantIds);
+
+    // Administrators can read goals in every region (the admin Close Goals page uses this route).
+    const userId = await currentUserId(req, res);
+    if (res.headersSent) return;
+    if (!userId) {
+      res.sendStatus(401);
+      return;
+    }
+    const user = await userById(userId);
+    let readRegions = null;
+    if (!new User(user).isAdmin()) {
+      // Authorize against the regions of the grants actually requested. An unknown id is
+      // denied rather than dropped, so a mixed list never returns partial results.
+      const grants = await grantRegionsById(uniqueGrantIds);
+      readRegions = await getUserReadRegions(userId);
+      if (
+        grants.length !== uniqueGrantIds.length ||
+        !grants.every(({ regionId }) => readRegions.includes(regionId))
+      ) {
+        res.sendStatus(403);
+        return;
+      }
+    }
+
+    const goals = await goalsForGrants(uniqueGrantIds, readRegions);
     res.json(goals);
   } catch (error) {
     await handleErrors(req, res, error, logContext);
@@ -333,17 +375,27 @@ export async function getGoals(req, res) {
  * @param {*} res - response
  */
 export async function saveOtherEntityObjectivesForReport(req, res) {
-  const { objectivesWithoutGoals, activityReportId, region } = req.body;
-  const userId = await currentUserId(req, res);
-  const user = await userById(userId);
-  const authorization = new User(user);
-
-  if (!authorization.canWriteInRegion(parseInt(region, DECIMAL_BASE))) {
-    res.sendStatus(403);
-    return;
-  }
   try {
+    const { objectivesWithoutGoals, activityReportId, region } = req.body;
+    const userId = await currentUserId(req, res);
+    const user = await userById(userId);
+    const authorization = new User(user);
     const report = await ActivityReportModel.findByPk(activityReportId);
+
+    if (
+      !report ||
+      Number(region) !== report.regionId ||
+      !authorization.canWriteInRegion(report.regionId)
+    ) {
+      res.sendStatus(403);
+      return;
+    }
+
+    if (!validateOtherEntityObjectives(objectivesWithoutGoals)) {
+      res.sendStatus(400);
+      return;
+    }
+
     await saveObjectivesForReport(objectivesWithoutGoals, report);
     const updatedObjectives = await getObjectivesByReportId(activityReportId);
     res.json(updatedObjectives);
@@ -458,23 +510,7 @@ async function checkEmailSettings(report, setting) {
         })
       : [];
 
-  // FIXME: This should be temporary until we have a solid relationship between
-  // program specialists and grants.
-  // Related: TTAHUB-1253
-  let programSpecialistsToNotify = await sequelize.query(
-    `
-    SELECT DISTINCT u.id
-    FROM "ActivityReports" a
-    JOIN "ActivityRecipients" ar
-    ON a.id = ar."activityReportId"
-    JOIN "Grants" gr
-    ON ar."grantId" = gr.id
-    JOIN "Users" u
-    ON LOWER(gr."programSpecialistEmail") = LOWER(u.email)
-    WHERE a.id = ${report.id}
-  `,
-    { type: QueryTypes.SELECT }
-  );
+  let programSpecialistsToNotify = await programSpecialistsForReport(report.id);
 
   // For each program specialist ID number, I want to make sure they
   // are subscribed to immediate notifications given the `setting` key.
@@ -729,30 +765,40 @@ export async function resetToDraft(req, res) {
 
     const userId = await currentUserId(req, res);
     const user = await userById(userId);
+    // Lock before reading, so a concurrent approval can't land between the status check and the reset
+    await lockActivityReport(activityReportId);
     const [report] = await activityReportAndRecipientsById(activityReportId);
     const authorization = new ActivityReport(user, report);
 
     const canReset = authorization.canReset();
     const isApproverAndCreator = authorization.isApproverAndCreator();
+    const canAdminReset = authorization.canAdminReset();
 
-    if (!isApproverAndCreator && !canReset) {
+    if (!isApproverAndCreator && !canReset && !canAdminReset) {
       res.sendStatus(403);
       return;
     }
 
-    if (isApproverAndCreator) {
-      // Reset all Approving Managers to null status.
-      await ActivityReportApprover.update(
-        { status: null },
-        {
-          where: { activityReportId },
-          individualHooks: true,
-        }
-      );
+    let resetReport;
+    if (canAdminReset) {
+      resetReport = await adminResetReportToDraft(report);
+    } else {
+      if (isApproverAndCreator) {
+        // Reset all Approving Managers to null status.
+        await ActivityReportApprover.update(
+          { status: null },
+          {
+            where: { activityReportId },
+            individualHooks: true,
+          }
+        );
+      }
+
+      resetReport = await setStatus(report, REPORT_STATUSES.DRAFT);
     }
 
     const [savedReport, activityRecipients, goalsAndObjectives, objectivesWithoutGoals] =
-      await setStatus(report, REPORT_STATUSES.DRAFT);
+      resetReport;
 
     res.json({
       ...savedReport.dataValues,
@@ -1160,7 +1206,7 @@ export async function getReportsForLocalStorageCleanup(req, res) {
  */
 export async function saveReport(req, res) {
   try {
-    const newReport = req.body;
+    const newReport = pickEditableFields(req.body, ACTIVITY_REPORT_EDITABLE_FIELDS);
     if (!newReport) {
       res.sendStatus(400);
       return;
@@ -1248,7 +1294,10 @@ export async function saveReport(req, res) {
  */
 export async function createReport(req, res) {
   try {
-    const newReport = req.body;
+    const newReport = pickEditableFields(req.body, [
+      ...ACTIVITY_REPORT_EDITABLE_FIELDS,
+      ...CREATE_ONLY_REPORT_FIELDS,
+    ]);
     if (!newReport) {
       res.sendStatus(400);
       return;
@@ -1347,7 +1396,7 @@ export async function downloadAllAlerts(req, res) {
   }
 }
 
-// Streams a flat CSV export for the reportIds pulled for the page. This includes
+// Streams a flat CSV export for selected IDs or the full filtered table. This includes
 // AR, Goal, or Objective focused exports. Region policy is re-enforced in the SQL.
 export async function downloadActivityReportExport(req, res) {
   let responseStarted = false;
@@ -1368,6 +1417,9 @@ export async function downloadActivityReportExport(req, res) {
       {
         dataSet: params.dataSet,
         reportIds: params.reportIds,
+        ...(params.exportAll === true
+          ? { filters: await setReadRegions(req.query, userId), userId }
+          : {}),
         regionIds,
         sortBy: params.sortBy,
         direction: params.direction,

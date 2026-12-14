@@ -16,12 +16,56 @@ export const FACILITATION_NATIONAL_CENTER = 'national_center';
 export const NATIONAL_CENTER_ROLE_NAME = 'NC';
 
 /**
- * True when the supplied user has the National Center role.
- *
- * Returns false when user is null/undefined, when roles is missing or not an
- * array, and when a role entry is null/undefined (defensive against
- * unexpected shapes coming from the database or test fixtures).
+ * The users added to an event's user list (POCs or collaborators) on a save. The event owner
+ * and users who were already on the list are skipped.
  */
+export const getAddedUserIds = (
+  ownerId: number,
+  previousIds: number[] | null | undefined,
+  currentIds: number[] | null | undefined
+): number[] => {
+  const previous = new Set(previousIds ?? []);
+  return [...new Set(currentIds ?? [])].filter((id) => !previous.has(id) && id !== ownerId);
+};
+
+/**
+ * The users newly added as Regional points of contact on a save, who are notified (TR-1a/b).
+ * Only Regional PD events with National Centers notify POCs.
+ */
+export const getNewPocIds = (
+  event: { ownerId: number; data?: { eventOrganizer?: string } | null },
+  previousPocIds: number[] | null | undefined,
+  currentPocIds: number[] | null | undefined
+): number[] => {
+  if (event.data?.eventOrganizer !== REGIONAL_PD_WITH_NATIONAL_CENTERS) {
+    return [];
+  }
+
+  return getAddedUserIds(event.ownerId, previousPocIds, currentPocIds);
+};
+
+/**
+ * The Regional points of contact told that the approver requested changes to a session
+ * (TR-4e/f). Only Regional PD events with National Centers have POCs; others can keep stale
+ * `pocIds` from an earlier organizer, and those users cannot open the session form. POCs who are
+ * also the owner or a collaborator are skipped, since they get TR-4a/b or TR-4c/d.
+ */
+export const getSessionNeedsActionPocIds = (event: {
+  ownerId: number;
+  pocIds?: number[] | null;
+  collaboratorIds?: number[] | null;
+  data?: { eventOrganizer?: string } | null;
+}): number[] => {
+  if (event.data?.eventOrganizer !== REGIONAL_PD_WITH_NATIONAL_CENTERS) {
+    return [];
+  }
+
+  const collaboratorIds = new Set(event.collaboratorIds ?? []);
+  return [...new Set(event.pocIds ?? [])].filter(
+    (pocId) => pocId !== event.ownerId && !collaboratorIds.has(pocId)
+  );
+};
+
 export const isNationalCenterUser = (
   user: { roles?: Array<{ name?: string } | null | undefined> | null } | null | undefined
 ): boolean =>
@@ -34,6 +78,8 @@ export const isNationalCenterUser = (
  * In the national center facilitation flow the Regional owner's side of the session is tracked via
  * `ownerComplete` and the NC collaborator's side via `collabComplete`; POC is
  * normally not involved (but may create sessions and fill `pocComplete`).
+ * All completion flags are read by truthiness: a missing key and an explicit
+ * `false` both mean "not complete".
  */
 export const isNationalCenterFacilitator = (event: EventShape, session: SessionShape): boolean =>
   event?.data?.eventOrganizer === REGIONAL_PD_WITH_NATIONAL_CENTERS &&

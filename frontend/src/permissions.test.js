@@ -1,5 +1,31 @@
-import { SCOPE_IDS } from '@ttahub/common';
-import { canCreateCommunicationLog } from './permissions';
+import { SCOPE_IDS, TTA_REQUEST_STATUSES } from '@ttahub/common';
+import {
+  allRegionsUserHasTtaRequestPermissionTo,
+  canApproveTtaRequest,
+  canCreateCommunicationLog,
+  canCreateTtaRequest,
+  canEditTtaRequest,
+  canReviewerEditTtaRequest,
+  hasTtaRequestApprove,
+  hasTtaRequestReadWrite,
+} from './permissions';
+
+describe('allRegionsUserHasTtaRequestPermissionTo', () => {
+  it('returns regions from TTA-request read scopes, but not unrelated report scopes', () => {
+    const user = {
+      permissions: [
+        { scopeId: SCOPE_IDS.READ_REPORTS, regionId: 1 },
+        { scopeId: SCOPE_IDS.READ_WRITE_TTA_REQUESTS, regionId: 2 },
+        { scopeId: SCOPE_IDS.REVIEW_TTA_REQUESTS, regionId: 3 },
+        { scopeId: SCOPE_IDS.APPROVE_TTA_REQUESTS, regionId: 4 },
+        { scopeId: SCOPE_IDS.BACKUP_APPROVE_TTA_REQUESTS, regionId: 5 },
+        { scopeId: SCOPE_IDS.READ_WRITE_ACTIVITY_REPORTS, regionId: 6 },
+      ],
+    };
+
+    expect(allRegionsUserHasTtaRequestPermissionTo(user)).toEqual([1, 2, 3, 4, 5]);
+  });
+});
 
 describe('canCreateCommunicationLog', () => {
   const createMockUser = (permissions = []) => ({
@@ -220,5 +246,239 @@ describe('canCreateCommunicationLog', () => {
       expect(resultForRegion1).toBe(true);
       expect(resultForRegion14).toBe(false);
     });
+  });
+});
+
+describe('hasTtaRequestReadWrite', () => {
+  it('is true with TTA request write permission in any region', () => {
+    const user = { permissions: [{ scopeId: SCOPE_IDS.READ_WRITE_TTA_REQUESTS, regionId: 3 }] };
+    expect(hasTtaRequestReadWrite(user)).toBe(true);
+  });
+
+  it('is false with only activity report write or reviewing permissions', () => {
+    const user = {
+      permissions: [
+        { scopeId: SCOPE_IDS.READ_WRITE_ACTIVITY_REPORTS, regionId: 1 },
+        { scopeId: SCOPE_IDS.REVIEW_TTA_REQUESTS, regionId: 1 },
+      ],
+    };
+    expect(hasTtaRequestReadWrite(user)).toBe(false);
+  });
+
+  it('is false for an admin without TTA request write permission', () => {
+    const user = { permissions: [{ scopeId: SCOPE_IDS.ADMIN, regionId: 14 }] };
+    expect(hasTtaRequestReadWrite(user)).toBe(false);
+  });
+
+  it('is false without permissions', () => {
+    expect(hasTtaRequestReadWrite({})).toBe(false);
+  });
+});
+
+describe('canCreateTtaRequest', () => {
+  const writer = {
+    permissions: [{ scopeId: SCOPE_IDS.READ_WRITE_TTA_REQUESTS, regionId: 1 }],
+  };
+
+  it('is true with TTA request write permission in the region', () => {
+    expect(canCreateTtaRequest(writer, 1)).toBe(true);
+  });
+
+  it('is false with TTA request write permission in another region', () => {
+    expect(canCreateTtaRequest(writer, 2)).toBe(false);
+  });
+
+  it('is false for an admin without TTA request write permission in the region', () => {
+    const admin = { permissions: [{ scopeId: SCOPE_IDS.ADMIN, regionId: 14 }] };
+    expect(canCreateTtaRequest(admin, 1)).toBe(false);
+  });
+
+  it('is false for region 14, a missing region or a missing user', () => {
+    const user = {
+      permissions: [{ scopeId: SCOPE_IDS.READ_WRITE_TTA_REQUESTS, regionId: 14 }],
+    };
+    expect(canCreateTtaRequest(user, 14)).toBe(false);
+    expect(canCreateTtaRequest(writer, null)).toBe(false);
+    expect(canCreateTtaRequest(null, 1)).toBe(false);
+  });
+});
+
+describe('canEditTtaRequest', () => {
+  const creator = {
+    id: 1,
+    permissions: [{ scopeId: SCOPE_IDS.READ_WRITE_TTA_REQUESTS, regionId: 3 }],
+  };
+  const request = { creator: { id: 1 }, regionId: 3, status: TTA_REQUEST_STATUSES.NEEDS_ACTION };
+
+  it.each([TTA_REQUEST_STATUSES.DRAFT, TTA_REQUEST_STATUSES.NEEDS_ACTION])(
+    'is true for the creator with write permission in its region while it is %s',
+    (status) => {
+      expect(canEditTtaRequest(creator, { ...request, status })).toBe(true);
+    }
+  );
+
+  it('is false for anyone but the creator', () => {
+    expect(canEditTtaRequest({ ...creator, id: 2 }, request)).toBe(false);
+  });
+
+  it('is false for the creator without write permission in its region', () => {
+    expect(canEditTtaRequest(creator, { ...request, regionId: 4 })).toBe(false);
+    expect(canEditTtaRequest({ ...creator, permissions: undefined }, request)).toBe(false);
+  });
+
+  it('is true for an admin once the request is sent back for changes', () => {
+    const admin = { id: 2, permissions: [{ scopeId: SCOPE_IDS.ADMIN, regionId: 14 }] };
+    expect(canEditTtaRequest(admin, request)).toBe(true);
+  });
+
+  it.each([TTA_REQUEST_STATUSES.DRAFT, TTA_REQUEST_STATUSES.SUBMITTED])(
+    "is false for an admin while someone else's request is %s",
+    (status) => {
+      const admin = { id: 2, permissions: [{ scopeId: SCOPE_IDS.ADMIN, regionId: 14 }] };
+      expect(canEditTtaRequest(admin, { ...request, status })).toBe(false);
+    }
+  );
+
+  it('is false once the request has been submitted', () => {
+    expect(canEditTtaRequest(creator, { ...request, status: TTA_REQUEST_STATUSES.SUBMITTED })).toBe(
+      false
+    );
+  });
+
+  it('is false for the reviewer, who edits the request on the review', () => {
+    const reviewer = {
+      id: 5,
+      permissions: [{ scopeId: SCOPE_IDS.REVIEW_TTA_REQUESTS, regionId: 3 }],
+    };
+    expect(
+      canEditTtaRequest(reviewer, {
+        ...request,
+        reviewer: { id: 5 },
+        status: TTA_REQUEST_STATUSES.SUBMITTED,
+      })
+    ).toBe(false);
+  });
+
+  it('is false without a user or request', () => {
+    expect(canEditTtaRequest(undefined, request)).toBe(false);
+    expect(canEditTtaRequest(creator, null)).toBe(false);
+  });
+});
+
+describe('canReviewerEditTtaRequest', () => {
+  const reviewer = {
+    id: 5,
+    permissions: [{ scopeId: SCOPE_IDS.REVIEW_TTA_REQUESTS, regionId: 3 }],
+  };
+  const request = {
+    creator: { id: 1 },
+    reviewer: { id: 5 },
+    regionId: 3,
+    status: TTA_REQUEST_STATUSES.SUBMITTED,
+  };
+
+  it('is true for the reviewer who can review in its region while it is submitted', () => {
+    expect(canReviewerEditTtaRequest(reviewer, request)).toBe(true);
+  });
+
+  it('is false for anyone but the reviewer', () => {
+    expect(canReviewerEditTtaRequest({ ...reviewer, id: 6 }, request)).toBe(false);
+  });
+
+  it.each([
+    TTA_REQUEST_STATUSES.DRAFT,
+    TTA_REQUEST_STATUSES.NEEDS_ACTION,
+    TTA_REQUEST_STATUSES.AWAITING_APPROVAL,
+  ])('is false while the request is %s', (status) => {
+    expect(canReviewerEditTtaRequest(reviewer, { ...request, status })).toBe(false);
+  });
+
+  it('is false without the review permission in its region', () => {
+    expect(canReviewerEditTtaRequest(reviewer, { ...request, regionId: 4 })).toBe(false);
+  });
+
+  it('is false without a user or request', () => {
+    expect(canReviewerEditTtaRequest(null, request)).toBe(false);
+    expect(canReviewerEditTtaRequest(reviewer, null)).toBe(false);
+  });
+});
+
+describe('canApproveTtaRequest', () => {
+  const request = {
+    creator: { id: 1 },
+    reviewer: { id: 5 },
+    regionId: 3,
+    status: TTA_REQUEST_STATUSES.AWAITING_APPROVAL,
+    approvers: [{ userId: 7, status: null }],
+  };
+
+  it.each([SCOPE_IDS.APPROVE_TTA_REQUESTS, SCOPE_IDS.BACKUP_APPROVE_TTA_REQUESTS])(
+    'is true for the assigned COR with scope %s in its region while it awaits approval',
+    (scopeId) => {
+      expect(
+        canApproveTtaRequest({ id: 7, permissions: [{ scopeId, regionId: 3 }] }, request)
+      ).toBe(true);
+    }
+  );
+
+  it.each([SCOPE_IDS.APPROVE_TTA_REQUESTS, SCOPE_IDS.BACKUP_APPROVE_TTA_REQUESTS])(
+    'is false for a COR with scope %s in its region who is not the assigned approver',
+    (scopeId) => {
+      expect(
+        canApproveTtaRequest({ id: 8, permissions: [{ scopeId, regionId: 3 }] }, request)
+      ).toBe(false);
+    }
+  );
+
+  it('is false when the request has no approver yet', () => {
+    const cor = { id: 7, permissions: [{ scopeId: SCOPE_IDS.APPROVE_TTA_REQUESTS, regionId: 3 }] };
+    expect(canApproveTtaRequest(cor, { ...request, approvers: [] })).toBe(false);
+  });
+
+  it('is false for a COR in another region', () => {
+    const cor = { id: 7, permissions: [{ scopeId: SCOPE_IDS.APPROVE_TTA_REQUESTS, regionId: 4 }] };
+    expect(canApproveTtaRequest(cor, request)).toBe(false);
+  });
+
+  it('is false for the reviewer', () => {
+    const reviewer = {
+      id: 5,
+      permissions: [{ scopeId: SCOPE_IDS.REVIEW_TTA_REQUESTS, regionId: 3 }],
+    };
+    expect(canApproveTtaRequest(reviewer, request)).toBe(false);
+  });
+
+  it.each([
+    TTA_REQUEST_STATUSES.DRAFT,
+    TTA_REQUEST_STATUSES.SUBMITTED,
+    TTA_REQUEST_STATUSES.NEEDS_ACTION,
+    TTA_REQUEST_STATUSES.APPROVED,
+  ])('is false while the request is %s', (status) => {
+    const cor = { id: 7, permissions: [{ scopeId: SCOPE_IDS.APPROVE_TTA_REQUESTS, regionId: 3 }] };
+    expect(canApproveTtaRequest(cor, { ...request, status })).toBe(false);
+  });
+
+  it('is false without a user or request', () => {
+    expect(canApproveTtaRequest(null, request)).toBe(false);
+    expect(canApproveTtaRequest({ id: 7, permissions: [] }, null)).toBe(false);
+  });
+});
+
+describe('hasTtaRequestApprove', () => {
+  it.each([SCOPE_IDS.APPROVE_TTA_REQUESTS, SCOPE_IDS.BACKUP_APPROVE_TTA_REQUESTS])(
+    'is true with scope %s in any region',
+    (scopeId) => {
+      expect(hasTtaRequestApprove({ permissions: [{ scopeId, regionId: 4 }] })).toBe(true);
+    }
+  );
+
+  it('is false without a COR scope', () => {
+    expect(
+      hasTtaRequestApprove({
+        permissions: [{ scopeId: SCOPE_IDS.REVIEW_TTA_REQUESTS, regionId: 4 }],
+      })
+    ).toBe(false);
+    expect(hasTtaRequestApprove({})).toBe(false);
+    expect(hasTtaRequestApprove(null)).toBe(false);
   });
 });

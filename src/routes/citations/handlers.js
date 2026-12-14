@@ -3,6 +3,8 @@
 import { DECIMAL_BASE } from '@ttahub/common';
 import httpCodes from 'http-codes';
 import handleErrors from '../../lib/apiErrorHandler';
+import parsePositiveInteger from '../../lib/parsePositiveInteger';
+import TtaRequest from '../../policies/ttaRequest';
 import User from '../../policies/user';
 import { getCitationsByGrantIds, textByCitation } from '../../services/citations';
 import { currentUserId } from '../../services/currentUser';
@@ -50,13 +52,32 @@ export const getCitationsByGrants = async (req, res) => {
     const user = await userById(userId);
     const authorization = new User(user);
     const regionNumber = parseInt(regionId, DECIMAL_BASE);
-    if (!authorization.canWriteInRegion(regionNumber)) {
+    // citations are chosen on Activity Reports and on TTA requests, by their creators and
+    // by the reviewers who can edit them
+    const ttaRequestAuthorization = new TtaRequest(user, regionNumber);
+    if (
+      !authorization.canWriteInRegion(regionNumber) &&
+      !ttaRequestAuthorization.canWriteInRegion() &&
+      !ttaRequestAuthorization.canReviewInRegion()
+    ) {
       res.sendStatus(403);
       return;
     }
 
+    // Reject malformed input with a 400 instead of letting the service throw a 500.
+    const parsedGrantIds = [grantIds].flat().map(parsePositiveInteger);
+    if (
+      !parsedGrantIds.length ||
+      parsedGrantIds.includes(null) ||
+      typeof reportStartDate !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(reportStartDate)
+    ) {
+      res.sendStatus(httpCodes.BAD_REQUEST);
+      return;
+    }
+
     // Get the citations for the grant.
-    const citations = await getCitationsByGrantIds([grantIds].flat(), reportStartDate);
+    const citations = await getCitationsByGrantIds(parsedGrantIds, reportStartDate);
 
     // Return the citations.
     res.status(httpCodes.OK).send(citations);

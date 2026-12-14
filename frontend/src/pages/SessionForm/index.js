@@ -17,7 +17,6 @@ import { eventById } from '../../fetchers/event';
 import { createSession, getSessionBySessionId, updateSession } from '../../fetchers/session';
 import useHookFormPageState from '../../hooks/useHookFormPageState';
 import useSessionFormRoleAndPages from '../../hooks/useSessionFormRoleAndPages';
-import useSocket, { usePublishWebsocketLocationOnInterval } from '../../hooks/useSocket';
 import NetworkContext, { isOnlineMode } from '../../NetworkContext';
 import UserContext from '../../UserContext';
 import { baseDefaultValues, defaultValues, istKeys, pocKeys } from './constants';
@@ -26,8 +25,18 @@ import './index.css';
 import useCanSelectApprover from '../../hooks/useCanSelectApprover';
 import { isNationalCenterFacilitator } from './sessionFlow';
 
-// websocket publish location interval
-const INTERVAL_DELAY = 10000; // TEN SECONDS
+// Completion flags and their audit fields; only the submit handler writes these.
+const COMPLETION_FIELDS = [
+  'pocComplete',
+  'pocCompleteId',
+  'pocCompleteDate',
+  'collabComplete',
+  'collabCompleteId',
+  'collabCompleteDate',
+  'ownerComplete',
+  'ownerCompleteId',
+  'ownerCompleteDate',
+];
 
 const reduceDataToMatchKeys = (keys, data) =>
   keys.reduce((acc, key) => {
@@ -206,8 +215,6 @@ export default function SessionForm({ match }) {
   const isRegionalNoNationalCenters =
     TRAINING_EVENT_ORGANIZER.REGIONAL_TTA_NO_NATIONAL_CENTERS === eventOrganizer;
 
-  const { socket, setSocketPath, socketPath, messageStore } = useSocket(user);
-
   const { isPoc, isAdminUser, isCollaborator, isOwner, isApprover, isNcUser, applicationPages } =
     useSessionFormRoleAndPages(hookForm);
 
@@ -220,21 +227,6 @@ export default function SessionForm({ match }) {
   });
 
   const redirectPagePath = applicationPages[0]?.path || null;
-
-  useEffect(() => {
-    if (!trainingReportId || !sessionId || !currentPage) {
-      return;
-    }
-
-    if (!applicationPages.map((p) => p.path).includes(currentPage)) {
-      return;
-    }
-
-    const newPath = `/training-report/${trainingReportId}/session/${sessionId}/${currentPage}`;
-    setSocketPath(newPath);
-  }, [sessionId, setSocketPath, trainingReportId, currentPage, applicationPages]);
-
-  usePublishWebsocketLocationOnInterval(socket, socketPath, user, lastSaveTime, INTERVAL_DELAY);
 
   useEffect(() => {
     // if report isn't or created fetched, the app should be loading
@@ -383,14 +375,29 @@ export default function SessionForm({ match }) {
         const completeSessionFormUser = sessionComplete && (isFormUser || isApproverUser);
         const isRegionalEventPocAndNotApproverUser = isRegionalEventPoc && !isApproverUser;
 
+        // On a Regional PD event with National Centers where regional TTA staff facilitate,
+        // only the POC fills the session form. The Event Creator and Collaborators get no form
+        // pages (see useSessionFormRoleAndPages), so send them to the view page instead of a
+        // blank form (TTAHUB-6002).
+        const facilitation = session.data?.facilitation;
+        const ownerOrCollaboratorWithoutFormPages =
+          eventOrganizerFromSession ===
+            TRAINING_EVENT_ORGANIZER.REGIONAL_PD_WITH_NATIONAL_CENTERS &&
+          (facilitation === 'regional_tta_staff' || facilitation === 'both') &&
+          (isOwnerFromSession || isCollaboratorFromSession) &&
+          !isPocFromSession &&
+          !isApproverUser &&
+          !isAdminUser;
+
         // when do we redirect to the "View" page?
         if (
           notSubmittedApprover || // approver, session not submitted yet
           submittedFormUser || // when the form is submitted and we are a form-filler
           completeSessionFormUser || // when the form is complete and we are a form-filler
           needsActionApprover || // when we are an approver and the form is needs action
-          isRegionalEventPocAndNotApproverUser // if it's a "regional" session and
+          isRegionalEventPocAndNotApproverUser || // if it's a "regional" session and
           //  we are a POC and not an approver (corner case)
+          ownerOrCollaboratorWithoutFormPages // creator/collaborator with no form pages
         ) {
           history.push(viewTrUrl);
           return;
@@ -525,7 +532,15 @@ export default function SessionForm({ match }) {
         });
         let roleData = reduceDataToMatchKeys(keyArray, data);
 
-        // Remove complete property data based on current role.
+        // Draft saves don't send the form's completion values. Only submit sets them,
+        // and the backend resets them when facilitation changes. Otherwise form
+        // defaults (e.g. pocComplete: false) get persisted and trigger spurious alerts.
+        COMPLETION_FIELDS.forEach((field) => {
+          delete roleData[field];
+        });
+
+        // Remove complete property data based on current role. This runs after the
+        // strip above so flows with no step for a role still auto-complete it.
         roleData = removeCompleteDataBaseOnRole(roleData);
 
         if (!isPoc && roleData.objectiveResources) {
@@ -780,7 +795,6 @@ export default function SessionForm({ match }) {
         <FormProvider {...hookForm}>
           <Navigator
             datePickerKey={datePickerKey}
-            socketMessageStore={messageStore}
             key={currentPage}
             editable
             updatePage={updatePage}

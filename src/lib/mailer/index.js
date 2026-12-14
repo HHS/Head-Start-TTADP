@@ -10,7 +10,6 @@ import { QueryTypes } from 'sequelize';
 import { EMAIL_ACTIONS, EMAIL_DIGEST_FREQ, USER_SETTINGS } from '../../constants';
 import { auditLogger, logger } from '../../logger';
 import { sequelize } from '../../models';
-import safeParse from '../../models/helpers/safeParse';
 import {
   activityReportsApprovedByDate,
   activityReportsChangesRequestedByDate,
@@ -19,6 +18,15 @@ import {
   activityReportsSubmittedWhereCreatorByDate,
   activityReportsWhereCollaboratorByDate,
 } from '../../services/activityReports';
+import { getSessionNeedsActionPocIds } from '../../services/eventFlow';
+import { monitoringReportsDeliveredInRegionByDate } from '../../services/monitoringDeliveries';
+import {
+  trainingReportsImportedByDate,
+  trainingReportsWhereCollaboratorByDate,
+  trainingReportsWherePocByDate,
+  trainingReportsWhereSessionNeedsActionByDate,
+  trainingReportsWhereSessionSubmittedByDate,
+} from '../../services/trainingReportDigests';
 import { userSettingOverridesById, usersWithSetting } from '../../services/userSettings';
 import { userById } from '../../services/users';
 import referenceData from '../../workers/referenceData';
@@ -76,11 +84,13 @@ const sendIfEnabled = (emailAddresses, sendFn) => {
 
 const emailTemplatePath = path.join(process.cwd(), 'email_templates');
 
+// Returns the queue add promise so callers that must know the job reached Redis can await it.
 const enqueueNotification = (action, data) => {
   try {
-    notificationQueue.add(action, { ...data, ...referenceData() });
+    return notificationQueue.add(action, { ...data, ...referenceData() });
   } catch (err) {
     auditLogger.error(err);
+    return undefined;
   }
 };
 
@@ -304,10 +314,8 @@ export const notifyApproverReportApproved = (job, transport = defaultTransport) 
 export const notifyRecipientReportApproved = (job, transport = defaultTransport) => {
   if (process.env.SEND_NOTIFICATIONS !== 'true') return null;
 
-  const { report, programSpecialists, recipients } = job.data;
+  const { report, programSpecialists } = job.data;
   const { id, displayId } = report;
-  const recipientNames = recipients.map((r) => r.name);
-  const recipientNamesDisplay = recipientNames.join(', ').trim();
 
   logger.info(
     `MAILER: Attempting to notify program specialists that report ${displayId} was approved because they have grants associated with it.`
@@ -323,7 +331,7 @@ export const notifyRecipientReportApproved = (job, transport = defaultTransport)
     return createEmailSender(transport).send({
       template: path.resolve(emailTemplatePath, 'recipient_report_approved'),
       message: { to: toEmails },
-      locals: { reportPath, displayId, recipientNamesDisplay },
+      locals: { reportPath, displayId },
     });
   });
 };
@@ -416,6 +424,57 @@ export const notifyCollaboratorReportSubmittedForReview = (job, transport = defa
       locals: { reportPath, displayId, isResubmission },
     });
   });
+};
+
+/**
+ * Process function for monitoringDetailsAdded jobs added to the notification queue.
+ * Emails a TTAC/ECM/GSM user that a monitoring report for a recipient in their home region
+ * is available (TTAHUB-6004). One job per user per recipient/report.
+ */
+export const notifyMonitoringDetailsAdded = (job, transport = defaultTransport) => {
+  if (process.env.SEND_NOTIFICATIONS !== 'true') return null;
+
+  const { user, recipientName, recipientId, regionId } = job.data;
+  logger.debug(
+    `MAILER: Attempting to notify user ${user.id} of a monitoring report for recipient ${recipientId}`
+  );
+
+  const monitoringPath = `${process.env.TTA_SMART_HUB_URI}/recipient-tta-records/${recipientId}/region/${regionId}/monitoring`;
+  return sendIfEnabled([user.email], (toEmails) => {
+    logger.debug(
+      `MAILER: Notifying user ${user.id} of a monitoring report for recipient ${recipientId}`
+    );
+    return createEmailSender(transport).send({
+      template: path.resolve(emailTemplatePath, 'monitoring_details_added'),
+      message: { to: toEmails },
+      locals: { recipientName, monitoringPath },
+    });
+  });
+};
+
+/**
+ * Enqueues one monitoringDetailsAdded email per user for a newly delivered monitoring report.
+ * Callers filter users to those whose setting is "immediately".
+ * @param {{ deliveredReviewId: number, recipientId: number, recipientName: string,
+ *   regionId: number }} delivery
+ * @param {{ id: number, name: string, email: string }[]} users
+ * @returns {Promise<unknown[]>} Resolves once every job is in the queue, and rejects if any
+ * could not be added.
+ */
+export const monitoringDetailsAddedNotification = (delivery, users) => {
+  const { deliveredReviewId, recipientId, recipientName, regionId } = delivery;
+  return Promise.all(
+    users.map(({ id, name, email }) =>
+      enqueueNotification(EMAIL_ACTIONS.MONITORING_DETAILS_ADDED, {
+        // `report` is what the queue's completed/failed logging reads
+        report: { id: deliveredReviewId, displayId: `monitoring report for ${recipientName}` },
+        user: { id, name, email },
+        recipientId,
+        recipientName,
+        regionId,
+      })
+    )
+  );
 };
 
 export const collaboratorReportSubmittedForReviewNotification = (
@@ -577,7 +636,7 @@ export const trSessionCreated = async (event, sessionId) => {
       auditLogger.warn(`MAILER: No POCs found for TR ${event.id}`);
     }
 
-    const { eventId } = event.data;
+    const { eventId } = event;
     const eId = eventId;
     const reportPath = `${process.env.TTA_SMART_HUB_URI}/training-report/${eId}/session/${sessionId}`;
 
@@ -615,6 +674,275 @@ export const trSessionCreated = async (event, sessionId) => {
 };
 
 /**
+ * Notifies the session approver that a TR session was submitted for their approval,
+ * provided they have opted in to receiving this email immediately.
+ *
+ * @param {EventShape} event
+ * @param {SessionReportShape} session
+ */
+export const trSessionSubmittedForApproval = async (event, session) => {
+  if (process.env.CI) return;
+  try {
+    const { approverId } = session;
+    if (!approverId) return;
+
+    const setting = await userSettingOverridesById(
+      approverId,
+      EMAIL_ACTIONS.SESSION_REVIEW_REQUESTED_TRAINING_REPORT
+    );
+    if (!setting || setting.value !== USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY) return;
+
+    const approver = await userById(approverId, true);
+    if (!approver) {
+      throw new Error(
+        `Unable to notify approver ${approverId} that session ${session.id} was submitted, a user with that ID does not exist`
+      );
+    }
+
+    const { eventId } = event;
+    const emailTo = filterAndDeduplicateEmails([approver.email]);
+
+    if (emailTo.length === 0) {
+      logger.info(
+        `Did not send tr session submitted notification for ${eventId} preferences are not set or marked as "no-send"`
+      );
+      return;
+    }
+
+    const data = {
+      displayId: eventId,
+      sessionName: session.data.sessionName,
+      reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/${eventId}/session/${session.id}`,
+      emailTo,
+      debugMessage: `MAILER: Notifying ${approver.email} that session ${session.id} for TR ${event.id} was submitted for approval`,
+      templatePath: 'tr_session_submitted',
+      report: {
+        displayId: eventId,
+      },
+      ...referenceData(),
+    };
+
+    await notificationQueue.add(EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED, data);
+  } catch (err) {
+    auditLogger.error(err);
+  }
+};
+
+/**
+ * Notifies each event collaborator (except the owner) that a TR session was submitted for
+ * approval, provided they have opted in to receiving this email immediately. Callers are
+ * responsible for only invoking this on a first submission; resubmissions are TR-5d.
+ *
+ * @param {EventShape} event
+ * @param {SessionReportShape} session
+ */
+export const trSessionSubmittedToCollaborators = async (event, session) => {
+  if (process.env.CI) return;
+  try {
+    const { eventId, ownerId } = event;
+    const collaboratorIds = [...new Set(event.collaboratorIds ?? [])].filter(
+      (collaboratorId) => collaboratorId !== ownerId
+    );
+
+    await Promise.all(
+      collaboratorIds.map(async (collaboratorId) => {
+        const setting = await userSettingOverridesById(
+          collaboratorId,
+          EMAIL_ACTIONS.SESSION_SUBMITTED_COLLABORATOR_TRAINING_REPORT
+        );
+        if (!setting || setting.value !== USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY) return null;
+
+        const collaborator = await userById(collaboratorId, true);
+        if (!collaborator) return null;
+
+        const emailTo = filterAndDeduplicateEmails([collaborator.email]);
+        if (emailTo.length === 0) {
+          logger.info(
+            `Did not send tr session submitted collaborator notification for ${eventId} preferences are not set or marked as "no-send"`
+          );
+          return null;
+        }
+
+        const data = {
+          displayId: eventId,
+          sessionName: session.data.sessionName,
+          reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/view/${eventId}`,
+          emailTo,
+          debugMessage: `MAILER: Notifying ${collaborator.email} that session ${session.id} for TR ${event.id} was submitted for approval`,
+          templatePath: 'tr_session_submitted',
+          report: {
+            displayId: eventId,
+          },
+          ...referenceData(),
+        };
+
+        return notificationQueue.add(EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED, data);
+      })
+    );
+  } catch (err) {
+    auditLogger.error(err);
+  }
+};
+
+/**
+ * Whether the user opted in to receiving "session changes requested" emails immediately.
+ * Digest subscribers are covered by TRAINING_REPORT_SESSION_NEEDS_ACTION_DIGEST (TR-22).
+ * @param {number} userId
+ */
+const wantsSessionChangesRequestedNow = async (userId) => {
+  const setting = await userSettingOverridesById(
+    userId,
+    EMAIL_ACTIONS.SESSION_CHANGES_REQUESTED_TRAINING_REPORT
+  );
+  return setting?.value === USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY;
+};
+
+/**
+ * The approver's name, shown in the "session changes requested" email.
+ * @param {SessionReportShape} session
+ */
+const sessionApproverName = async (session) => {
+  if (!session.approverId) return undefined;
+  const approver = await userById(session.approverId);
+  return approver?.fullName || approver?.name;
+};
+
+/**
+ * Queues one "session changes requested" email (tr_session_changes_requested).
+ * @param {EventShape} event
+ * @param {SessionReportShape} session
+ * @param {{ email: string }} recipient
+ * @param {string | undefined} approverName
+ */
+const queueSessionChangesRequested = (event, session, recipient, approverName) => {
+  const { eventId } = event;
+  const emailTo = filterAndDeduplicateEmails([recipient.email]);
+
+  if (emailTo.length === 0) {
+    logger.info(
+      `Did not send tr session changes requested notification for ${eventId} preferences are not set or marked as "no-send"`
+    );
+    return null;
+  }
+
+  const data = {
+    displayId: eventId,
+    eventName: event.data?.eventName,
+    sessionName: session.data.sessionName,
+    approverName,
+    comments: session.data.managerNotes,
+    reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/${eventId}/session/${session.id}`,
+    emailTo,
+    debugMessage: `MAILER: Notifying ${recipient.email} that changes were requested on session ${session.id} for TR ${event.id}`,
+    templatePath: 'tr_session_changes_requested',
+    report: {
+      displayId: eventId,
+    },
+    ...referenceData(),
+  };
+
+  return notificationQueue.add(EMAIL_ACTIONS.TRAINING_REPORT_SESSION_NEEDS_ACTION, data);
+};
+
+/**
+ * Notifies the event creator (owner) that the approver requested changes to a TR session
+ * (TR-4b), provided they have opted in to receiving this email immediately.
+ *
+ * @param {EventShape} event
+ * @param {SessionReportShape} session
+ */
+export const trSessionChangesRequested = async (event, session) => {
+  if (process.env.CI) return;
+  try {
+    const { ownerId } = event;
+
+    if (!(await wantsSessionChangesRequestedNow(ownerId))) return;
+
+    const [owner, approverName] = await Promise.all([
+      userById(ownerId, true),
+      sessionApproverName(session),
+    ]);
+    if (!owner) {
+      throw new Error(
+        `Unable to notify owner ${ownerId} that changes were requested on session ${session.id}, a user with that ID does not exist`
+      );
+    }
+
+    await queueSessionChangesRequested(event, session, owner, approverName);
+  } catch (err) {
+    auditLogger.error(err);
+  }
+};
+
+/**
+ * Emails each of the given users who opted in to receiving "session changes requested" emails
+ * immediately. Users who no longer exist are skipped.
+ *
+ * @param {EventShape} event
+ * @param {SessionReportShape} session
+ * @param {number[]} userIds
+ */
+const trSessionChangesRequestedToUsers = async (event, session, userIds) => {
+  const optedIn = (
+    await Promise.all(
+      userIds.map(async (userId) =>
+        (await wantsSessionChangesRequestedNow(userId)) ? userId : null
+      )
+    )
+  ).filter(Boolean);
+
+  if (!optedIn.length) return;
+
+  const approverName = await sessionApproverName(session);
+
+  await Promise.all(
+    optedIn.map(async (userId) => {
+      const user = await userById(userId, true);
+      if (!user) return null;
+      return queueSessionChangesRequested(event, session, user, approverName);
+    })
+  );
+};
+
+/**
+ * Notifies each Event Collaborator (except the owner, who gets TR-4b) that the approver
+ * requested changes to a TR session (TR-4d), provided they have opted in to receiving this
+ * email immediately.
+ *
+ * @param {EventShape} event
+ * @param {SessionReportShape} session
+ */
+export const trSessionChangesRequestedToCollaborators = async (event, session) => {
+  if (process.env.CI) return;
+  try {
+    const collaboratorIds = [...new Set(event.collaboratorIds ?? [])].filter(
+      (collaboratorId) => collaboratorId !== event.ownerId
+    );
+    await trSessionChangesRequestedToUsers(event, session, collaboratorIds);
+  } catch (err) {
+    auditLogger.error(err);
+  }
+};
+
+/**
+ * Notifies each Regional point of contact that the approver requested changes to a TR session
+ * (TR-4f), provided they have opted in to receiving this email immediately. Only Regional PD
+ * events with National Centers have POCs, and POCs who are also the owner or a collaborator are
+ * skipped, since they get TR-4b or TR-4d (see `getSessionNeedsActionPocIds`).
+ *
+ * @param {EventShape} event
+ * @param {SessionReportShape} session
+ */
+export const trSessionChangesRequestedToPocs = async (event, session) => {
+  if (process.env.CI) return;
+  try {
+    await trSessionChangesRequestedToUsers(event, session, getSessionNeedsActionPocIds(event));
+  } catch (err) {
+    auditLogger.error(err);
+  }
+};
+
+/**
  *
  * @param {db.models.EventReportPilot.dataValues} report
  * @param {number} newCollaboratorId
@@ -622,6 +950,13 @@ export const trSessionCreated = async (event, sessionId) => {
 export const trCollaboratorAdded = async (report, newCollaboratorId) => {
   if (process.env.CI) return;
   try {
+    // Digest subscribers are covered by TRAINING_REPORT_COLLABORATOR_ADDED_DIGEST.
+    const setting = await userSettingOverridesById(
+      newCollaboratorId,
+      EMAIL_ACTIONS.ADDED_AS_COLLABORATOR_TRAINING_REPORT
+    );
+    if (!setting || setting.value !== USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY) return;
+
     const collaborator = await userById(newCollaboratorId, true);
     if (!collaborator) {
       throw new Error(
@@ -629,11 +964,9 @@ export const trCollaboratorAdded = async (report, newCollaboratorId) => {
       );
     }
 
-    // due to the way sequelize sends the JSON column :(
-    const parsedData = safeParse(report); // parse the JSON string
-    const { eventId } = parsedData; // extract the pretty url
+    const { eventId } = report;
     const eId = eventId;
-    const reportPath = `${process.env.TTA_SMART_HUB_URI}/training-report/${eId}`;
+    const reportPath = `${process.env.TTA_SMART_HUB_URI}/training-report/view/${eId}`;
 
     const emailTo = filterAndDeduplicateEmails([collaborator.email]);
 
@@ -664,32 +997,104 @@ export const trCollaboratorAdded = async (report, newCollaboratorId) => {
 };
 
 /**
+ * Notifies each newly added Regional point of contact on a TR (TR-1b), provided they have
+ * opted in to receiving this email immediately. Callers pass only the new POCs (see
+ * `getNewPocIds`).
  *
- * @param {db.models.EventReportPilot.dataValues} report
- * @param {number} newCollaboratorId
+ * @param {{ id: number, eventId: string }} event
+ * @param {number[]} newPocIds
+ */
+export const trPocAdded = async (event, newPocIds) => {
+  if (process.env.CI) return;
+  try {
+    const { eventId } = event;
+
+    await Promise.all(
+      newPocIds.map(async (pocId) => {
+        const setting = await userSettingOverridesById(
+          pocId,
+          EMAIL_ACTIONS.ADDED_AS_POC_TRAINING_REPORT
+        );
+        if (!setting || setting.value !== USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY) return null;
+
+        const poc = await userById(pocId, true);
+        if (!poc) return null;
+
+        const emailTo = filterAndDeduplicateEmails([poc.email]);
+        if (emailTo.length === 0) {
+          logger.info(
+            `Did not send tr poc added notification for ${eventId} preferences are not set or marked as "no-send"`
+          );
+          return null;
+        }
+
+        const data = {
+          displayId: eventId,
+          reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/view/${eventId}`,
+          emailTo,
+          debugMessage: `MAILER: Notifying ${poc.email} that they were added as a POC to TR ${event.id}`,
+          templatePath: 'tr_poc_added',
+          report: {
+            displayId: eventId,
+          },
+          ...referenceData(),
+        };
+
+        return notificationQueue.add(EMAIL_ACTIONS.TRAINING_REPORT_POC_ADDED, data);
+      })
+    );
+  } catch (err) {
+    auditLogger.error(err);
+  }
+};
+
+/**
+ * Notifies the Event Creator (owner) that a new Training Report was imported into the TTA Hub
+ * (TR-28b), provided they have opted in to receiving this email immediately. Digest
+ * subscribers are covered by TRAINING_REPORT_EVENT_IMPORTED_DIGEST (TR-28c).
+ *
+ * @param {{ id: number, eventId: string }} report
+ * @param {number} ownerId
  */
 export const trOwnerAdded = async (report, ownerId) => {
   if (process.env.CI) return;
   try {
-    const owner = await userById(ownerId, true);
-
-    // due to the way sequelize sends the JSON column :(
-    const parsedData = safeParse(report); // parse the JSON string
-    const { eventId } = parsedData; // extract the pretty url
+    const { eventId } = report;
     if (!eventId) {
       throw new Error(
         `Missing eventId for trOwnerAdded notification on TR ${report?.id || 'unknown'}`
       );
     }
-    const eId = eventId;
-    const reportPath = `${process.env.TTA_SMART_HUB_URI}/training-report/${eId}`;
+
+    const setting = await userSettingOverridesById(
+      ownerId,
+      EMAIL_ACTIONS.EVENT_IMPORTED_TRAINING_REPORT
+    );
+    if (!setting || setting.value !== USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY) return;
+
+    const owner = await userById(ownerId, true);
+    if (!owner) {
+      throw new Error(
+        `Unable to notify owner ${ownerId} that TR ${report.id} was imported, a user with that ID does not exist`
+      );
+    }
+
+    const emailTo = filterAndDeduplicateEmails([owner.email]);
+    if (emailTo.length === 0) {
+      logger.info(
+        `Did not send tr event imported notification for ${eventId} preferences are not set or marked as "no-send"`
+      );
+      return;
+    }
+
+    const reportPath = `${process.env.TTA_SMART_HUB_URI}/training-report/${eventId}/event-summary`;
     const data = {
       displayId: eventId,
       reportPath,
       report: {
         displayId: eventId,
       },
-      emailTo: [owner.email],
+      emailTo,
       debugMessage: `MAILER: Notifying ${owner.email} that they were added as an owner to TR ${report.id}`,
       templatePath: 'tr_event_imported',
       ...referenceData(),
@@ -713,8 +1118,7 @@ export const trEventComplete = async (event) => {
       (id) => id && id !== event.ownerId
     );
 
-    const parsedData = safeParse(event); // parse the JSON string
-    const { eventId } = parsedData; // extract the pretty url
+    const { eventId } = event;
     const eId = eventId;
     const reportPath = `${process.env.TTA_SMART_HUB_URI}/training-report/view/${eId}`;
 
@@ -769,6 +1173,14 @@ export const changesRequestedNotification = (
   });
 };
 
+// Digest reports link to the AR by id unless the DIGEST_CONFIG entry gives a reportLink
+const activityReportDigestLink = (report) => `/activity-reports/${report.id}`;
+const trainingReportDigestLink = (report) => `/training-report/view/${report.displayId}`;
+const sessionDigestLink = (session) => `/training-report/${session.eventId}/session/${session.id}`;
+const eventSummaryDigestLink = (report) => `/training-report/${report.displayId}/event-summary`;
+const monitoringDigestLink = (report) =>
+  `/recipient-tta-records/${report.id}/region/${report.regionId}/monitoring`;
+
 // Registry: add one entry per digest type. The cron layer iterates this.
 export const DIGEST_CONFIG = {
   [EMAIL_ACTIONS.COLLABORATOR_DIGEST]: {
@@ -807,6 +1219,54 @@ export const DIGEST_CONFIG = {
     actionType: EMAIL_ACTIONS.CREATOR_REPORT_SUBMITTED_FOR_REVIEW_DIGEST,
     logKey: 'CreatorReportSubmittedForReviewDigest',
   },
+  [EMAIL_ACTIONS.TRAINING_REPORT_POC_ADDED_DIGEST]: {
+    settingKey: EMAIL_ACTIONS.ADDED_AS_POC_TRAINING_REPORT,
+    reportFetcher: trainingReportsWherePocByDate,
+    actionType: EMAIL_ACTIONS.TRAINING_REPORT_POC_ADDED_DIGEST,
+    logKey: 'TrainingReportPocAddedDigest',
+    reportLink: trainingReportDigestLink,
+  },
+  [EMAIL_ACTIONS.TRAINING_REPORT_COLLABORATOR_ADDED_DIGEST]: {
+    settingKey: EMAIL_ACTIONS.ADDED_AS_COLLABORATOR_TRAINING_REPORT,
+    reportFetcher: trainingReportsWhereCollaboratorByDate,
+    actionType: EMAIL_ACTIONS.TRAINING_REPORT_COLLABORATOR_ADDED_DIGEST,
+    logKey: 'TrainingReportCollaboratorAddedDigest',
+    reportLink: trainingReportDigestLink,
+  },
+  [EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED_DIGEST]: {
+    settingKey: EMAIL_ACTIONS.SESSION_REVIEW_REQUESTED_TRAINING_REPORT,
+    reportFetcher: trainingReportsWhereSessionSubmittedByDate,
+    actionType: EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED_DIGEST,
+    logKey: 'TrainingReportSessionSubmittedDigest',
+    reportLink: sessionDigestLink,
+  },
+  // TR-22: sessions with changes requested on TRs the user created, collaborates on or is a
+  // Regional point of contact for, each linking to the session form
+  [EMAIL_ACTIONS.TRAINING_REPORT_SESSION_NEEDS_ACTION_DIGEST]: {
+    settingKey: EMAIL_ACTIONS.SESSION_CHANGES_REQUESTED_TRAINING_REPORT,
+    reportFetcher: trainingReportsWhereSessionNeedsActionByDate,
+    actionType: EMAIL_ACTIONS.TRAINING_REPORT_SESSION_NEEDS_ACTION_DIGEST,
+    logKey: 'TrainingReportSessionNeedsActionDigest',
+    reportLink: sessionDigestLink,
+  },
+  // TR-28c: Training Reports imported where the user is the Event Creator
+  [EMAIL_ACTIONS.TRAINING_REPORT_EVENT_IMPORTED_DIGEST]: {
+    settingKey: EMAIL_ACTIONS.EVENT_IMPORTED_TRAINING_REPORT,
+    reportFetcher: trainingReportsImportedByDate,
+    actionType: EMAIL_ACTIONS.TRAINING_REPORT_EVENT_IMPORTED_DIGEST,
+    logKey: 'TrainingReportEventImportedDigest',
+    reportLink: eventSummaryDigestLink,
+  },
+  // Misc-6a (TTAHUB-6062): `reports` are recipients with new monitoring reports in the
+  // user's home region, each linking to the recipient's monitoring tab. Not sent when empty.
+  [EMAIL_ACTIONS.MONITORING_DETAILS_ADDED_DIGEST]: {
+    settingKey: EMAIL_ACTIONS.MONITORING_DETAILS_ADDED,
+    reportFetcher: monitoringReportsDeliveredInRegionByDate,
+    actionType: EMAIL_ACTIONS.MONITORING_DETAILS_ADDED_DIGEST,
+    logKey: 'MonitoringDetailsAddedDigest',
+    reportLink: monitoringDigestLink,
+    skipEmpty: true,
+  },
 };
 
 export async function digestForSetting({
@@ -816,6 +1276,7 @@ export async function digestForSetting({
   logKey,
   freq,
   subjectFreq,
+  skipEmpty = false,
 }) {
   const date = frequencyToInterval(freq);
   logger.info(`MAILER: Starting ${logKey} with freq ${freq}`);
@@ -825,7 +1286,10 @@ export async function digestForSetting({
     }
     const users = await usersWithSetting(settingKey, [freq]);
     const records = users.map(async (user) => {
-      const reports = await reportFetcher(user.id, date);
+      const reports = await reportFetcher(user.id, date, freq);
+      if (skipEmpty && !reports.length) {
+        return null;
+      }
       const data = {
         user,
         reports,
@@ -834,10 +1298,11 @@ export async function digestForSetting({
         subjectFreq,
         ...referenceData(),
       };
-      notificationQueue.add(actionType, data);
+      await notificationQueue.add(actionType, data);
       return data;
     });
-    return Promise.all(records);
+    // await so a failed enqueue is logged below and the caller never counts it as queued
+    return (await Promise.all(records)).filter(Boolean);
   } catch (err) {
     logger.info(`MAILER: ${logKey} with key ${settingKey} freq ${freq} error ${err}`);
     throw err;
@@ -940,11 +1405,11 @@ export async function recipientApprovedDigest(freq, subjectFreq) {
     const reports = await activityReportsApprovedByDate(null, date);
     const reportIds = reports.map((r) => r.id);
 
-    // Get all specialists that are subscribed to RECIPIENT_APPROVAL notifications given this freq.
+    // Get the program specialist for each approved report's grants.
     // FIXME: TTAHUB-1253
-    let specialists = await sequelize.query(
+    const rows = await sequelize.query(
       `
-      SELECT DISTINCT u.id
+      SELECT DISTINCT u.id AS "userId", a.id AS "reportId"
       FROM "ActivityReports" a
       JOIN "ActivityRecipients" ar
       ON a.id = ar."activityReportId"
@@ -957,41 +1422,49 @@ export async function recipientApprovedDigest(freq, subjectFreq) {
       { type: QueryTypes.SELECT }
     );
 
+    // Each specialist only receives reports on their own recipients' grants.
+    const reportIdsByUser = new Map();
+    rows.forEach(({ userId, reportId }) => {
+      if (!reportIdsByUser.has(userId)) reportIdsByUser.set(userId, new Set());
+      reportIdsByUser.get(userId).add(reportId);
+    });
+
     // Filter to only those who have opted into this notification setting and freq.
-    specialists = await Promise.all(
-      specialists.map(async (ps) => {
+    let specialistIds = await Promise.all(
+      [...reportIdsByUser.keys()].map(async (userId) => {
         const setting = await userSettingOverridesById(
-          ps.id,
+          userId,
           USER_SETTINGS.EMAIL.KEYS.RECIPIENT_APPROVAL
         );
 
-        if (setting && setting.value === freq) return ps;
+        if (setting && setting.value === freq) return userId;
         return null;
       })
     );
 
-    specialists = specialists.filter((s) => s !== null);
+    specialistIds = specialistIds.filter((id) => id !== null);
 
-    const users = await Promise.all(specialists.map(async (s) => userById(s.id, true)));
+    const users = await Promise.all(specialistIds.map(async (id) => userById(id, true)));
 
-    const records = users.map((user) => {
+    const records = users.map(async (user, i) => {
+      const userReportIds = reportIdsByUser.get(specialistIds[i]);
       const data = {
         user,
-        reports,
+        reports: reports.filter((r) => userReportIds.has(r.id)),
         type: EMAIL_ACTIONS.RECIPIENT_REPORT_APPROVED_DIGEST,
         freq,
         subjectFreq,
         ...referenceData(),
       };
 
-      notificationQueue.add(EMAIL_ACTIONS.RECIPIENT_REPORT_APPROVED_DIGEST, data);
+      await notificationQueue.add(EMAIL_ACTIONS.RECIPIENT_REPORT_APPROVED_DIGEST, data);
       return data;
     });
 
-    return Promise.all(records);
+    return await Promise.all(records);
   } catch (err) {
     logger.info(
-      `MAILER: ApprovedDigest with key ${USER_SETTINGS.EMAIL.KEYS.APPROVAL} freq ${freq} error ${err}`
+      `MAILER: RecipientApprovedDigest with key ${USER_SETTINGS.EMAIL.KEYS.RECIPIENT_APPROVAL} freq ${freq} error ${err}`
     );
     throw err;
   }
@@ -1228,7 +1701,11 @@ export const notifyDigest = (job, transport = defaultTransport) => {
 
   return sendIfEnabled([user.email], (toEmails) => {
     logger.debug(`MAILER: Creating ${user.email}'s ${type} digest for ${freq}`);
-    const reportPath = `${process.env.TTA_SMART_HUB_URI}/activity-reports/`;
+    const reportLink = DIGEST_CONFIG[type]?.reportLink ?? activityReportDigestLink;
+    const reportsWithLinks = (reports ?? []).map((report) => ({
+      ...report,
+      link: `${process.env.TTA_SMART_HUB_URI}${reportLink(report)}`,
+    }));
 
     const templateType = reports && reports.length > 0 ? 'digest' : 'digest_empty';
 
@@ -1239,8 +1716,7 @@ export const notifyDigest = (job, transport = defaultTransport) => {
       },
       locals: {
         user,
-        reports,
-        reportPath,
+        reports: reportsWithLinks,
         type,
         freq,
         subjectFreq,
@@ -1253,9 +1729,12 @@ export const notifyDigest = (job, transport = defaultTransport) => {
 const TR_EMAIL_ACTIONS = [
   EMAIL_ACTIONS.TRAINING_REPORT_COLLABORATOR_ADDED,
   EMAIL_ACTIONS.TRAINING_REPORT_SESSION_CREATED,
+  EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED,
+  EMAIL_ACTIONS.TRAINING_REPORT_SESSION_NEEDS_ACTION,
   EMAIL_ACTIONS.TRAINING_REPORT_EVENT_COMPLETED,
   EMAIL_ACTIONS.TRAINING_REPORT_EVENT_IMPORTED,
   EMAIL_ACTIONS.TRAINING_REPORT_TASK_DUE,
+  EMAIL_ACTIONS.TRAINING_REPORT_POC_ADDED,
 ];
 
 // All digest actions use notifyDigest; derive from DIGEST_CONFIG so new entries auto-register
@@ -1282,6 +1761,7 @@ export const processNotificationQueue = () => {
       notifyCollaboratorReportSubmittedForReview,
     ],
     [EMAIL_ACTIONS.CREATOR_REPORT_SUBMITTED_FOR_REVIEW, notifyCreatorReportSubmittedForReview],
+    [EMAIL_ACTIONS.MONITORING_DETAILS_ADDED, notifyMonitoringDetailsAdded],
   ];
   instantProcessors.forEach(([action, handler]) => {
     notificationQueue.process(action, transactionQueueWrapper(handler, action));
@@ -1317,7 +1797,7 @@ export const sendEmailVerificationRequestWithToken = (
     return null;
   }
 
-  const uri = `${process.env.TTA_SMART_HUB_URI}/notifications/verify-email/${token}`;
+  const uri = `${process.env.TTA_SMART_HUB_URI}/account/notifications/${token}`;
 
   return createEmailSender(transport).send({
     template: path.resolve(emailTemplatePath, 'email_verification'),

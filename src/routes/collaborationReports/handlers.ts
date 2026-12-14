@@ -4,6 +4,11 @@ import type { Request, Response } from 'express';
 import { BAD_REQUEST, FORBIDDEN, NO_CONTENT, NOT_FOUND } from 'http-codes';
 import { USER_SETTINGS } from '../../constants';
 import handleErrors from '../../lib/apiErrorHandler';
+import {
+  COLLAB_REPORT_EDITABLE_FIELDS,
+  CREATE_ONLY_REPORT_FIELDS,
+  pickEditableFields,
+} from '../../lib/editableReportFields';
 import { collaboratorAssignedNotification } from '../../lib/mailer';
 import { collabReportToCsvRecord } from '../../lib/transform';
 import db from '../../models';
@@ -16,6 +21,8 @@ import {
   deleteReport,
   getCSVReports,
   getReports as getReportsService,
+  lockCollabReport,
+  resetReportToDraft,
 } from '../../services/collabReports';
 import { currentUserId } from '../../services/currentUser';
 import { userSettingOverridesById } from '../../services/userSettings';
@@ -120,16 +127,40 @@ export async function sendCollabReportCSV(reports, res) {
           header: 'Report ID',
         },
         {
+          key: 'creatorName',
+          header: 'Creator',
+        },
+        {
+          key: 'collaborators',
+          header: 'Collaborators',
+        },
+        {
+          key: 'approvers',
+          header: 'Managers',
+        },
+        {
+          key: 'createdAt',
+          header: 'Date created',
+        },
+        {
+          key: 'submittedAt',
+          header: 'Date submitted',
+        },
+        {
+          key: 'approvedAt',
+          header: 'Date approved',
+        },
+        {
           key: 'name',
           header: 'Activity name',
         },
         {
           key: 'startDate',
-          header: 'Start date',
+          header: 'Activity start date',
         },
         {
           key: 'endDate',
-          header: 'End date',
+          header: 'Activity end date',
         },
         {
           key: 'duration',
@@ -137,31 +168,43 @@ export async function sendCollabReportCSV(reports, res) {
         },
         {
           key: 'purpose',
-          header: 'Purpose',
+          header: 'Activity purpose',
         },
         {
-          key: 'isStateActivity',
-          header: 'Is state activity',
+          key: 'activityType',
+          header: 'Activity type',
+        },
+        {
+          key: 'statesInvolved',
+          header: 'States involved',
         },
         {
           key: 'method',
-          header: 'Method',
+          header: 'Activity method',
         },
         {
-          key: 'descriptionFormatted',
-          header: 'Description',
+          key: 'description',
+          header: 'Activity description',
+        },
+        {
+          key: 'participants',
+          header: 'Participants',
+        },
+        {
+          key: 'dataUsed',
+          header: 'Data collected/shared',
+        },
+        {
+          key: 'reportGoals',
+          header: 'Supporting goals',
         },
         {
           key: 'steps',
           header: 'Next steps',
         },
         {
-          key: 'createdAt',
-          header: 'Created date',
-        },
-        {
-          key: 'updatedAt',
-          header: 'Last updated date',
+          key: 'stepsCompleteDate',
+          header: 'Anticipated completion',
         },
       ],
     };
@@ -198,8 +241,7 @@ export async function downloadReports(req: Request, res: Response) {
 
 export async function saveReport(req: Request, res: Response) {
   try {
-    // Make sure there's a new report to save
-    const newReport = req.body;
+    const newReport = pickEditableFields(req.body, COLLAB_REPORT_EDITABLE_FIELDS);
     if (!newReport) {
       res.sendStatus(BAD_REQUEST);
       return;
@@ -224,9 +266,6 @@ export async function saveReport(req: Request, res: Response) {
 
     // Record who's making the change
     newReport.lastUpdatedById = userId;
-
-    // Don't allow regionId to be changed after creation
-    delete newReport.regionId;
 
     // Merge the updated report with the old
     const savedReport = await createOrUpdateReport(
@@ -379,13 +418,18 @@ export async function reviewReport(req: Request, res: Response) {
 
 export async function createReport(req: Request, res: Response) {
   try {
-    const newReport = req.body;
+    const newReport = pickEditableFields(req.body, [
+      ...COLLAB_REPORT_EDITABLE_FIELDS,
+      ...CREATE_ONLY_REPORT_FIELDS,
+    ]);
     if (!newReport) {
       res.sendStatus(BAD_REQUEST);
       return;
     }
     const userId = await currentUserId(req, res);
     newReport.submissionStatus = REPORT_STATUSES.DRAFT;
+    // No model hook sets this for collaboration reports, and the client value is dropped
+    newReport.calculatedStatus = REPORT_STATUSES.DRAFT;
     newReport.userId = userId;
     newReport.lastUpdatedById = userId;
     const user = await userById(userId);
@@ -413,6 +457,34 @@ export async function createReport(req: Request, res: Response) {
       collaboratorAssignedNotification(report, collabsWithSettings);
     }
     res.json(report);
+  } catch (error) {
+    await handleErrors(req, res, error, logContext);
+  }
+}
+
+export async function resetToDraft(req: Request, res: Response) {
+  try {
+    const { collabReportId } = req.params;
+    // Lock before reading, so a concurrent approval can't land between the status check and the reset
+    await lockCollabReport(collabReportId);
+    const report = await collabReportById(collabReportId);
+
+    if (!report) {
+      res.sendStatus(NOT_FOUND);
+      return;
+    }
+
+    const userId = await currentUserId(req, res);
+    const user = await userById(userId);
+    const authorization = new CollabReportPolicy(user, report);
+
+    if (!authorization.canAdminReset()) {
+      res.sendStatus(FORBIDDEN);
+      return;
+    }
+
+    const savedReport = await resetReportToDraft(report);
+    res.json(savedReport.toJSON());
   } catch (error) {
     await handleErrors(req, res, error, logContext);
   }
