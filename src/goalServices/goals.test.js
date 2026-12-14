@@ -1299,9 +1299,10 @@ describe('Goals DB service', () => {
       Goal.findAll = jest.fn();
       Goal.findAll.mockResolvedValue([{ id: 505 }, { id: 506 }]);
 
-      await goalsForGrants([506]);
+      await goalsForGrants([506], [1]);
 
       const { where } = Goal.findAll.mock.calls[0][0];
+      expect(where['$grant.regionId$']).toEqual([1]);
       expect(where[Op.or]).toMatchObject({
         '$grant.id$': [505, 506],
         '$grant.grantRelationships.grantId$': [505, 506],

@@ -5,15 +5,19 @@ get:
   parameters:
     - in: query
       name: grantIds
-      description: Array of grant ids
+      required: true
+      description: One or more grant IDs, supplied as repeated query parameters.
       schema:
         type: array
+        minItems: 1
         items:
-          type: number
+          type: integer
+          minimum: 1
   operationId: getGoals
   description: >
-    Get all the goals for all grant ids specified. These goals are in a format
-    ready for use in the UI.
+    Get goals for the specified grants, including related grants. Non-administrators
+    must have report read access to every requested grant's region and only receive
+    goals belonging to grants in regions they can read.
   responses:
     200:
       description: All goals for the given grant ids
@@ -23,3 +27,9 @@ get:
             type: array
             items:
               $ref: '../../index.yaml#/components/schemas/goal'
+    400:
+      description: Missing or malformed grant IDs
+    401:
+      description: Authentication required
+    403:
+      description: A non-administrator requested an unknown grant or one outside their readable regions

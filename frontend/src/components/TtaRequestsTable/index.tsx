@@ -1,4 +1,8 @@
+import { faTimesCircle } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { Button, Checkbox } from '@trussworks/react-uswds';
 import React, { useEffect, useMemo, useState } from 'react';
+import colors from '../../colors';
 import useWidgetPaging from '../../hooks/useWidgetPaging';
 import type { WidgetSortConfig } from '../../hooks/useWidgetSorting';
 import HorizontalTableWidget from '../../widgets/HorizontalTableWidget';
@@ -7,12 +11,18 @@ import './TtaRequestsTable.css';
 
 export const PER_PAGE = 10;
 
-/** the recipient record a request's recipient column links to - profile is its first tab */
-export const recipientRecordUrl = (recipientId: number, regionId: number) =>
-  `/recipient-tta-records/${recipientId}/region/${regionId}/profile`;
+/** which rows are selected, by row id */
+export type TtaRequestsTableCheckboxes = Record<string | number, boolean>;
 
-// these tables have no row checkboxes, so there is never a subset to export
-const NO_CHECKBOXES = {};
+export interface TtaRequestsTableMenuItem {
+  label: string;
+  onClick: () => void;
+}
+
+// without row checkboxes there is never a subset to export
+const NO_CHECKBOXES: TtaRequestsTableCheckboxes = {};
+const NO_MENU_ITEMS: TtaRequestsTableMenuItem[] = [];
+const noop = () => {};
 
 export interface TtaRequestsTableCell {
   title: string;
@@ -53,6 +63,14 @@ interface TtaRequestsTableProps {
   error?: string;
   /** freezes the final column against the right edge as the table scrolls */
   stickyLastDataColumn?: boolean;
+  /** adds a checkbox to each row, whose selection the table's owner keeps */
+  enableCheckboxes?: boolean;
+  checkboxes?: TtaRequestsTableCheckboxes;
+  setCheckboxes?: React.Dispatch<React.SetStateAction<TtaRequestsTableCheckboxes>>;
+  /** the owner's own actions, listed ahead of the export actions */
+  extraMenuItems?: TtaRequestsTableMenuItem[];
+  /** shown between the title and the table, such as an alert about the selection */
+  aboveTable?: React.ReactNode;
 }
 
 /**
@@ -73,6 +91,11 @@ export default function TtaRequestsTable({
   emptyState,
   error = '',
   stickyLastDataColumn = false,
+  enableCheckboxes = false,
+  checkboxes = NO_CHECKBOXES,
+  setCheckboxes = noop,
+  extraMenuItems = NO_MENU_ITEMS,
+  aboveTable = null,
 }: TtaRequestsTableProps): React.ReactElement {
   const [tableData, setTableData] = useState<TtaRequestsTableRow[]>(rows);
   const [rowsToDisplay, setRowsToDisplay] = useState<TtaRequestsTableRow[]>([]);
@@ -95,7 +118,7 @@ export default function TtaRequestsTable({
       resetPagination,
       setResetPagination,
       loading,
-      NO_CHECKBOXES,
+      checkboxes,
       firstHeading, // export heading
       setRowsToDisplay,
       stringSortColumns,
@@ -138,15 +161,39 @@ export default function TtaRequestsTable({
   */
   const titleGroupClassNames = `padding-x-3 padding-top-3 position-relative ${isEmpty ? 'padding-bottom-3' : ''}`;
 
+  // the selection can span pages, so the count is of every selected row
+  const selectedCount = enableCheckboxes ? Object.values(checkboxes).filter(Boolean).length : 0;
+  const anyRowSelected = selectedCount > 0;
+  // select all reflects the page being displayed, as the table's own checkbox did
+  const pageSelected = rowsToDisplay.length > 0 && rowsToDisplay.every((row) => checkboxes[row.id]);
+
+  const selectPage = (checked: boolean) =>
+    setCheckboxes((previous) => ({
+      ...previous,
+      ...Object.fromEntries(rowsToDisplay.map((row) => [row.id, checked])),
+    }));
+
+  const clearSelection = () =>
+    setCheckboxes((previous) => Object.fromEntries(Object.keys(previous).map((id) => [id, false])));
+
   const menuItems = useMemo(
-    () => (isEmpty ? [] : [{ label: 'Export table', onClick: () => exportRows('all') }]),
-    [exportRows, isEmpty]
+    () =>
+      isEmpty
+        ? []
+        : [
+            ...extraMenuItems,
+            ...(anyRowSelected
+              ? [{ label: 'Export selected rows', onClick: () => exportRows('selected') }]
+              : []),
+            { label: 'Export table', onClick: () => exportRows('all') },
+          ],
+    [anyRowSelected, exportRows, extraMenuItems, isEmpty]
   );
 
   return (
     <WidgetContainer
       title={title}
-      className="ttahub-tta-requests-table maxw-widescreen"
+      className={`ttahub-tta-requests-table maxw-widescreen ${enableCheckboxes ? 'ttahub-tta-requests-table--selectable' : ''}`}
       loading={loading}
       error={error || null}
       showPagingTop={!isEmpty}
@@ -172,19 +219,56 @@ export default function TtaRequestsTable({
       {error ? null : isEmpty ? (
         emptyState
       ) : (
-        <HorizontalTableWidget
-          headers={headers}
-          data={rowsToDisplay}
-          firstHeading={firstHeading}
-          caption={title}
-          enableSorting
-          sortConfig={sortConfig}
-          requestSort={requestSort}
-          showTotalColumn={false}
-          stickyLastColumn={false}
-          stickyLastDataColumn={stickyLastDataColumn}
-          showDashForNullValue
-        />
+        <>
+          {enableCheckboxes && (
+            <div className="ttahub-tta-requests-table__selection display-flex flex-align-center padding-left-2 padding-right-3 padding-y-2">
+              <Checkbox
+                id={`${sortStorageKey}-select-all`}
+                name={`${sortStorageKey}-select-all`}
+                label="Select all"
+                checked={pageSelected}
+                onChange={(event) => selectPage(event.target.checked)}
+              />
+              {anyRowSelected && (
+                <span className="filter-pill-container smart-hub-border-blue-primary border-2px margin-left-2 radius-pill padding-right-1 padding-left-2 padding-y-05">
+                  <span>{selectedCount} selected </span>
+                  <Button
+                    type="button"
+                    className="smart-hub--select-tag__button"
+                    unstyled
+                    aria-label="deselect all requests"
+                    onClick={clearSelection}
+                  >
+                    <FontAwesomeIcon
+                      className="margin-left-1 margin-top-2px filter-pills-cursor"
+                      color={colors.ttahubMediumBlue}
+                      icon={faTimesCircle}
+                    />
+                  </Button>
+                </span>
+              )}
+            </div>
+          )}
+          {aboveTable}
+          <HorizontalTableWidget
+            headers={headers}
+            data={rowsToDisplay}
+            firstHeading={firstHeading}
+            caption={title}
+            enableSorting
+            sortConfig={sortConfig}
+            requestSort={requestSort}
+            showTotalColumn={false}
+            stickyLastColumn={false}
+            stickyLastDataColumn={stickyLastDataColumn}
+            showDashForNullValue
+            enableCheckboxes={enableCheckboxes}
+            hideHeaderCheckbox={enableCheckboxes}
+            checkboxes={checkboxes}
+            setCheckboxes={setCheckboxes}
+            selectAllIdPrefix={`${sortStorageKey}-`}
+          />
+        </>
       )}
     </WidgetContainer>
   );

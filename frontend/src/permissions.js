@@ -259,6 +259,24 @@ const hasTtaRequestReadWrite = (user) => {
 };
 
 /**
+ * Search the user's permissions for primary or backup COR approval of TTA requests in any
+ * region, which is what makes them a COR on the all regions page
+ * @param {object} user - user object
+ * @returns {boolean} - True if the user can approve TTA requests in some region
+ */
+const hasTtaRequestApprove = (user) => {
+  const permissions = user?.permissions;
+  return (
+    !!permissions &&
+    permissions.some(
+      (p) =>
+        p.scopeId === SCOPE_IDS.APPROVE_TTA_REQUESTS ||
+        p.scopeId === SCOPE_IDS.BACKUP_APPROVE_TTA_REQUESTS
+    )
+  );
+};
+
+/**
  * Check if user can create TTA requests in a specific region.
  * Requires READ_WRITE_TTA_REQUESTS permission for the region.
  * Region 14 is excluded as it is not an actual region.
@@ -301,9 +319,10 @@ const canChangeObjectiveStatus = (user, region) => canChangeGoalStatus(user, reg
 
 /**
  * Check if user can approve a TTA request, or send it back to its reviewer, as the API's TTA
- * request policy allows: any primary or backup COR in its region, while it awaits approval
+ * request policy allows: only the primary or backup COR the reviewer sent it to, while it
+ * awaits approval and they can still approve in its region
  * @param {object} user - user object
- * @param {object} ttaRequest - the saved request, with its status and region
+ * @param {object} ttaRequest - the saved request, with its status, region and approvers
  * @returns {boolean} - True if the user can approve the request
  */
 const canApproveTtaRequest = (user, ttaRequest) => {
@@ -314,6 +333,7 @@ const canApproveTtaRequest = (user, ttaRequest) => {
   const { permissions } = user;
   return (
     ttaRequest.status === TTA_REQUEST_STATUSES.AWAITING_APPROVAL &&
+    ttaRequest.approvers?.[0]?.userId === user.id &&
     !!permissions &&
     permissions.some(
       (p) =>
@@ -401,6 +421,7 @@ export {
   hasApproveActivityReportInRegion,
   hasReadWrite,
   hasTrainingReportWritePermissions,
+  hasTtaRequestApprove,
   hasTtaRequestReadWrite,
   isAdmin as default,
 };

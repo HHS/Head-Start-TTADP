@@ -1,0 +1,139 @@
+get:
+  tags:
+    - admin
+  operationId: getNotificationSubscriptions
+  description: >
+    Lists a page of active users (those with SITE_ACCESS) with their settings for a
+    notification, whether on or off, sorted by name, with the total count. Filters narrow the
+    list. A user's value is their saved preference if they changed it, otherwise the setting's
+    default.
+  parameters:
+    - in: query
+      name: notification
+      required: true
+      description: Notification id, which is the setting key without its channel prefix (e.g. WhenReportApproval)
+      schema:
+        type: string
+    - in: query
+      name: region.in
+      required: false
+      description: Home region id; repeat to match any of several regions
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          type: integer
+    - in: query
+      name: role.in
+      required: false
+      description: Role id; repeat to match users with any of several roles
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          type: integer
+    - in: query
+      name: name.ctn
+      required: false
+      description: Case-insensitive search on name, email or HSES username
+      schema:
+        type: string
+    - in: query
+      name: changedOnly.in
+      required: false
+      description: Only include users who changed the email or in-app setting from its default
+      schema:
+        type: boolean
+        default: false
+    - in: query
+      name: email.in
+      required: false
+      description: Effective email frequency (saved preference, else default); repeat to match any of several
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          type: string
+          enum: [never, immediately, today, this week, this month]
+    - in: query
+      name: inApp.in
+      required: false
+      description: Effective in-app value (saved preference, else default). Filtering on a channel the notification doesn't have returns no users.
+      schema:
+        type: boolean
+    - in: query
+      name: offset
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    - in: query
+      name: limit
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 10
+    - in: query
+      name: all
+      required: false
+      description: Return every matching user, ignoring offset and limit (used for export)
+      schema:
+        type: boolean
+        default: false
+  responses:
+    200:
+      description: Active users' settings for the notification
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              notification:
+                type: string
+              hasEmail:
+                type: boolean
+              hasInApp:
+                type: boolean
+              count:
+                type: integer
+                description: Total matching users across all pages
+              users:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: integer
+                    name:
+                      type: string
+                    email:
+                      type: string
+                    hsesUsername:
+                      type: string
+                    homeRegionId:
+                      type: integer
+                      nullable: true
+                    roles:
+                      type: array
+                      description: Role abbreviations, sorted (e.g. ECS, GS)
+                      items:
+                        type: string
+                    emailFrequency:
+                      type: string
+                      nullable: true
+                      enum: [never, immediately, today, this week, this month, null]
+                    emailIsDefault:
+                      type: boolean
+                    inApp:
+                      type: boolean
+                      nullable: true
+                    inAppIsDefault:
+                      type: boolean
+    400:
+      description: Invalid notification, region, role, email, inApp, name, changedOnly, all, offset or limit

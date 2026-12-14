@@ -40,3 +40,18 @@ export async function grantById(grantId) {
     },
   });
 }
+
+/**
+ * Looks up the region of each grant id, including inactive grants, so callers can
+ * authorize a request against the regions of the grants it actually names.
+ *
+ * @param {number[]} grantIds
+ * @returns {Promise<{ id: number, regionId: number }[]>} one entry per grant that exists
+ */
+export async function grantRegionsById(grantIds) {
+  return Grant.unscoped().findAll({
+    attributes: ['id', 'regionId'],
+    where: { id: grantIds },
+    raw: true,
+  });
+}
