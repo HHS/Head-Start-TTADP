@@ -1,6 +1,6 @@
-import { Grid } from '@trussworks/react-uswds';
+import { Button, Grid } from '@trussworks/react-uswds';
 import moment from 'moment';
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import MediaCaptureButton from '../../../../components/MediaCaptureButton';
 import LineGraph from '../../../../widgets/LineGraph';
 import VBarGraph from '../../../../widgets/VBarGraph';
@@ -18,6 +18,8 @@ const LEGEND_CONFIG = [
 export default function ResponsesCharts({ summary }: ResponsesChartsProps) {
   const totalsRef = useRef<HTMLDivElement>(null);
   const byMonthRef = useRef<HTMLDivElement>(null);
+  // Screen reader users get the monthly numbers as a table instead of the chart
+  const [showByMonthTable, setShowByMonthTable] = useState(false);
   const { totals, byMonth } = summary;
 
   const totalsData = useMemo(
@@ -35,6 +37,27 @@ export default function ResponsesCharts({ summary }: ResponsesChartsProps) {
       { id: 'no', name: 'No', trace: 'square', x, y: byMonth.map(({ no }) => no) },
     ];
   }, [byMonth]);
+
+  const byMonthTable = useMemo(
+    () => ({
+      title: 'Yes and No responses by month',
+      caption: 'Yes and No feedback survey responses by month',
+      firstHeading: 'Month',
+      headings: ['Yes', 'No'],
+      enableCheckboxes: false,
+      enableSorting: false,
+      showTotalColumn: false,
+      footer: { showFooter: false },
+      data: byMonth.map(({ month, yes, no }) => ({
+        heading: moment(month, 'YYYY-MM').format('MMM YYYY'),
+        data: [
+          { title: 'Yes', value: yes },
+          { title: 'No', value: no },
+        ],
+      })),
+    }),
+    [byMonth]
+  );
 
   return (
     <section aria-label="Feedback survey charts" className="margin-bottom-4 feedback-surveys__page-break">
@@ -55,13 +78,25 @@ export default function ResponsesCharts({ summary }: ResponsesChartsProps) {
         </Grid>
         <Grid desktop={{ col: 6 }} col={12}>
           <h3 className="margin-top-0">Yes and No responses by month</h3>
-          <MediaCaptureButton
-            reference={byMonthRef}
-            buttonText="Save screenshot"
-            id="feedback-surveys-save-screenshot-response-by-month"
-            className="margin-bottom-1 no-print"
-            title="feedback-response-by-month"
-          />
+          <div className="display-flex flex-align-center margin-bottom-1 no-print">
+            <Button
+              type="button"
+              unstyled
+              className="margin-right-3"
+              onClick={() => setShowByMonthTable(!showByMonthTable)}
+            >
+              {showByMonthTable ? 'Display graph' : 'Display table'}
+            </Button>
+            {!showByMonthTable && (
+              <MediaCaptureButton
+                reference={byMonthRef}
+                buttonText="Save screenshot"
+                id="feedback-surveys-save-screenshot-response-by-month"
+                className="margin-0"
+                title="feedback-response-by-month"
+              />
+            )}
+          </div>
           <LineGraph
             data={byMonthData}
             hasData={byMonth.length > 0}
@@ -69,7 +104,8 @@ export default function ResponsesCharts({ summary }: ResponsesChartsProps) {
             yAxisTitle="Count"
             legendConfig={LEGEND_CONFIG}
             widgetRef={byMonthRef}
-            showTabularData={false}
+            showTabularData={showByMonthTable}
+            tableConfig={byMonthTable}
           />
         </Grid>
       </Grid>

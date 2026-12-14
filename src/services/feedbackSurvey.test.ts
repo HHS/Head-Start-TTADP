@@ -388,6 +388,16 @@ describe('Survey feedback service', () => {
     expect(await FeedbackSurvey.count({ where: { surveyId: survey.id } })).toBe(2);
   });
 
+  it('keeps the answer insert out of query logs', async () => {
+    const bulkCreate = jest.spyOn(FeedbackSurvey, 'bulkCreate');
+    try {
+      await saveFeedbackSurvey({ surveyId: survey.id, responses: answers('yes', 'yes'), userId: user.id });
+      expect(bulkCreate).toHaveBeenCalledWith(expect.any(Array), { logging: false });
+    } finally {
+      bulkCreate.mockRestore();
+    }
+  });
+
   it('saves only one of two concurrent submissions from the same user', async () => {
     const results = await Promise.allSettled([
       saveFeedbackSurvey({

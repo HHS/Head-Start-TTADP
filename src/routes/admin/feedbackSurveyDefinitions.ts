@@ -11,7 +11,7 @@ import {
   reopenSurveyDefinition,
 } from '../../services/feedbackSurveyDefinitions';
 import { currentUserId } from '../../services/currentUser';
-import transactionWrapper from '../transactionWrapper';
+import transactionWrapper, { respondOnceCommitted } from '../transactionWrapper';
 
 const namespace = 'ADMIN:FEEDBACK-SURVEY-DEFINITIONS';
 const logContext = { namespace };
@@ -46,7 +46,7 @@ export async function createDefinition(req: Request, res: Response) {
 
     const userId = await currentUserId(req, res);
     const survey = await createSurveyDefinition(value, userId);
-    return res.status(httpCodes.CREATED).json(survey);
+    return respondOnceCommitted(req, () => res.status(httpCodes.CREATED).json(survey));
   } catch (err) {
     return respondWithError(req, res, err);
   }
@@ -60,7 +60,7 @@ export async function closeDefinition(req: Request, res: Response) {
     }
 
     const survey = await closeSurveyDefinition(surveyId);
-    return res.status(httpCodes.OK).json(survey);
+    return respondOnceCommitted(req, () => res.status(httpCodes.OK).json(survey));
   } catch (err) {
     return respondWithError(req, res, err);
   }
@@ -79,7 +79,7 @@ export async function reopenDefinition(req: Request, res: Response) {
     }
 
     const survey = await reopenSurveyDefinition(surveyId, value);
-    return res.status(httpCodes.OK).json(survey);
+    return respondOnceCommitted(req, () => res.status(httpCodes.OK).json(survey));
   } catch (err) {
     return respondWithError(req, res, err);
   }

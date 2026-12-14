@@ -93,15 +93,41 @@ describe('Feedback handlers', () => {
       expect(json).toHaveBeenCalledWith({ error: 'You have already answered this survey' });
     });
 
-    it('delegates unexpected errors to handleErrors', async () => {
-      const error = new Error('db down');
+    it('keeps answers and SQL out of the error it hands to handleErrors', async () => {
+      const error = Object.assign(new Error('db down'), {
+        name: 'SequelizeDatabaseError',
+        sql: 'INSERT INTO "FeedbackSurveys" ...',
+        parameters: ['Helpful'],
+      });
       saveFeedbackSurveyServiceMock.mockRejectedValue(error);
 
       const request = { body: validBody };
       const { response } = mockResponse();
       await invokeSubmitSurveyFeedback(request, response);
 
-      expect(handleErrorsMock).toHaveBeenCalledWith(request, response, error, expect.any(Object));
+      expect(request.body).toEqual({ surveyId: 3 });
+      const [, , logged] = handleErrorsMock.mock.calls[0];
+      expect(logged).toBeInstanceOf(Error);
+      expect(logged.message).toBe('db down');
+      expect(logged.name).toBe('SequelizeDatabaseError');
+      expect(logged).not.toHaveProperty('sql');
+      expect(logged).not.toHaveProperty('parameters');
+    });
+
+    it('responds only once the transaction has committed', async () => {
+      saveFeedbackSurveyServiceMock.mockResolvedValue({ survey: { id: 3 }, feedback: [] });
+
+      const request: Record<string, unknown> = { body: validBody, inTransactionWrapper: true };
+      const { response, status, json } = mockResponse();
+      await invokeSubmitSurveyFeedback(request, response);
+
+      expect(status).not.toHaveBeenCalled();
+      const callbacks = request.transactionCommittedCallbacks as (() => void)[];
+      expect(callbacks).toHaveLength(1);
+
+      callbacks[0]();
+      expect(status).toHaveBeenCalledWith(201);
+      expect(json).toHaveBeenCalledWith({ success: true });
     });
   });
 

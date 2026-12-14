@@ -51,7 +51,9 @@ function resolveWindow({ manualClose, startDate, endDate }: SurveyScheduleInput)
     throw new FeedbackSurveyDefinitionError('Start and end dates are required unless the survey is closed manually');
   }
 
-  return { startDate, endDate };
+  // A survey can't start in the past, e.g. when reopening with its original dates
+  const today = todayDateOnly();
+  return { startDate: startDate < today ? today : startDate, endDate };
 }
 
 // Active surveys whose window includes the given day; open-ended surveys never expire on their own
@@ -67,6 +69,12 @@ const questionInclude = {
 };
 
 async function assertNoOverlap(pageId: string, { startDate, endDate }: SurveyWindow, excludeId?: number) {
+  // Hold a per-page lock until the transaction ends, so two concurrent creates or reopens
+  // can't both pass this check before either commits
+  await db.sequelize.query('SELECT pg_advisory_xact_lock(hashtext(:lockKey))', {
+    replacements: { lockKey: `FeedbackSurveyDefinitions:${pageId}` },
+  });
+
   const where: Record<string | symbol, unknown> = {
     pageId,
     status: FEEDBACK_SURVEY_STATUSES.ACTIVE,
@@ -97,12 +105,12 @@ function assertValidDates({ startDate, endDate }: SurveyWindow) {
     return;
   }
 
-  if (endDate < startDate) {
-    throw new FeedbackSurveyDefinitionError('End date must be on or after start date');
-  }
-
   if (endDate < todayDateOnly()) {
     throw new FeedbackSurveyDefinitionError('End date cannot be in the past');
+  }
+
+  if (endDate < startDate) {
+    throw new FeedbackSurveyDefinitionError('End date must be on or after start date');
   }
 }
 

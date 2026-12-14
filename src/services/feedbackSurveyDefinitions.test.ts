@@ -113,6 +113,35 @@ describe('feedbackSurveyDefinitions service', () => {
     );
   });
 
+  it('moves a start date in the past to today when reopening', async () => {
+    const survey = track(
+      await createSurveyDefinition({ pageId: PAGE, startDate: day(0), endDate: day(10), question: 'Q' }, user.id)
+    );
+    await closeSurveyDefinition(survey.id);
+
+    const reopened = await reopenSurveyDefinition(survey.id, { startDate: day(-30), endDate: day(10) });
+    expect(reopened.startDate).toBe(day(0));
+    expect(reopened.endDate).toBe(day(10));
+  });
+
+  it('creates only one of two concurrent overlapping surveys for a page', async () => {
+    const createInTransaction = () =>
+      db.sequelize.transaction(() =>
+        createSurveyDefinition({ pageId: PAGE, startDate: day(0), endDate: day(10), question: 'Q' }, user.id)
+      );
+
+    const results = await Promise.allSettled([createInTransaction(), createInTransaction()]);
+    results.forEach((result) => {
+      if (result.status === 'fulfilled') {
+        track(result.value);
+      }
+    });
+
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const [rejected] = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+    expect(rejected.reason.message).toMatch('already has an active survey');
+  });
+
   it('will not reopen into an overlap or a past end date', async () => {
     const first = track(
       await createSurveyDefinition({ pageId: PAGE, startDate: day(0), endDate: day(10), question: 'Q' }, user.id)

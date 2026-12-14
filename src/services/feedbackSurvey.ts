@@ -156,7 +156,9 @@ export async function saveFeedbackSurvey(feedbackData: SaveFeedbackSurveyInput) 
       userRoles: normalizedUserRoles,
       comment: comment || '',
       submittedAt,
-    }))
+    })),
+    // With LOG_QUERIES on, this insert would be logged next to the completion's insert
+    { logging: false }
   );
 
   // No answer ids, region, or roles here: logged next to the request, they would identify the user

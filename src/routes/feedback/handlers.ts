@@ -7,6 +7,7 @@ import {
   FeedbackSurveyDefinitionError,
   getActiveSurveyForPage,
 } from '../../services/feedbackSurveyDefinitions';
+import { respondOnceCommitted } from '../transactionWrapper';
 
 const namespace = 'SERVICE:FEEDBACK-SURVEY';
 const logContext = { namespace };
@@ -15,6 +16,18 @@ type FeedbackBody = {
   surveyId: number;
   responses: SurveyAnswerInput[];
 };
+
+/**
+ * Error handling saves the request body and the failed query to RequestErrors. Answers are
+ * anonymous, so keep only the survey id and an error without the SQL or its parameters.
+ */
+function withoutAnswers(req: Request, error: unknown) {
+  req.body = { surveyId: (req.body as Partial<FeedbackBody>)?.surveyId };
+  const original = error as Error;
+  const redacted = new Error(original?.message || 'Failed to save feedback survey');
+  redacted.name = original?.name || redacted.name;
+  return redacted;
+}
 
 export async function submitSurveyFeedback(req: Request, res: Response) {
   try {
@@ -32,12 +45,12 @@ export async function submitSurveyFeedback(req: Request, res: Response) {
       userId,
     });
 
-    return res.status(httpCodes.CREATED).json({ success: true });
+    return respondOnceCommitted(req, () => res.status(httpCodes.CREATED).json({ success: true }));
   } catch (error) {
     if (error instanceof FeedbackSurveyDefinitionError) {
       return res.status(error.status).json({ error: error.message });
     }
-    return handleErrors(req, res, error, logContext);
+    return handleErrors(req, res, withoutAnswers(req, error), logContext);
   }
 }
 

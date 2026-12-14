@@ -127,6 +127,19 @@ describe('Feedback survey Responses', () => {
     expect(listCalls()).toContain(`/api/admin/feedback-surveys?${LIST_DEFAULTS}`);
   });
 
+  it('shows the monthly chart data as a table', async () => {
+    renderResponses();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Display table' }));
+
+    const table = screen.getByRole('table', { name: /yes and no feedback survey responses by month/i });
+    const marchRow = within(table).getByText('Mar 2026').closest('tr');
+    expect(within(marchRow).getAllByText('1')).toHaveLength(2);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Display graph' }));
+    expect(screen.queryByRole('table', { name: /by month/i })).not.toBeInTheDocument();
+  });
+
   it('sends filters to the list and summary endpoints', async () => {
     renderResponses();
     await screen.findByRole('cell', { name: 'Region 1' });
