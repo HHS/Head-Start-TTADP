@@ -32,8 +32,7 @@ describe('Feedback handlers', () => {
   const mockResponse = () => {
     const json = jest.fn();
     const status = jest.fn(() => ({ json }));
-    // takeSurveySubmission leaves the submission on res.locals
-    return { json, status, response: { status, locals: { surveySubmission: validBody } } };
+    return { json, status, response: { status } };
   };
 
   const validBody = {
@@ -57,7 +56,7 @@ describe('Feedback handlers', () => {
       });
 
       const { response, status, json } = mockResponse();
-      await invokeSubmitSurveyFeedback({ body: { surveyId: 3 } }, response);
+      await invokeSubmitSurveyFeedback({ body: validBody }, response);
 
       expect(saveFeedbackSurveyServiceMock).toHaveBeenCalledWith({
         surveyId: 3,
@@ -75,7 +74,7 @@ describe('Feedback handlers', () => {
       );
 
       const { response, status, json } = mockResponse();
-      await invokeSubmitSurveyFeedback({ body: { surveyId: 3 } }, response);
+      await invokeSubmitSurveyFeedback({ body: validBody }, response);
 
       expect(status).toHaveBeenCalledWith(400);
       expect(json).toHaveBeenCalledWith({ error: 'Survey is not currently active' });
@@ -88,35 +87,27 @@ describe('Feedback handlers', () => {
       );
 
       const { response, status, json } = mockResponse();
-      await invokeSubmitSurveyFeedback({ body: { surveyId: 3 } }, response);
+      await invokeSubmitSurveyFeedback({ body: validBody }, response);
 
       expect(status).toHaveBeenCalledWith(409);
       expect(json).toHaveBeenCalledWith({ error: 'You have already answered this survey' });
     });
 
-    it('keeps answers and SQL out of the error it hands to handleErrors', async () => {
-      const error = Object.assign(new Error('db down'), {
-        name: 'SequelizeDatabaseError',
-        sql: 'INSERT INTO "FeedbackSurveys" ...',
-        parameters: ['Helpful'],
-      });
+    it('delegates unexpected errors to handleErrors', async () => {
+      const error = new Error('db down');
       saveFeedbackSurveyServiceMock.mockRejectedValue(error);
 
+      const request = { body: validBody };
       const { response } = mockResponse();
-      await invokeSubmitSurveyFeedback({ body: { surveyId: 3 } }, response);
+      await invokeSubmitSurveyFeedback(request, response);
 
-      const [, , logged] = handleErrorsMock.mock.calls[0];
-      expect(logged).toBeInstanceOf(Error);
-      expect(logged.message).toBe('db down');
-      expect(logged.name).toBe('SequelizeDatabaseError');
-      expect(logged).not.toHaveProperty('sql');
-      expect(logged).not.toHaveProperty('parameters');
+      expect(handleErrorsMock).toHaveBeenCalledWith(request, response, error, expect.any(Object));
     });
 
     it('responds only once the transaction has committed', async () => {
       saveFeedbackSurveyServiceMock.mockResolvedValue({ survey: { id: 3 }, feedback: [] });
 
-      const request: Record<string, unknown> = { body: { surveyId: 3 }, inTransactionWrapper: true };
+      const request: Record<string, unknown> = { body: validBody, inTransactionWrapper: true };
       const { response, status, json } = mockResponse();
       await invokeSubmitSurveyFeedback(request, response);
 

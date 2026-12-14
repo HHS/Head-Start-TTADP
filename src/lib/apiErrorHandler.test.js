@@ -2,11 +2,13 @@ import { INTERNAL_SERVER_ERROR } from 'http-codes';
 import Sequelize from 'sequelize';
 import { auditLogger as logger } from '../logger';
 import db, { RequestErrors } from '../models';
+import * as requestErrors from '../services/requestErrors';
 import handleErrors, {
   handleUnexpectedErrorInCatchBlock,
   handleUnexpectedWorkerError,
   handleWorkerError,
   handleWorkerErrors,
+  hasAnonymousBody,
   logRequestError,
   logWorkerError,
 } from './apiErrorHandler';
@@ -344,6 +346,52 @@ describe('apiErrorHandler plus worker', () => {
         expect.stringContaining('unable to store RequestError')
       );
       expect(result).toBeNull();
+    });
+  });
+
+  describe('anonymous feedback survey bodies', () => {
+    const surveyRequest = (overrides = {}) => ({
+      method: 'POST',
+      originalUrl: '/api/feedback/survey',
+      body: { surveyId: 3, responses: [{ questionId: 1, response: 'yes', comment: 'Private' }] },
+      ...overrides,
+    });
+
+    it.each([
+      '/api/feedback/survey',
+      '/api/feedback/survey/',
+      '/api/Feedback/Survey',
+      '/api/feedback/survey?x=1',
+    ])('treats POST %s as anonymous', (originalUrl) => {
+      expect(hasAnonymousBody(surveyRequest({ originalUrl }))).toBe(true);
+    });
+
+    it('does not treat other requests as anonymous', () => {
+      expect(hasAnonymousBody(surveyRequest({ method: 'GET' }))).toBe(false);
+      expect(hasAnonymousBody(surveyRequest({ originalUrl: '/api/feedback/survey/active' }))).toBe(
+        false
+      );
+      expect(hasAnonymousBody(mockRequest)).toBe(false);
+    });
+
+    it('stores neither the answers nor the failed query', async () => {
+      const error = Object.assign(new Sequelize.Error('insert failed'), {
+        sql: 'INSERT INTO "FeedbackSurveys" ...',
+        parameters: ['Private'],
+      });
+
+      const createRequestError = jest.spyOn(requestErrors, 'default').mockResolvedValue(1);
+      await logRequestError(surveyRequest(), 'SequelizeError', error, mockLogContext);
+      const [[stored]] = createRequestError.mock.calls;
+      createRequestError.mockRestore();
+
+      expect(JSON.stringify(stored.requestBody)).not.toContain('Private');
+      expect(stored.requestBody).toEqual({ body: '[REDACTED]' });
+      expect(stored.responseBody).toEqual({
+        name: 'SequelizeBaseError',
+        message: 'insert failed',
+        errorStack: expect.any(String),
+      });
     });
   });
 

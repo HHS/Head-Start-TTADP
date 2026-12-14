@@ -1,16 +1,11 @@
 import express from 'express';
 import transactionWrapper from '../transactionWrapper';
 import { getActiveSurvey, submitSurveyFeedback } from './handlers';
-import {
-  checkFeedbackSurveyFlag,
-  takeSurveySubmission,
-  validateSubmitSurveyFeedbackBody,
-} from './middleware';
+import { checkFeedbackSurveyFlag, validateSubmitSurveyFeedbackBody } from './middleware';
 
 const router = express.Router();
 
-// Runs first so no later failure can save the answers to RequestErrors
-router.post('/survey', takeSurveySubmission);
+// Error logging never stores this route's body; see ANONYMOUS_BODY_REQUESTS in apiErrorHandler
 router.use(checkFeedbackSurveyFlag);
 
 router.get('/survey/active', transactionWrapper(getActiveSurvey));

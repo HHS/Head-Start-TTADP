@@ -7,7 +7,8 @@ import createRequestError from '../../services/requestErrors';
 import { userById } from '../../services/users';
 import feedbackRouter from '.';
 
-// Runs the real router, transaction wrapper, and error handler; only the RequestErrors write
+// Runs the real router, transaction wrapper, and error handler (whose redaction also covers
+// failures in auth and other middleware ahead of this router); only the RequestErrors write
 // (where a leaked answer would be stored) and the user lookups are mocked
 jest.mock('../../services/requestErrors', () => jest.fn().mockResolvedValue(1));
 jest.mock('../../services/currentUser');
@@ -47,7 +48,7 @@ describe('feedback router error logging', () => {
     expect(createRequestError).toHaveBeenCalled();
     expect(storedRequestErrors()).not.toContain(COMMENT);
     expect((createRequestError as jest.Mock).mock.calls[0][0].requestBody).toEqual({
-      body: { surveyId: 3 },
+      body: '[REDACTED]',
     });
   });
 

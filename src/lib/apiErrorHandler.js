@@ -3,6 +3,27 @@ import Sequelize from 'sequelize';
 import { auditLogger as logger } from '../logger';
 import createRequestError from '../services/requestErrors';
 
+const REDACTED_VALUE = '[REDACTED]';
+
+// Requests whose bodies must never be stored with an error, from any middleware or handler.
+// Feedback survey answers are anonymous: the body and the failed query's parameters hold them.
+const ANONYMOUS_BODY_REQUESTS = [{ method: 'POST', path: '/api/feedback/survey' }];
+
+// Express matches routes case-insensitively and ignores a trailing slash, so normalize the same way
+const requestPath = (req) =>
+  (req.originalUrl || '').split('?')[0].replace(/\/+$/, '').toLowerCase();
+
+export const hasAnonymousBody = (req) =>
+  ANONYMOUS_BODY_REQUESTS.some(
+    ({ method, path }) => req?.method === method && requestPath(req) === path
+  );
+
+// Keeps what identifies the failure, without the SQL, its parameters, or the request body
+const redactError = (error) =>
+  typeof error === 'object' && error !== null
+    ? { name: error.name, message: error.message, errorStack: error.stack }
+    : REDACTED_VALUE;
+
 /**
  * Logs a request error and stores it in the database.
  * @param {Object} req - The request object.
@@ -25,12 +46,17 @@ export async function logRequestError(req, operation, error, logContext) {
   }
 
   try {
-    const responseBody = typeof error === 'object' ? { ...error, errorStack: error?.stack } : error;
+    const anonymous = hasAnonymousBody(req);
+    let responseBody = typeof error === 'object' ? { ...error, errorStack: error?.stack } : error;
+    let body = req.body;
+    if (anonymous) {
+      responseBody = redactError(error);
+      body = body ? REDACTED_VALUE : body;
+    }
 
     const requestBody = {
-      ...(req.body &&
-        typeof req.body === 'object' &&
-        Object.keys(req.body).length > 0 && { body: req.body }),
+      ...(body &&
+        (typeof body !== 'object' || Object.keys(body).length > 0) && { body }),
       ...(req.params &&
         typeof req.params === 'object' &&
         Object.keys(req.params).length > 0 && { params: req.params }),

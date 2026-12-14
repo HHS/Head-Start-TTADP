@@ -15,21 +15,9 @@ type FeedbackBody = {
   responses: SurveyAnswerInput[];
 };
 
-/**
- * Error handling saves the error to RequestErrors. A database error carries the failed SQL and
- * its parameters (the answers), so keep only its name and message.
- */
-function withoutQueryDetails(error: unknown) {
-  const original = error as Error;
-  const redacted = new Error(original?.message || 'Failed to save feedback survey');
-  redacted.name = original?.name || redacted.name;
-  return redacted;
-}
-
 export async function submitSurveyFeedback(req: Request, res: Response) {
   try {
-    // takeSurveySubmission moved the answers off req.body so error logs can't store them
-    const { surveyId, responses } = res.locals.surveySubmission as FeedbackBody;
+    const { surveyId, responses } = req.body as FeedbackBody;
     const userId = await currentUserId(req, res);
 
     // Submission time is always set server-side so clients cannot skew survey analytics
@@ -48,7 +36,7 @@ export async function submitSurveyFeedback(req: Request, res: Response) {
     if (respondWithServiceError(res, error)) {
       return;
     }
-    return handleErrors(req, res, withoutQueryDetails(error), logContext);
+    return handleErrors(req, res, error, logContext);
   }
 }
 
