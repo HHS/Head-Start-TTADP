@@ -33,3 +33,49 @@ export interface SurveyDateFormValues {
 
 // Request body for the survey window: a date range, or manualClose to open today with no end date
 export type SurveySchedulePayload = { manualClose: true } | { startDate: string; endDate: string };
+
+export type SurveyResponseValue = 'yes' | 'no';
+
+export interface FeedbackResponseFilters {
+  q: string;
+  surveyId: string;
+  pageId: string;
+  response: '' | SurveyResponseValue;
+  regionId: string;
+  userRole: string;
+  createdAtFrom: string;
+  createdAtTo: string;
+}
+
+export type FeedbackResponseSortBy = 'submittedAt' | 'regionId' | 'pageId' | 'response';
+
+export interface FeedbackResponseSort {
+  sortBy: FeedbackResponseSortBy;
+  sortDir: 'asc' | 'desc';
+}
+
+export interface FeedbackResponseRow {
+  id: number;
+  submittedAt: string;
+  regionId: number | null;
+  userRoles: string[];
+  pageId: string;
+  response: SurveyResponseValue;
+  comment: string | null;
+  question?: { id: number; questionText: string } | null;
+}
+
+export interface FeedbackResponsePage {
+  rows: FeedbackResponseRow[];
+  total: number;
+}
+
+export interface FeedbackResponseSummary {
+  totals: Record<SurveyResponseValue, number>;
+  // month is YYYY-MM
+  byMonth: { month: string; yes: number; no: number }[];
+  filterOptions: {
+    regionIds: number[];
+    userRoles: string[];
+  };
+}

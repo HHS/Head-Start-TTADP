@@ -4,6 +4,7 @@ export default (sequelize, DataTypes) => {
   class FeedbackSurveyCompletion extends Model {
     static associate(models) {
       FeedbackSurveyCompletion.belongsTo(models.FeedbackSurveyDefinition, { foreignKey: 'surveyId', as: 'survey' });
+      FeedbackSurveyCompletion.belongsTo(models.User, { foreignKey: 'userId', as: 'user' });
     }
   }
 

@@ -2,7 +2,13 @@ import moment from 'moment-timezone';
 import { Op } from 'sequelize';
 import db from '../models';
 import { createUser } from '../testUtils';
-import { getFeedbackSurveys, markFeedbackSurveyCompleted, saveFeedbackSurvey } from './feedbackSurvey';
+import {
+  getFeedbackSurveySummary,
+  getFeedbackSurveys,
+  getFeedbackSurveysCsv,
+  markFeedbackSurveyCompleted,
+  saveFeedbackSurvey,
+} from './feedbackSurvey';
 
 const { FeedbackSurvey, FeedbackSurveyCompletion, FeedbackSurveyDefinition, FeedbackSurveyQuestion, User } = db;
 
@@ -231,6 +237,75 @@ describe('Survey feedback service', () => {
     filtered.rows.forEach((row) => {
       expect(row.userRoles).toEqual(['Grants Specialist']);
     });
+  });
+
+  it('matches search text literally, including LIKE wildcards', async () => {
+    await saveFeedbackSurvey({
+      surveyId: survey.id,
+      responses: answers('yes', 'no', '100% useful'),
+      userId: user.id,
+    });
+
+    const literal = await getFeedbackSurveys({ surveyId: survey.id, q: '100%' });
+    expect(literal.count).toBe(1);
+
+    const wildcard = await getFeedbackSurveys({ surveyId: survey.id, q: '%' });
+    expect(wildcard.count).toBe(1);
+
+    const underscore = await getFeedbackSurveys({ surveyId: survey.id, q: '_' });
+    expect(underscore.count).toBe(0);
+  });
+
+  it('summarizes yes/no totals by month and lists filter options', async () => {
+    const { feedback } = await saveFeedbackSurvey({
+      surveyId: survey.id,
+      responses: answers('yes', 'no'),
+      userId: user.id,
+      regionId: 6,
+      userRoles: ['Summary Test Role'],
+    });
+    await saveFeedbackSurvey({
+      surveyId: survey.id,
+      responses: answers('yes', 'yes'),
+      userId: secondUser.id,
+      regionId: 6,
+      userRoles: ['Summary Test Role'],
+    });
+    await FeedbackSurvey.update(
+      { submittedAt: new Date('2026-01-15T12:00:00.000Z') },
+      { where: { id: feedback.map((f) => f.id) } }
+    );
+
+    const summary = await getFeedbackSurveySummary({ surveyId: survey.id });
+
+    expect(summary.totals).toEqual({ yes: 3, no: 1 });
+    const january = summary.byMonth.find((m) => m.month === '2026-01');
+    expect(january).toEqual({ month: '2026-01', yes: 1, no: 1 });
+    expect(summary.byMonth.reduce((sum, m) => sum + m.yes + m.no, 0)).toBe(4);
+    expect(summary.filterOptions.regionIds).toContain(6);
+    expect(summary.filterOptions.userRoles).toContain('Summary Test Role');
+
+    const noOnly = await getFeedbackSurveySummary({ surveyId: survey.id, response: 'no' });
+    expect(noOnly.totals).toEqual({ yes: 0, no: 1 });
+  });
+
+  it('exports matching feedback as CSV', async () => {
+    await saveFeedbackSurvey({
+      surveyId: survey.id,
+      responses: answers('yes', 'no', 'Has "quotes", and commas'),
+      userId: user.id,
+      regionId: 3,
+      userRoles: ['Grants Specialist'],
+    });
+
+    const csv = await getFeedbackSurveysCsv({ surveyId: survey.id, sortBy: 'response', sortDir: 'asc' });
+    const lines = csv.trim().split('\n');
+
+    expect(lines[0]).toBe('"Submitted","Region","User roles","Page ID","Question","Response","Comment"');
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toContain('"Region 3","Grants Specialist"');
+    expect(lines[1]).toContain('"First question?","Yes","Has ""quotes"", and commas"');
+    expect(lines[2]).toContain('"Second question?","No",""');
   });
 
   it('marks completion once per user and survey', async () => {

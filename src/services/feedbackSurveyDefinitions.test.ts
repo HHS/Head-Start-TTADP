@@ -139,7 +139,7 @@ describe('feedbackSurveyDefinitions service', () => {
     );
     await closeSurveyDefinition(closed.id);
 
-    // One submission = one row per question
+    // One submission = one row per question plus one completion for the user
     await FeedbackSurvey.bulkCreate(
       active.questions.map((q) => ({
         pageId: PAGE,
@@ -149,6 +149,12 @@ describe('feedbackSurveyDefinitions service', () => {
         submittedAt: new Date(),
       }))
     );
+    await FeedbackSurveyCompletion.create({
+      surveyId: active.id,
+      pageId: PAGE,
+      userId: user.id,
+      completedAt: new Date(),
+    });
 
     const { active: activeRows, closed: closedRows, pages } = await listSurveyDefinitions();
 

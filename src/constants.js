@@ -605,6 +605,7 @@ const FEATURE_FLAGS = [
   'tta_timeline',
   'recipient_tta_request',
   'tta_hours_provided_over_time',
+  'feedback_survey',
 ];
 
 const MAINTENANCE_CATEGORY = {

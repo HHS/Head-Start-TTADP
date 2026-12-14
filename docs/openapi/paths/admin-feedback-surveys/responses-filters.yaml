@@ -1,0 +1,48 @@
+# Shared query parameters for the feedback survey responses endpoints
+pageId:
+  in: query
+  name: pageId
+  schema:
+    type: string
+    enum: [qa-dashboard, activity-reports-landing, collaboration-reports-landing]
+surveyId:
+  in: query
+  name: surveyId
+  schema:
+    type: integer
+response:
+  in: query
+  name: response
+  schema:
+    type: string
+    enum: [yes, no]
+q:
+  in: query
+  name: q
+  description: Case-insensitive text match on comment or page ID
+  schema:
+    type: string
+    maxLength: 200
+regionId:
+  in: query
+  name: regionId
+  schema:
+    type: integer
+userRole:
+  in: query
+  name: userRole
+  schema:
+    type: string
+createdAtFrom:
+  in: query
+  name: createdAtFrom
+  schema:
+    type: string
+    format: date
+createdAtTo:
+  in: query
+  name: createdAtTo
+  description: Inclusive; must be on or after createdAtFrom
+  schema:
+    type: string
+    format: date

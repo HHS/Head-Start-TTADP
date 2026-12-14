@@ -37,7 +37,41 @@ const createSurveyDefinitionSchema = surveyDateRangeSchema.keys({
   question: Joi.string().trim().min(1).max(500).required(),
 });
 
+const FEEDBACK_SURVEY_SORT_FIELDS = ['submittedAt', 'createdAt', 'pageId', 'regionId', 'response'];
+
+const optionalDateOnly = Joi.string()
+  .pattern(/^\d{4}-\d{2}-\d{2}$/)
+  .messages({ 'string.pattern.base': '{#label} must be a YYYY-MM-DD date' });
+
+// Query string for the admin responses list, summary, and CSV export
+const feedbackSurveyResponsesQuerySchema = Joi.object({
+  pageId: Joi.string().valid(...Object.keys(FEEDBACK_SURVEY_PAGES)),
+  surveyId: Joi.number().integer().positive(),
+  response: Joi.string().valid('yes', 'no'),
+  q: Joi.string().trim().max(200),
+  regionId: Joi.number().integer().positive(),
+  userRole: Joi.string().trim().max(200),
+  createdAtFrom: optionalDateOnly.label('createdAtFrom'),
+  createdAtTo: optionalDateOnly.label('createdAtTo'),
+  sortBy: Joi.string()
+    .valid(...FEEDBACK_SURVEY_SORT_FIELDS)
+    .default('submittedAt'),
+  sortDir: Joi.string().valid('asc', 'desc').default('desc'),
+  limit: Joi.number().integer().min(1).max(1000).default(100),
+  offset: Joi.number().integer().min(0).default(0),
+  format: Joi.string().valid('json', 'csv').default('json'),
+})
+  .custom((value, helpers) => {
+    const { createdAtFrom, createdAtTo } = value;
+    if (createdAtFrom && createdAtTo && createdAtFrom > createdAtTo) {
+      return helpers.message({ custom: 'createdAtFrom must be before or equal to createdAtTo' });
+    }
+    return value;
+  });
+
 module.exports = feedbackSurveySchema;
 module.exports.MAX_COMMENT_LENGTH = MAX_COMMENT_LENGTH;
 module.exports.surveyDateRangeSchema = surveyDateRangeSchema;
 module.exports.createSurveyDefinitionSchema = createSurveyDefinitionSchema;
+module.exports.feedbackSurveyResponsesQuerySchema = feedbackSurveyResponsesQuerySchema;
+module.exports.FEEDBACK_SURVEY_SORT_FIELDS = FEEDBACK_SURVEY_SORT_FIELDS;

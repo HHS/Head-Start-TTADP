@@ -232,6 +232,34 @@ describe('QA Dashboard page', () => {
     });
   });
 
+  it('hides the feedback survey without the feedback_survey flag', async () => {
+    renderQADashboard();
+
+    expect(await screen.findByText('Quality assurance dashboard')).toBeVisible();
+    expect(fetchMock.called('begin:/api/feedback/survey/active')).toBe(false);
+    expect(
+      screen.queryByRole('button', { name: /was this page helpful\?/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows the feedback survey with the feedback_survey flag', async () => {
+    fetchMock.get('/api/feedback/survey/active?pageId=qa-dashboard', {
+      pageId: 'qa-dashboard',
+      survey: {
+        id: 1,
+        pageId: 'qa-dashboard',
+        endDate: null,
+        questions: [{ id: 1, questionText: 'Did you find this page helpful?', order: 1 }],
+      },
+      completed: false,
+    });
+    renderQADashboard({ ...defaultUser, flags: ['feedback_survey'] });
+
+    expect(
+      await screen.findByRole('button', { name: /was this page helpful\?/i })
+    ).toBeInTheDocument();
+  });
+
   it('only offers the supported filters', async () => {
     renderQADashboard();
 

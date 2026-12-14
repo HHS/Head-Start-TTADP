@@ -13,7 +13,6 @@ import FilterPanel from '../../components/filter/FilterPanel';
 import LandingMessage from '../../components/LandingMessage';
 import NewActivityReportButton from '../../components/NewActivityReportButton';
 import RegionPermissionModal from '../../components/RegionPermissionModal';
-import SurveyDebugControls from '../../components/SurveyDebugControls';
 import FilterContext from '../../FilterContext';
 import { downloadReports, getReportAlerts } from '../../fetchers/activityReports';
 import { submitSurveyFeedback } from '../../fetchers/feedback';
@@ -81,7 +80,6 @@ function Landing() {
   const [alertReportsCount, setAlertReportsCount] = useState(0);
   const [isDownloadingAlerts, setIsDownloadingAlerts] = useState(false);
   const [downloadAlertsError, setDownloadAlertsError] = useState(false);
-  const [surveyRefreshKey, setSurveyRefreshKey] = useState(0);
   const downloadAllAlertsButtonRef = useRef();
 
   const appliedRegionNumber = getAppliedRegion(filters);
@@ -211,10 +209,6 @@ function Landing() {
     return filterConfig;
   }, [hasMultipleRegions, user]);
 
-  const handleShowSurvey = useCallback(() => {
-    setSurveyRefreshKey((previous) => previous + 1);
-  }, []);
-
   return (
     <>
       <Helmet>
@@ -229,7 +223,6 @@ function Landing() {
           }
         />
         <LandingMessage />
-        <SurveyDebugControls onShowSurvey={handleShowSurvey} />
         <Grid row gap>
           <Grid col={12} className="display-flex flex-wrap">
             <h1 className="landing margin-top-0 margin-bottom-3 margin-right-2">{`Activity reports - ${regionLabel()}`}</h1>
@@ -294,11 +287,7 @@ function Landing() {
             setResetPagination={setResetPagination}
           />
         </FilterContext.Provider>
-        <FeedbackSurvey
-          key={`activity-reports-landing-${surveyRefreshKey}`}
-          pageId="activity-reports-landing"
-          onSubmit={submitSurveyFeedback}
-        />
+        <FeedbackSurvey pageId="activity-reports-landing" onSubmit={submitSurveyFeedback} />
       </>
     </>
   );

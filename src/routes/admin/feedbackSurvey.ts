@@ -1,152 +1,67 @@
-import express, { Request, Response } from 'express';
-import transactionWrapper from '../transactionWrapper';
+import express, { type Request, type Response } from 'express';
+import httpCodes from 'http-codes';
 import { handleError } from '../../lib/apiErrorHandler';
-import { getFeedbackSurveys } from '../../services/feedbackSurvey';
+import { feedbackSurveyResponsesQuerySchema } from '../../models/schemas/feedbackSurvey';
+import {
+  getFeedbackSurveySummary,
+  getFeedbackSurveys,
+  getFeedbackSurveysCsv,
+} from '../../services/feedbackSurvey';
+import transactionWrapper from '../transactionWrapper';
 
 const namespace = 'ADMIN:FEEDBACK_SURVEY';
 const logContext = { namespace };
 
-type SortBy = 'submittedAt' | 'createdAt' | 'pageId' | 'regionId' | 'response';
-type SortDir = 'asc' | 'desc';
-
-type FeedbackSurveyQuery = {
-  pageId?: string;
-  surveyId?: string;
-  response?: 'yes' | 'no';
-  q?: string;
-  regionId?: string;
-  userRole?: string;
-  createdAtFrom?: string;
-  createdAtTo?: string;
-  sortBy?: SortBy;
-  sortDir?: SortDir;
-  limit?: string;
-  offset?: string;
-};
-
-function isValidDateFilter(value?: string) {
-  if (!value) {
-    return true;
+function validateQuery(req: Request, res: Response) {
+  const { error, value } = feedbackSurveyResponsesQuerySchema.validate(req.query, {
+    allowUnknown: false,
+  });
+  if (error) {
+    res.status(httpCodes.BAD_REQUEST).json({ error: error.message });
+    return null;
   }
-
-  const validDatePattern = /^\d{4}-\d{2}-\d{2}$/;
-  if (!validDatePattern.test(value)) {
-    return false;
-  }
-
-  const parsed = new Date(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(parsed.getTime());
+  return value;
 }
 
 export async function listFeedbackSurveys(req: Request, res: Response) {
   try {
-    const {
-      pageId,
-      surveyId,
-      response,
-      q,
-      regionId,
-      userRole,
-      createdAtFrom,
-      createdAtTo,
-      sortBy,
-      sortDir,
-      limit,
-      offset,
-    } = req.query as FeedbackSurveyQuery;
-
-    const parsedLimit = Number(limit || 100);
-    const parsedOffset = Number(offset || 0);
-
-    if (Number.isNaN(parsedLimit) || parsedLimit < 1 || parsedLimit > 1000) {
-      return res.status(400).json({
-        error: 'limit must be a number between 1 and 1000',
-      });
+    const query = validateQuery(req, res);
+    if (!query) {
+      return;
     }
 
-    if (Number.isNaN(parsedOffset) || parsedOffset < 0 || !Number.isInteger(parsedOffset)) {
-      return res.status(400).json({
-        error: 'offset must be a non-negative integer',
-      });
+    const { format, ...filters } = query;
+
+    if (format === 'csv') {
+      res.type('text/csv');
+      res.send(await getFeedbackSurveysCsv(filters));
+      return;
     }
 
-    if (!isValidDateFilter(createdAtFrom) || !isValidDateFilter(createdAtTo)) {
-      return res.status(400).json({
-        error: 'createdAtFrom and createdAtTo must be valid dates in YYYY-MM-DD format',
-      });
-    }
-
-    let parsedRegionId: number | undefined;
-    if (regionId !== undefined && regionId !== '') {
-      parsedRegionId = Number(regionId);
-
-      if (!Number.isInteger(parsedRegionId) || parsedRegionId < 1) {
-        return res.status(400).json({
-          error: 'regionId must be a positive integer',
-        });
-      }
-    }
-
-    let parsedSurveyId: number | undefined;
-    if (surveyId !== undefined && surveyId !== '') {
-      parsedSurveyId = Number(surveyId);
-
-      if (!Number.isInteger(parsedSurveyId) || parsedSurveyId < 1) {
-        return res.status(400).json({
-          error: 'surveyId must be a positive integer',
-        });
-      }
-    }
-
-    if (createdAtFrom && createdAtTo && createdAtFrom > createdAtTo) {
-      return res.status(400).json({
-        error: 'createdAtFrom must be before or equal to createdAtTo',
-      });
-    }
-
-    const results = await getFeedbackSurveys({
-      pageId,
-      surveyId: parsedSurveyId,
-      response,
-      q,
-      regionId: parsedRegionId,
-      userRole,
-      createdAtFrom,
-      createdAtTo,
-      sortBy,
-      sortDir,
-      limit: parsedLimit,
-      offset: parsedOffset,
-    });
-
-    const normalizedResults = results.rows.map((row: unknown) => {
-      const plainRow = typeof (
-        row as { get?: (args: { plain: boolean }) => unknown }
-      ).get === 'function'
-        ? (
-          row as {
-            get: (args: { plain: boolean }) => Record<string, unknown>;
-          }
-        ).get({ plain: true })
-        : (row as Record<string, unknown>);
-
-      return {
-        ...plainRow,
-      };
-    });
-
-    return res.status(200).json({
-      rows: normalizedResults,
-      total: results.count,
-    });
+    const { rows, count } = await getFeedbackSurveys(filters);
+    res.status(httpCodes.OK).json({ rows, total: count });
   } catch (err) {
-    await handleError(req, res, err as Error, logContext);
-    return undefined;
+    await handleError(req, res, err, logContext);
+  }
+}
+
+export async function feedbackSurveySummary(req: Request, res: Response) {
+  try {
+    const query = validateQuery(req, res);
+    if (!query) {
+      return;
+    }
+
+    const { format, sortBy, sortDir, limit, offset, ...filters } = query;
+    res.status(httpCodes.OK).json(await getFeedbackSurveySummary(filters));
+  } catch (err) {
+    await handleError(req, res, err, logContext);
   }
 }
 
 const router = express.Router();
 
 router.get('/', transactionWrapper(listFeedbackSurveys));
+router.get('/summary', transactionWrapper(feedbackSurveySummary));
 
 export default router;

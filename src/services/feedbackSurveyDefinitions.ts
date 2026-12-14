@@ -1,10 +1,10 @@
 import moment from 'moment-timezone';
-import { Op } from 'sequelize';
+import { col, fn, Op } from 'sequelize';
 import { FEEDBACK_SURVEY_PAGES, FEEDBACK_SURVEY_STATUSES } from '../constants';
 import { auditLogger } from '../logger';
 import db from '../models';
 
-const { FeedbackSurveyDefinition, FeedbackSurveyQuestion, FeedbackSurveyCompletion, sequelize } = db;
+const { FeedbackSurveyDefinition, FeedbackSurveyQuestion, FeedbackSurveyCompletion } = db;
 
 const TIMEZONE = 'America/New_York';
 
@@ -107,40 +107,29 @@ function assertValidDates({ startDate, endDate }: SurveyWindow) {
 }
 
 export async function listSurveyDefinitions() {
-  const surveys = await FeedbackSurveyDefinition.findAll({
-    attributes: [
-      'id',
-      'pageId',
-      'startDate',
-      'endDate',
-      'status',
-      'closedAt',
-      'createdAt',
-      [
-        // Every submission answers every question, so answers to the first question = submissions
-        sequelize.literal(`(
-          SELECT COUNT(*) FROM "FeedbackSurveys" fs
-          WHERE fs."questionId" = (
-            SELECT q.id FROM "FeedbackSurveyQuestions" q
-            WHERE q."surveyId" = "FeedbackSurveyDefinition"."id"
-            ORDER BY q."order" ASC LIMIT 1
-          )
-        )`),
-        'responseCount',
+  const [surveys, completionCounts] = await Promise.all([
+    FeedbackSurveyDefinition.findAll({
+      attributes: ['id', 'pageId', 'startDate', 'endDate', 'status', 'closedAt', 'createdAt'],
+      include: [questionInclude],
+      order: [
+        ['startDate', 'DESC'],
+        ['id', 'DESC'],
+        [{ model: FeedbackSurveyQuestion, as: 'questions' }, 'order', 'ASC'],
       ],
-    ],
-    include: [questionInclude],
-    order: [
-      ['startDate', 'DESC'],
-      ['id', 'DESC'],
-      [{ model: FeedbackSurveyQuestion, as: 'questions' }, 'order', 'ASC'],
-    ],
-  });
+    }),
+    // Each submission records one completion per user, so completions = submissions
+    FeedbackSurveyCompletion.findAll({
+      attributes: ['surveyId', [fn('COUNT', col('id')), 'count']],
+      group: ['surveyId'],
+      raw: true,
+    }) as Promise<{ surveyId: number; count: string }[]>,
+  ]);
 
-  const rows = surveys.map((survey) => {
-    const json = survey.toJSON();
-    return { ...json, responseCount: Number(json.responseCount) };
-  });
+  const countsBySurvey = new Map(completionCounts.map(({ surveyId, count }) => [surveyId, Number(count)]));
+  const rows = surveys.map((survey) => ({
+    ...survey.toJSON(),
+    responseCount: countsBySurvey.get(survey.id) ?? 0,
+  }));
 
   return {
     active: rows.filter((s) => s.status === FEEDBACK_SURVEY_STATUSES.ACTIVE),

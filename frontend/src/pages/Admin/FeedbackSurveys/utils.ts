@@ -26,3 +26,15 @@ export const apiErrorMessage = (err: unknown, fallback: string): string => {
   const data = (err as { data?: { error?: string } })?.data;
   return data?.error || fallback;
 };
+
+export const formatSubmittedDate = (value: string | null | undefined): string =>
+  value && moment(value).isValid() ? moment(value).format(DATE_DISPLAY_FORMAT) : '--';
+
+export const formatRegion = (regionId: number | null | undefined): string =>
+  regionId ? `Region ${regionId}` : '--';
+
+export const formatResponse = (response: string | null | undefined): string => {
+  if (response === 'yes') return 'Yes';
+  if (response === 'no') return 'No';
+  return '--';
+};

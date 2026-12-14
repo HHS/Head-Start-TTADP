@@ -53,8 +53,17 @@ export default (sequelize, DataTypes) => {
       });
 
       User.hasMany(models.CommunicationLog, { foreignKey: 'userId', as: 'communicationLogs' });
+
       // User can belong to a national center through a national center user.
       User.hasMany(models.NationalCenterUser, { foreignKey: 'userId', as: 'nationalCenterUsers' });
+      User.hasMany(models.FeedbackSurveyCompletion, {
+        foreignKey: 'userId',
+        as: 'feedbackSurveyCompletions',
+      });
+      User.hasMany(models.FeedbackSurveyDefinition, {
+        foreignKey: 'createdBy',
+        as: 'createdFeedbackSurveys',
+      });
       User.belongsToMany(models.NationalCenter, {
         through: models.NationalCenterUser,
         foreignKey: 'userId',

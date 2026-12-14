@@ -1,46 +1,25 @@
 import type { Request, Response } from 'express';
-import { auditLogger } from '../../logger';
+import httpCodes from 'http-codes';
+import handleErrors from '../../lib/apiErrorHandler';
+import { currentUserId } from '../../services/currentUser';
 import saveFeedbackSurveyService, {
   markFeedbackSurveyCompleted,
   type SurveyAnswerInput,
 } from '../../services/feedbackSurvey';
 import { FeedbackSurveyDefinitionError, getActiveSurveyForPage } from '../../services/feedbackSurveyDefinitions';
 
+const namespace = 'SERVICE:FEEDBACK-SURVEY';
+const logContext = { namespace };
+
 type FeedbackBody = {
-  surveyId?: number;
-  responses?: SurveyAnswerInput[];
+  surveyId: number;
+  responses: SurveyAnswerInput[];
 };
-
-type FeedbackRequestData = {
-  body: FeedbackBody;
-  session?: {
-    userId?: number;
-  };
-  logger?: {
-    error?: (...args: unknown[]) => void;
-  };
-};
-
-function logError(reqData: FeedbackRequestData, message: string, error: unknown) {
-  if (reqData?.logger && typeof reqData.logger.error === 'function') {
-    reqData.logger.error(message, error);
-  } else {
-    auditLogger.error(message, error);
-  }
-}
 
 export async function submitSurveyFeedback(req: Request, res: Response) {
-  const reqData = req as Request & FeedbackRequestData;
-
   try {
-    const { surveyId, responses } = reqData.body;
-    const userId = reqData.session?.userId;
-
-    if (!userId) {
-      return res.status(401).json({
-        error: 'User must be authenticated to submit feedback',
-      });
-    }
+    const { surveyId, responses } = req.body as FeedbackBody;
+    const userId = await currentUserId(req, res);
 
     // Submission time is always set server-side so clients cannot skew survey analytics
     const submittedAt = new Date().toISOString();
@@ -59,59 +38,37 @@ export async function submitSurveyFeedback(req: Request, res: Response) {
       timestamp: submittedAt,
     });
 
-    return res.status(201).json({
+    return res.status(httpCodes.CREATED).json({
       success: true,
       feedbackIds: feedback.map((f) => f.id),
     });
-  } catch (error: unknown) {
+  } catch (error) {
     if (error instanceof FeedbackSurveyDefinitionError) {
       return res.status(error.status).json({ error: error.message });
     }
-
-    logError(reqData, 'Error submitting survey feedback:', error);
-    return res.status(500).json({
-      error: 'Failed to submit feedback',
-    });
+    return handleErrors(req, res, error, logContext);
   }
 }
 
 export async function getActiveSurvey(req: Request, res: Response) {
-  const reqData = req as Request &
-    FeedbackRequestData & {
-      query: {
-        pageId?: string;
-      };
-    };
-
   try {
-    const { pageId } = reqData.query;
-    const userId = reqData.session?.userId;
+    const { pageId } = req.query;
 
     if (!pageId || typeof pageId !== 'string') {
-      return res.status(400).json({
+      return res.status(httpCodes.BAD_REQUEST).json({
         error: 'Missing required query parameter: pageId is required',
       });
     }
 
-    if (!userId) {
-      return res.status(401).json({
-        error: 'User must be authenticated to check survey status',
-      });
-    }
-
+    const userId = await currentUserId(req, res);
     const { survey, completed } = await getActiveSurveyForPage(pageId, userId);
 
-    return res.status(200).json({
+    return res.status(httpCodes.OK).json({
       pageId,
       survey,
       completed,
     });
-  } catch (error: unknown) {
-    logError(reqData, 'Error fetching active survey:', error);
-    return res.status(500).json({
-      error: 'Failed to fetch active survey',
-    });
+  } catch (error) {
+    return handleErrors(req, res, error, logContext);
   }
 }
-
-export default submitSurveyFeedback;

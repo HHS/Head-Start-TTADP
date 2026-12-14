@@ -1,14 +1,21 @@
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import {
+  render as rtlRender, screen, waitFor, within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import FeedbackSurvey from '../FeedbackSurvey';
 import { getActiveFeedbackSurvey } from '../../fetchers/feedback';
+import UserContext from '../../UserContext';
 
 jest.mock('../../fetchers/feedback', () => ({
   getActiveFeedbackSurvey: jest.fn(),
 }));
 
-const ALWAYS_SHOW_SURVEY_KEY = 'ttahub:alwaysShowFeedbackSurvey';
+const FLAGGED_USER = { id: 1, permissions: [], flags: ['feedback_survey'] };
+
+const render = (ui, user = FLAGGED_USER) => rtlRender(
+  <UserContext.Provider value={{ user }}>{ui}</UserContext.Provider>,
+);
 
 const SURVEY = {
   id: 7,
@@ -40,8 +47,6 @@ describe('FeedbackSurvey', () => {
     jest.clearAllMocks();
     getActiveFeedbackSurvey.mockResolvedValue({ survey: SURVEY, completed: false });
     jest.useRealTimers();
-    window.history.pushState({}, '', '/');
-    window.localStorage.removeItem(ALWAYS_SHOW_SURVEY_KEY);
   });
 
   it('shows the lower-right trigger button when a survey is active', async () => {
@@ -61,12 +66,31 @@ describe('FeedbackSurvey', () => {
   });
 
   it('does not render when the active survey lookup fails', async () => {
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     getActiveFeedbackSurvey.mockRejectedValue(new Error('nope'));
 
     render(<FeedbackSurvey {...defaultProps} />);
 
-    await waitFor(() => expect(getActiveFeedbackSurvey).toHaveBeenCalled());
+    await waitFor(() => expect(consoleErrorSpy).toHaveBeenCalled());
     expect(screen.queryByRole('button', { name: /was this page helpful\?/i })).not.toBeInTheDocument();
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('does not fetch or render without the feedback_survey flag', async () => {
+    render(<FeedbackSurvey {...defaultProps} />, { id: 2, permissions: [], flags: [] });
+
+    expect(getActiveFeedbackSurvey).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /was this page helpful\?/i })).not.toBeInTheDocument();
+  });
+
+  it('renders for admins without the feedback_survey flag', async () => {
+    render(<FeedbackSurvey {...defaultProps} />, {
+      id: 3,
+      permissions: [{ regionId: 14, scopeId: 2 }],
+      flags: [],
+    });
+
+    expect(await screen.findByRole('button', { name: /was this page helpful\?/i })).toBeInTheDocument();
   });
 
   it('renders every question with yes/no and its own comment box', async () => {
@@ -151,15 +175,6 @@ describe('FeedbackSurvey', () => {
     expect(screen.queryByRole('button', { name: /was this page helpful\?/i })).not.toBeInTheDocument();
   });
 
-  it('renders when completed is true and local override is set', async () => {
-    getActiveFeedbackSurvey.mockResolvedValue({ survey: SURVEY, completed: true });
-    window.localStorage.setItem(ALWAYS_SHOW_SURVEY_KEY, 'true');
-
-    render(<FeedbackSurvey {...defaultProps} />);
-
-    expect(await screen.findByRole('button', { name: /was this page helpful\?/i })).toBeInTheDocument();
-  });
-
   it('hides trigger after successful submission', async () => {
     const onSubmit = jest.fn().mockResolvedValue(undefined);
     render(<FeedbackSurvey pageId="test-dashboard" onSubmit={onSubmit} />);
@@ -176,7 +191,6 @@ describe('FeedbackSurvey', () => {
   });
 
   it('handles submission errors and keeps survey available', async () => {
-    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     const onSubmit = jest.fn().mockRejectedValue(new Error('Network error'));
 
     render(<FeedbackSurvey pageId="test-dashboard" onSubmit={onSubmit} />);
@@ -186,40 +200,9 @@ describe('FeedbackSurvey', () => {
     await userEvent.click(screen.getByRole('button', { name: /^submit$/i }));
 
     await waitFor(() => {
-      expect(consoleErrorSpy).toHaveBeenCalled();
       expect(screen.getByRole('button', { name: /was this page helpful\?/i, hidden: true })).toBeInTheDocument();
       expect(screen.getByText('Failed to submit survey, please try again later.')).toBeInTheDocument();
     });
-
-    consoleErrorSpy.mockRestore();
-  });
-
-  it('clears the show-survey override after submission so the survey stays hidden', async () => {
-    window.localStorage.setItem(ALWAYS_SHOW_SURVEY_KEY, 'true');
-    const onSubmit = jest.fn().mockResolvedValue(undefined);
-
-    render(<FeedbackSurvey pageId="test-dashboard" onSubmit={onSubmit} />);
-
-    await openSurvey();
-    await answerAll();
-    await userEvent.click(screen.getByRole('button', { name: /^submit$/i }));
-
-    expect(await screen.findByRole('button', { name: /submitted/i })).toBeInTheDocument();
-    expect(window.localStorage.getItem(ALWAYS_SHOW_SURVEY_KEY)).toBeNull();
-
-    await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /was this page helpful\?/i })).not.toBeInTheDocument();
-    }, { timeout: 2200 });
-  });
-
-  it('stays hidden on the next load after it was answered with the override', async () => {
-    // Server reports completion and the override was cleared by the submission
-    getActiveFeedbackSurvey.mockResolvedValue({ survey: SURVEY, completed: true });
-
-    render(<FeedbackSurvey {...defaultProps} />);
-
-    await waitFor(() => expect(getActiveFeedbackSurvey).toHaveBeenCalled());
-    expect(screen.queryByRole('button', { name: /was this page helpful\?/i })).not.toBeInTheDocument();
   });
 
   describe('end date card', () => {

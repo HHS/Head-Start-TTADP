@@ -1,6 +1,6 @@
 /* eslint-disable jest/no-export */
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SCOPE_IDS } from '@ttahub/common';
 import fetchMock from 'fetch-mock';
@@ -147,7 +147,23 @@ describe('Landing Page', () => {
     expect(await screen.findByRole('heading', { name: /Activity reports - /i })).toBeVisible();
   });
 
-  test('displays feedback survey on landing page', async () => {
+  test('hides the feedback survey without the feedback_survey flag', async () => {
+    await screen.findByRole('heading', { name: /Activity reports - /i });
+    expect(
+      screen.queryByRole('button', { name: /was this page helpful\?/i })
+    ).not.toBeInTheDocument();
+    expect(
+      fetchMock.called('/api/feedback/survey/active?pageId=activity-reports-landing')
+    ).toBe(false);
+  });
+
+  test('displays feedback survey on landing page with the feedback_survey flag', async () => {
+    cleanup();
+    renderLanding({
+      name: 'test@test.com',
+      flags: ['feedback_survey'],
+      permissions: [{ scopeId: 3, regionId: 1 }],
+    });
     expect(await screen.findByRole('button', { name: /was this page helpful\?/i })).toBeVisible();
   });
 

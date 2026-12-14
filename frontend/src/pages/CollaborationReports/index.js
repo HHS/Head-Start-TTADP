@@ -6,7 +6,6 @@ import FilterPanelContainer from '../../components/filter/FilterPanelContainer';
 import LandingMessage from '../../components/LandingMessage';
 import NewReportButton from '../../components/NewReportButton';
 import RegionPermissionModal from '../../components/RegionPermissionModal';
-import SurveyDebugControls from '../../components/SurveyDebugControls';
 import { submitSurveyFeedback } from '../../fetchers/feedback';
 import FilterContext from '../../FilterContext';
 import useFilters from '../../hooks/useFilters';
@@ -24,8 +23,6 @@ const FILTER_QUERY_KEYS = ['collabReportAlerts', 'collabReportsTable'].map(
 
 const CollabReportsContent = () => {
   const { user } = useContext(UserContext);
-  const [surveyRefreshKey, setSurveyRefreshKey] = useState(0);
-
   const [resetPagination, setResetPagination] = useState(false);
   const onFiltersChange = useCallback(() => setResetPagination(true), []);
   const {
@@ -65,10 +62,6 @@ const CollabReportsContent = () => {
   const regionLabel = `your region${defaultRegion === 14 || hasMultipleRegions ? 's' : ''}`;
   const inProgressCollabEmptyMsg = 'You have no Collaboration Reports in progress.';
   const approvedCollabEmptyMsg = 'You have no approved Collaboration Reports.';
-  const handleShowSurvey = useCallback(() => {
-    setSurveyRefreshKey((previous) => previous + 1);
-  }, []);
-
   return (
     <div className="ttahub-dashboard">
       <Helmet>
@@ -83,7 +76,6 @@ const CollabReportsContent = () => {
         }
       />
       <LandingMessage linkBase="/collaboration-reports/" />
-      <SurveyDebugControls onShowSurvey={handleShowSurvey} />
       <div className="collab-report-header margin-top-0 margin-bottom-3 flex-column flex-align-start display-flex">
         <h1 className="landing tablet:margin-right-2 margin-bottom-0">
           {`Collaboration reports - ${regionLabel}`}
@@ -120,11 +112,7 @@ const CollabReportsContent = () => {
         resetPagination={resetPagination}
         setResetPagination={setResetPagination}
       />
-      <FeedbackSurvey
-        key={`collaboration-reports-landing-${surveyRefreshKey}`}
-        pageId="collaboration-reports-landing"
-        onSubmit={submitSurveyFeedback}
-      />
+      <FeedbackSurvey pageId="collaboration-reports-landing" onSubmit={submitSurveyFeedback} />
     </div>
   );
 };

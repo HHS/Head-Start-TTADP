@@ -7,33 +7,37 @@ export const getUsers = async () => {
   return users.json();
 };
 
-export const getFeedbackSurveys = async (params = {}) => {
-  const query = new URLSearchParams();
+const feedbackSurveysUrl = join('/', 'api', 'admin', 'feedback-surveys');
 
+// Drops empty filter values so the API only sees the filters that are set
+const feedbackSurveysQuery = (params = {}) => {
+  const query = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== '') {
       query.append(key, value);
     }
   });
+  const queryString = query.toString();
+  return queryString ? `?${queryString}` : '';
+};
 
-  const url = query.toString()
-    ? join('/', 'api', 'admin', 'feedback-surveys').concat(`?${query.toString()}`)
-    : join('/', 'api', 'admin', 'feedback-surveys');
+export const getFeedbackSurveys = async (params = {}) => {
+  const response = await get(`${feedbackSurveysUrl}${feedbackSurveysQuery(params)}`);
+  return response.json();
+};
 
-  const feedback = await get(url);
-  const payload = await feedback.json();
+export const getFeedbackSurveysCsv = async (params = {}) => {
+  const response = await get(
+    `${feedbackSurveysUrl}${feedbackSurveysQuery({ ...params, format: 'csv' })}`
+  );
+  return response.blob();
+};
 
-  if (Array.isArray(payload)) {
-    return {
-      rows: payload,
-      total: payload.length,
-    };
-  }
-
-  return {
-    rows: payload.rows || [],
-    total: payload.total || 0,
-  };
+export const getFeedbackSurveySummary = async (params = {}) => {
+  const response = await get(
+    `${join(feedbackSurveysUrl, 'summary')}${feedbackSurveysQuery(params)}`
+  );
+  return response.json();
 };
 
 export const getFeatures = async () => {

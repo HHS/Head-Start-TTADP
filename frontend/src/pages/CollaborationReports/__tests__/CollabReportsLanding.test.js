@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import fetchMock from 'fetch-mock';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import UserContext from '../../../UserContext';
@@ -63,6 +64,8 @@ describe('CollabReportsLanding', () => {
     jest.clearAllMocks();
     useFilters.default.mockReturnValue(mockUseFiltersReturn);
   });
+
+  afterEach(() => fetchMock.restore());
 
   const renderComponent = (userOverrides = {}) => {
     const user = { ...mockUser, ...userOverrides };
@@ -167,5 +170,32 @@ describe('CollabReportsLanding', () => {
     const newReportText = document.querySelector('.smart-hub--new-report');
     expect(newReportText).toBeInTheDocument();
     expect(newReportText).toHaveTextContent('New Collaboration Report');
+  });
+
+  test('does not render the feedback survey without the feedback_survey flag', () => {
+    renderComponent();
+
+    expect(fetchMock.called('begin:/api/feedback/survey/active')).toBe(false);
+    expect(
+      screen.queryByRole('button', { name: /was this page helpful\?/i })
+    ).not.toBeInTheDocument();
+  });
+
+  test('renders the feedback survey with the feedback_survey flag', async () => {
+    fetchMock.get('/api/feedback/survey/active?pageId=collaboration-reports-landing', {
+      pageId: 'collaboration-reports-landing',
+      survey: {
+        id: 1,
+        pageId: 'collaboration-reports-landing',
+        endDate: null,
+        questions: [{ id: 1, questionText: 'Did you find this page helpful?', order: 1 }],
+      },
+      completed: false,
+    });
+    renderComponent({ flags: ['feedback_survey'] });
+
+    expect(
+      await screen.findByRole('button', { name: /was this page helpful\?/i })
+    ).toBeInTheDocument();
   });
 });

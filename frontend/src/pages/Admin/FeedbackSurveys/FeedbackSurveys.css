@@ -1,0 +1,10 @@
+/* Start the charts and the table on new pages when the report is printed */
+.feedback-surveys__page-break {
+  break-before: page;
+}
+
+@media print {
+  .feedback-surveys__print-summary {
+    break-inside: avoid;
+  }
+}

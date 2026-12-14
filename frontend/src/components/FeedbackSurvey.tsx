@@ -1,29 +1,15 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { Alert, Button, Fieldset, Label, ModalToggleButton, Radio, Textarea } from '@trussworks/react-uswds';
+import type { ModalRef } from '@trussworks/react-uswds/lib/components/Modal/Modal';
 import moment from 'moment';
-import PropTypes from 'prop-types';
-import {
-  Alert,
-  Button,
-  Fieldset,
-  Label,
-  ModalToggleButton,
-  Radio,
-  Textarea,
-} from '@trussworks/react-uswds';
-import VanillaModal from './VanillaModal';
+import React, { useEffect, useRef, useState } from 'react';
 import { getActiveFeedbackSurvey } from '../fetchers/feedback';
-import {
-  ALWAYS_SHOW_SURVEY_KEY,
-  getFeedbackSurveyDebugFlag,
-  setFeedbackSurveyDebugFlag,
-} from '../utils/feedbackSurveyDebug';
+import useFetch from '../hooks/useFetch';
+import FeatureFlag from './FeatureFlag';
+import VanillaModal from './VanillaModal';
 import './FeedbackSurvey.scss';
 
-const MAX_COMMENT_LENGTH = 140;
-const SURVEY_STATUS = {
-  COMPLETED: 'completed',
-  SUBMITTED: 'submitted',
-};
+export const FEEDBACK_SURVEY_FLAG = 'feedback_survey';
+export const MAX_COMMENT_LENGTH = 140;
 
 const SUBMITTED_ANIMATION_DURATION_MS = 1200;
 const PULSE_START_MS = 450;
@@ -32,30 +18,69 @@ const PULSE_END_MS = 1650;
 // Decorative sparkles that burst from the top of the end date card; each is positioned in SCSS
 const SPARKLE_COUNT = 9;
 
-const RESPONSE_VALUES = {
-  NO: 'no',
-  YES: 'yes',
-};
+type SurveyResponse = 'yes' | 'no';
 
-function shouldAlwaysShowSurvey() {
-  return getFeedbackSurveyDebugFlag(ALWAYS_SHOW_SURVEY_KEY);
+interface SurveyQuestion {
+  id: number;
+  questionText: string;
+  order: number;
 }
 
-function FeedbackSurvey({ pageId, onSubmit }) {
-  const [surveyStatus, setSurveyStatus] = useState('pending');
-  const [survey, setSurvey] = useState(null);
+interface ActiveSurvey {
+  id: number;
+  pageId: string;
+  endDate: string | null;
+  questions: SurveyQuestion[];
+}
+
+interface ActiveSurveyResult {
+  survey: ActiveSurvey | null;
+  completed: boolean;
+}
+
+interface Answer {
+  response?: SurveyResponse;
+  comment?: string;
+}
+
+export interface SurveySubmission {
+  surveyId: number;
+  responses: { questionId: number; response: SurveyResponse; comment: string }[];
+}
+
+interface FeedbackSurveyProps {
+  pageId: string;
+  onSubmit: (submission: SurveySubmission) => Promise<unknown>;
+}
+
+type SubmitStatus = 'idle' | 'submitted' | 'done';
+
+const EMPTY_RESULT: ActiveSurveyResult = { survey: null, completed: true };
+
+function FeedbackSurveyContent({ pageId, onSubmit }: FeedbackSurveyProps) {
+  const { data, loading, error } = useFetch(
+    EMPTY_RESULT,
+    () => getActiveFeedbackSurvey(pageId),
+    [pageId],
+    'Unable to load feedback survey'
+  ) as { data: ActiveSurveyResult; loading: boolean; error: string };
+
+  const [submitStatus, setSubmitStatus] = useState<SubmitStatus>('idle');
   const [showPulse, setShowPulse] = useState(false);
   const [showEndDateCard, setShowEndDateCard] = useState(false);
-  // Keyed by question id: { response, comment }
-  const [answers, setAnswers] = useState({});
+  // Keyed by question id
+  const [answers, setAnswers] = useState<Record<number, Answer>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(false);
-  const modalRef = useRef(null);
+  const modalRef = useRef<ModalRef>(null);
 
-  const questions = survey ? survey.questions : [];
+  const { survey, completed } = data;
+  const questions = survey?.questions ?? [];
+  // Nothing to show when the page has no survey running or the user already answered it
+  const isReady = !loading && !error && questions.length > 0 && !completed && submitStatus === 'idle';
   const allAnswered = questions.length > 0 && questions.every((q) => answers[q.id]?.response);
 
-  const updateAnswer = (questionId, field, value) => {
+  const updateAnswer = (questionId: number, field: keyof Answer, value: string) => {
     setAnswers((prev) => ({
       ...prev,
       [questionId]: { ...prev[questionId], [field]: value },
@@ -63,46 +88,7 @@ function FeedbackSurvey({ pageId, onSubmit }) {
   };
 
   useEffect(() => {
-    let isMounted = true;
-
-    const checkSurveyStatus = async () => {
-      try {
-        const { survey: activeSurvey, completed } = await getActiveFeedbackSurvey(pageId);
-        if (!isMounted) {
-          return;
-        }
-
-        // Nothing to show when the page has no survey running or the user already answered it
-        if (!activeSurvey || !activeSurvey.questions?.length) {
-          setSurveyStatus(SURVEY_STATUS.COMPLETED);
-          return;
-        }
-
-        setSurvey(activeSurvey);
-
-        if (completed && !shouldAlwaysShowSurvey()) {
-          setSurveyStatus(SURVEY_STATUS.COMPLETED);
-          return;
-        }
-
-        setSurveyStatus('ready');
-      } catch (error) {
-        // Without a survey definition there are no questions to ask, so stay hidden.
-        if (isMounted) {
-          setSurveyStatus(SURVEY_STATUS.COMPLETED);
-        }
-      }
-    };
-
-    checkSurveyStatus();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [pageId]);
-
-  useEffect(() => {
-    if (surveyStatus !== 'ready') {
+    if (!isReady) {
       return undefined;
     }
 
@@ -117,26 +103,21 @@ function FeedbackSurvey({ pageId, onSubmit }) {
       clearTimeout(startPulseTimer);
       clearTimeout(stopPulseTimer);
     };
-  }, [surveyStatus]);
+  }, [isReady]);
 
   useEffect(() => {
-    if (surveyStatus !== SURVEY_STATUS.SUBMITTED) {
+    if (submitStatus !== 'submitted') {
       return undefined;
     }
 
-    const completionTimer = setTimeout(() => {
-      setSurveyStatus(SURVEY_STATUS.COMPLETED);
-    }, SUBMITTED_ANIMATION_DURATION_MS);
+    const completionTimer = setTimeout(() => setSubmitStatus('done'), SUBMITTED_ANIMATION_DURATION_MS);
+    return () => clearTimeout(completionTimer);
+  }, [submitStatus]);
 
-    return () => {
-      clearTimeout(completionTimer);
-    };
-  }, [surveyStatus]);
-
-  const handleSurveySubmit = async (event) => {
+  const handleSurveySubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!allAnswered || isSubmitting) {
+    if (!survey || !allAnswered || isSubmitting) {
       return;
     }
 
@@ -148,44 +129,50 @@ function FeedbackSurvey({ pageId, onSubmit }) {
         surveyId: survey.id,
         responses: questions.map((q) => ({
           questionId: q.id,
-          response: answers[q.id].response,
+          response: answers[q.id].response as SurveyResponse,
           comment: (answers[q.id].comment || '').trim(),
         })),
       });
 
-      modalRef.current?.toggleModal(false);
-      // The "Show survey" testing override is one-shot: once answered, the survey stays hidden
-      // until someone re-enables it
-      setFeedbackSurveyDebugFlag(ALWAYS_SHOW_SURVEY_KEY, false);
-      setSurveyStatus(SURVEY_STATUS.SUBMITTED);
-    } catch (error) {
+      modalRef.current?.toggleModal(undefined, false);
+      setSubmitStatus('submitted');
+    } catch {
       setSubmitError(true);
-      // eslint-disable-next-line no-console
-      console.error('Failed to submit feedback:', error);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  if (surveyStatus === SURVEY_STATUS.COMPLETED) {
-    return null;
-  }
-
-  if (surveyStatus !== 'ready' && surveyStatus !== SURVEY_STATUS.SUBMITTED) {
+  const isSubmitted = submitStatus === 'submitted';
+  if (!survey || (!isReady && !isSubmitted)) {
     return null;
   }
 
   // Surveys that close manually have no end date, so there is nothing to count down to
-  const endDateLabel = survey?.endDate ? moment(survey.endDate, 'YYYY-MM-DD').format('MM/DD/YYYY') : null;
+  const endDateLabel = survey.endDate ? moment(survey.endDate, 'YYYY-MM-DD').format('MM/DD/YYYY') : null;
   const endDateCardId = `survey-feedback-end-date-${pageId}`;
-  const showEndDate = Boolean(endDateLabel) && showEndDateCard && surveyStatus === 'ready';
+  const showEndDate = Boolean(endDateLabel) && showEndDateCard && !isSubmitted;
+
+  const triggerClasses = [
+    'usa-button',
+    'survey-feedback__trigger-button',
+    showPulse ? 'survey-feedback__trigger-button--pulse' : '',
+    isSubmitted ? 'survey-feedback__trigger-button--submitted' : '',
+    'margin-0',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <>
       <div className="survey-feedback__dock position-fixed right-2 bottom-2 display-flex flex-column flex-align-center">
         {showEndDate && (
           <div className="survey-feedback__end-date">
-            <span className="survey-feedback__sparkles" aria-hidden="true" data-testid="survey-feedback-sparkles">
+            <span
+              className="survey-feedback__sparkles"
+              aria-hidden="true"
+              data-testid="survey-feedback-sparkles"
+            >
               {Array.from({ length: SPARKLE_COUNT }, (_, index) => (
                 <span key={index} className="survey-feedback__sparkle" />
               ))}
@@ -194,9 +181,7 @@ function FeedbackSurvey({ pageId, onSubmit }) {
               id={endDateCardId}
               className="survey-feedback__end-date-card padding-x-105 padding-top-05 radius-top-md text-white text-bold font-sans-3xs"
             >
-              Ends on
-              {' '}
-              {endDateLabel}
+              Ends on {endDateLabel}
             </div>
           </div>
         )}
@@ -204,11 +189,11 @@ function FeedbackSurvey({ pageId, onSubmit }) {
           opener
           modalRef={modalRef}
           type="button"
-          className={`usa-button survey-feedback__trigger-button ${showPulse ? 'survey-feedback__trigger-button--pulse' : ''} ${surveyStatus === SURVEY_STATUS.SUBMITTED ? 'survey-feedback__trigger-button--submitted' : ''} margin-0`}
-          disabled={surveyStatus === SURVEY_STATUS.SUBMITTED}
+          className={triggerClasses}
+          disabled={isSubmitted}
           aria-describedby={showEndDate ? endDateCardId : undefined}
         >
-          {surveyStatus === SURVEY_STATUS.SUBMITTED ? 'Submitted' : 'Was this page helpful?'}
+          {isSubmitted ? 'Submitted' : 'Was this page helpful?'}
         </ModalToggleButton>
       </div>
 
@@ -219,14 +204,11 @@ function FeedbackSurvey({ pageId, onSubmit }) {
         className="survey-feedback__modal"
       >
         <p className="margin-top-0 margin-bottom-2 font-sans-sm">
-          Select &quot;Yes&quot; or &quot;No.&quot; Add additional comments if you
-          {' '}
-          would like to, then select &quot;Submit.&quot;
+          Select &quot;Yes&quot; or &quot;No.&quot; Add additional comments if you would like to, then
+          select &quot;Submit.&quot;
         </p>
         <p className="margin-top-0 margin-bottom-3 font-sans-xs text-base-dark">
-          A red asterisk (
-          <span className="text-secondary-vivid">*</span>
-          ) indicates a required field.
+          A red asterisk (<span className="text-secondary-vivid">*</span>) indicates a required field.
         </p>
 
         <form onSubmit={handleSurveySubmit} noValidate>
@@ -238,24 +220,22 @@ function FeedbackSurvey({ pageId, onSubmit }) {
             return (
               <Fieldset key={question.id} className="margin-top-0 margin-bottom-3">
                 <legend className="usa-legend margin-top-0 text-bold">
-                  {question.questionText}
-                  {' '}
-                  <span className="text-secondary-vivid">*</span>
+                  {question.questionText} <span className="text-secondary-vivid">*</span>
                 </legend>
                 <Radio
                   id={`survey-response-yes-${idSuffix}`}
                   name={`survey-response-${idSuffix}`}
                   label="Yes"
-                  value={RESPONSE_VALUES.YES}
-                  checked={answer.response === RESPONSE_VALUES.YES}
+                  value="yes"
+                  checked={answer.response === 'yes'}
                   onChange={(e) => updateAnswer(question.id, 'response', e.target.value)}
                 />
                 <Radio
                   id={`survey-response-no-${idSuffix}`}
                   name={`survey-response-${idSuffix}`}
                   label="No"
-                  value={RESPONSE_VALUES.NO}
-                  checked={answer.response === RESPONSE_VALUES.NO}
+                  value="no"
+                  checked={answer.response === 'no'}
                   onChange={(e) => updateAnswer(question.id, 'response', e.target.value)}
                 />
 
@@ -266,9 +246,8 @@ function FeedbackSurvey({ pageId, onSubmit }) {
                   Optional Comments
                 </Label>
                 <p className="margin-top-1 margin-bottom-1 font-sans-xs text-base-dark">
-                  Want to tell us more? Please do not put Personal Identifiable
-                  {' '}
-                  Information (PII) in this field.
+                  Want to tell us more? Please do not put Personal Identifiable Information (PII) in this
+                  field.
                 </p>
                 <Textarea
                   id={`feedback-comment-${idSuffix}`}
@@ -279,16 +258,14 @@ function FeedbackSurvey({ pageId, onSubmit }) {
                   aria-describedby={`char-count-${idSuffix}`}
                 />
                 <div id={`char-count-${idSuffix}`} className="font-sans-sm text-base margin-top-1">
-                  {MAX_COMMENT_LENGTH - comment.length}
-                  {' '}
-                  characters remaining
+                  {MAX_COMMENT_LENGTH - comment.length} characters remaining
                 </div>
               </Fieldset>
             );
           })}
 
           {submitError && (
-            <Alert type="error" role="alert" className="margin-top-2 margin-bottom-2">
+            <Alert type="error" role="alert" headingLevel="h4" slim className="margin-top-2 margin-bottom-2">
               Failed to submit survey, please try again later.
             </Alert>
           )}
@@ -302,9 +279,14 @@ function FeedbackSurvey({ pageId, onSubmit }) {
   );
 }
 
-FeedbackSurvey.propTypes = {
-  pageId: PropTypes.string.isRequired,
-  onSubmit: PropTypes.func.isRequired,
-};
-
-export default FeedbackSurvey;
+/**
+ * Floating "Was this page helpful?" survey for a page. Renders nothing unless the user has the
+ * feedback_survey feature flag (admins always do) and the page has an active survey they have not answered.
+ */
+export default function FeedbackSurvey(props: FeedbackSurveyProps) {
+  return (
+    <FeatureFlag flag={FEEDBACK_SURVEY_FLAG}>
+      <FeedbackSurveyContent {...props} />
+    </FeatureFlag>
+  );
+}

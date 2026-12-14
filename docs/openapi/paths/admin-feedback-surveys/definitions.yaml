@@ -1,6 +1,7 @@
 get:
   tags:
     - admin
+  summary: List feedback surveys
   operationId: listFeedbackSurveyDefinitions
   description: Lists feedback surveys split into active (including scheduled) and closed, plus the pages a survey can show on.
   responses:
@@ -28,6 +29,7 @@ get:
 post:
   tags:
     - admin
+  summary: Create a feedback survey
   operationId: createFeedbackSurveyDefinition
   description: >
     Creates an active feedback survey with one question, answered with yes/no and an optional comment.

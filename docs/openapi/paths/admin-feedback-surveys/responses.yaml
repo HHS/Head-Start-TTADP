@@ -1,0 +1,99 @@
+get:
+  tags:
+    - admin
+  summary: List feedback survey responses
+  operationId: listFeedbackSurveyResponses
+  description: Lists feedback survey answers (one row per answered question), or every matching row as CSV when format=csv.
+  parameters:
+    - $ref: './responses-filters.yaml#/pageId'
+    - $ref: './responses-filters.yaml#/surveyId'
+    - $ref: './responses-filters.yaml#/response'
+    - $ref: './responses-filters.yaml#/q'
+    - $ref: './responses-filters.yaml#/regionId'
+    - $ref: './responses-filters.yaml#/userRole'
+    - $ref: './responses-filters.yaml#/createdAtFrom'
+    - $ref: './responses-filters.yaml#/createdAtTo'
+    - in: query
+      name: sortBy
+      schema:
+        type: string
+        enum: [submittedAt, createdAt, pageId, regionId, response]
+        default: submittedAt
+    - in: query
+      name: sortDir
+      schema:
+        type: string
+        enum: [asc, desc]
+        default: desc
+    - in: query
+      name: limit
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000
+        default: 100
+    - in: query
+      name: offset
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    - in: query
+      name: format
+      schema:
+        type: string
+        enum: [json, csv]
+        default: json
+  responses:
+    200:
+      description: A page of rows with the total match count, or a CSV of all matches
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              total:
+                type: integer
+              rows:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: integer
+                    surveyId:
+                      type: integer
+                    questionId:
+                      type: integer
+                    pageId:
+                      type: string
+                    regionId:
+                      type: integer
+                      nullable: true
+                    userRoles:
+                      type: array
+                      items:
+                        type: string
+                    response:
+                      type: string
+                      enum: [yes, no]
+                    comment:
+                      type: string
+                      nullable: true
+                    submittedAt:
+                      type: string
+                      format: date-time
+                    question:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        questionText:
+                          type: string
+        text/csv:
+          schema:
+            type: string
+    400:
+      description: Invalid query parameter
+    403:
+      description: User is not an admin

@@ -30,11 +30,11 @@ export default (sequelize, DataTypes) => {
     },
     surveyId: {
       type: DataTypes.INTEGER,
-      allowNull: true,
+      allowNull: false,
     },
     questionId: {
       type: DataTypes.INTEGER,
-      allowNull: true,
+      allowNull: false,
     },
     response: {
       type: DataTypes.ENUM('yes', 'no'),

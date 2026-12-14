@@ -32,16 +32,16 @@ $survey-sparkle-ms: 2400ms;
   &.survey-feedback__trigger-button--submitted {
     background-color: $success;
     border-color: $success;
-    color: #fff;
+    color: white;
     animation: survey-feedback-button-submitted 1200ms ease forwards;
-
-    &:hover,
-    &:focus {
-      background-color: $success-darkest;
-      border-color: $success-darkest;
-      color: #fff;
-    }
   }
+}
+
+.survey-feedback__trigger-button--submitted:hover,
+.survey-feedback__trigger-button--submitted:focus {
+  background-color: $success-darkest;
+  border-color: $success-darkest;
+  color: white;
 }
 
 @keyframes survey-feedback-button-pulse {

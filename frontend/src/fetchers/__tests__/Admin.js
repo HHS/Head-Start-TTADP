@@ -13,7 +13,9 @@ import {
   getCuratedTemplates,
   getFeatures,
   getFeedbackSurveyDefinitions,
+  getFeedbackSurveySummary,
   getFeedbackSurveys,
+  getFeedbackSurveysCsv,
   getGroupsByRegion,
   getRecipients,
   getRedisInfo,
@@ -109,13 +111,37 @@ describe('Admin', () => {
       expect(fetched).toEqual(res);
     });
 
-    it('normalizes legacy array responses', async () => {
-      const res = [{ id: 3 }];
+    it('drops empty filter values', async () => {
+      const res = { rows: [], total: 0 };
       fetchMock.get('/api/admin/feedback-surveys?limit=5', res);
 
-      const fetched = await getFeedbackSurveys({ limit: 5 });
+      const fetched = await getFeedbackSurveys({ limit: 5, q: '', regionId: null });
 
-      expect(fetched).toEqual({ rows: res, total: 1 });
+      expect(fetched).toEqual(res);
+    });
+  });
+
+  describe('getFeedbackSurveysCsv', () => {
+    it('requests the CSV format and returns a blob', async () => {
+      fetchMock.get('/api/admin/feedback-surveys?response=no&format=csv', {
+        body: '"Submitted"',
+        headers: { 'Content-Type': 'text/csv' },
+      });
+
+      const blob = await getFeedbackSurveysCsv({ response: 'no' });
+
+      expect(await blob.text()).toBe('"Submitted"');
+    });
+  });
+
+  describe('getFeedbackSurveySummary', () => {
+    it('gets the summary for the filters', async () => {
+      const res = { totals: { yes: 1, no: 0 }, byMonth: [], filterOptions: {} };
+      fetchMock.get('/api/admin/feedback-surveys/summary?surveyId=3', res);
+
+      const fetched = await getFeedbackSurveySummary({ surveyId: 3 });
+
+      expect(fetched).toEqual(res);
     });
   });
 

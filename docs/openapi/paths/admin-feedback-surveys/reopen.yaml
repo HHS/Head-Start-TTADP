@@ -1,6 +1,7 @@
 put:
   tags:
     - admin
+  summary: Reopen a feedback survey
   operationId: reopenFeedbackSurveyDefinition
   description: Reopens a closed feedback survey with a new date range.
   parameters:

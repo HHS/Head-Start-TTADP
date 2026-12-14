@@ -1,5 +1,28 @@
 import type { NextFunction, Request, Response } from 'express';
+import httpCodes from 'http-codes';
+import handleErrors from '../../lib/apiErrorHandler';
 import feedbackSurveySchema from '../../models/schemas/feedbackSurvey';
+import UserPolicy from '../../policies/user';
+import { currentUserId } from '../../services/currentUser';
+import { userById } from '../../services/users';
+
+export const FEEDBACK_SURVEY_FLAG = 'feedback_survey';
+
+const logContext = { namespace: 'MIDDLEWARE:FEEDBACK-SURVEY' };
+
+export async function checkFeedbackSurveyFlag(req: Request, res: Response, next: NextFunction) {
+  try {
+    const user = await userById(await currentUserId(req, res));
+    const policy = new UserPolicy({ permissions: user?.permissions ?? [], flags: user?.flags ?? [] });
+    if (!user || !policy.canSeeBehindFeatureFlag(FEEDBACK_SURVEY_FLAG)) {
+      return res.sendStatus(httpCodes.FORBIDDEN);
+    }
+  } catch (error) {
+    return handleErrors(req, res, error, logContext);
+  }
+
+  return next();
+}
 
 export function validateSubmitSurveyFeedbackBody(req: Request, res: Response, next: NextFunction) {
   const { error, value } = feedbackSurveySchema.validate(req.body, {
@@ -8,7 +31,7 @@ export function validateSubmitSurveyFeedbackBody(req: Request, res: Response, ne
   });
 
   if (error) {
-    return res.status(400).json({
+    return res.status(httpCodes.BAD_REQUEST).json({
       error: error.message,
     });
   }
@@ -16,5 +39,3 @@ export function validateSubmitSurveyFeedbackBody(req: Request, res: Response, ne
   req.body = value;
   return next();
 }
-
-export default validateSubmitSurveyFeedbackBody;

@@ -1,6 +1,7 @@
 put:
   tags:
     - admin
+  summary: Close a feedback survey
   operationId: closeFeedbackSurveyDefinition
   description: Closes an active feedback survey. Surveys past their end date are also closed nightly.
   parameters:
