@@ -179,7 +179,7 @@ export async function createSurveyDefinition(input: CreateSurveyDefinitionInput,
 }
 
 export async function closeSurveyDefinition(id: number) {
-  const survey = await FeedbackSurveyDefinition.findByPk(id);
+  const survey = await FeedbackSurveyDefinition.findByPk(id, { lock: true });
 
   if (!survey) {
     throw surveyRequestError('Survey not found', 404);
@@ -197,7 +197,7 @@ export async function closeSurveyDefinition(id: number) {
 }
 
 export async function reopenSurveyDefinition(id: number, schedule: SurveyScheduleInput) {
-  const survey = await FeedbackSurveyDefinition.findByPk(id);
+  const survey = await FeedbackSurveyDefinition.findByPk(id, { lock: true });
 
   if (!survey) {
     throw surveyRequestError('Survey not found', 404);

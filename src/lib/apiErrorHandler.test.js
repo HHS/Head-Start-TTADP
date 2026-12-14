@@ -393,6 +393,17 @@ describe('apiErrorHandler plus worker', () => {
         errorStack: expect.any(String),
       });
     });
+
+    // authMiddleware runs before the feedback router and passes its namespace string as logContext
+    it('does not store answers when authentication fails before the feedback router', async () => {
+      const createRequestError = jest.spyOn(requestErrors, 'default').mockResolvedValue(1);
+      await handleErrors(surveyRequest(), mockResponse, new Error('auth lookup failed'), 'MIDDLEWARE:AUTH');
+      const [[stored]] = createRequestError.mock.calls;
+      createRequestError.mockRestore();
+
+      expect(JSON.stringify(stored)).not.toContain('Private');
+      expect(stored.requestBody).toEqual({ body: '[REDACTED]' });
+    });
   });
 
   describe('handleError development logging', () => {

@@ -113,6 +113,52 @@ describe('feedbackSurveyDefinitions service', () => {
     );
   });
 
+  it('lets only one of two concurrent reopens succeed', async () => {
+    const survey = track(
+      await createSurveyDefinition({ pageId: PAGE, startDate: day(0), endDate: day(10), question: 'Q' }, user.id)
+    );
+    await closeSurveyDefinition(survey.id);
+
+    const schedules = [
+      { startDate: day(1), endDate: day(5) },
+      { startDate: day(6), endDate: day(9) },
+    ];
+    // Hold each read until both have read, so both would see 'closed' without a row lock. With
+    // the lock the second read blocks in the database, so the timeout lets the first finish.
+    const originalFindByPk = FeedbackSurveyDefinition.findByPk.bind(FeedbackSurveyDefinition);
+    let reads = 0;
+    let bothRead: () => void;
+    const bothReadOrTimeout = Promise.race([
+      new Promise<void>((resolve) => {
+        bothRead = resolve;
+      }),
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, 500);
+      }),
+    ]);
+    const findByPk = jest.spyOn(FeedbackSurveyDefinition, 'findByPk').mockImplementation(async (...args) => {
+      const row = await originalFindByPk(...args);
+      reads += 1;
+      if (reads === 2) bothRead();
+      await bothReadOrTimeout;
+      return row;
+    });
+
+    const results = await Promise.allSettled(
+      schedules.map((schedule) => db.sequelize.transaction(() => reopenSurveyDefinition(survey.id, schedule)))
+    );
+    findByPk.mockRestore();
+
+    const winner = results.findIndex((r) => r.status === 'fulfilled');
+    const loser = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(loser.reason.message).toContain('already active');
+
+    const stored = await FeedbackSurveyDefinition.findByPk(survey.id);
+    expect(stored.startDate).toBe(schedules[winner].startDate);
+    expect(stored.endDate).toBe(schedules[winner].endDate);
+  });
+
   it('moves a start date in the past to today when reopening', async () => {
     const survey = track(
       await createSurveyDefinition({ pageId: PAGE, startDate: day(0), endDate: day(10), question: 'Q' }, user.id)
