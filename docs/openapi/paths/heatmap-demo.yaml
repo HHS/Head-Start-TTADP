@@ -1,0 +1,47 @@
+post:
+  operationId: submitHeatmapDemoView
+  description: Local development only. Submit one synthetic view from the same origin (http://localhost:3000).
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          type: object
+          additionalProperties: false
+          required: [overview, trends, resources, depth]
+          properties:
+            overview: { type: integer, minimum: 0, maximum: 100 }
+            trends: { type: integer, minimum: 0, maximum: 100 }
+            resources: { type: integer, minimum: 0, maximum: 100 }
+            depth: { type: integer, enum: [0, 25, 50, 75, 100] }
+  responses:
+    '204': { description: View aggregated }
+    '400': { description: Invalid summary or query }
+    '401': { description: Sign-in required }
+    '403': { description: Site access or origin denied }
+    '404': { description: Demo disabled }
+get:
+  operationId: getHeatmapDemoTotals
+  description: Local development only. Same-origin admin read of process-local counters.
+  responses:
+    '200':
+      description: Submitted views, click counts and cumulative scroll reach counts
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [views, overview, trends, resources, reach25, reach50, reach75, reach100]
+            properties:
+              views: { type: integer }
+              overview: { type: integer }
+              trends: { type: integer }
+              resources: { type: integer }
+              reach25: { type: integer }
+              reach50: { type: integer }
+              reach75: { type: integer }
+              reach100: { type: integer }
+    '400': { description: Query not allowed }
+    '401': { description: Sign-in required }
+    '403': { description: Admin access or origin denied }
+    '404': { description: Demo disabled }

@@ -46,7 +46,7 @@ const htmlTemplateBehavior = (env) => ({
   },
 });
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command, isPreview }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const backendProxy = env.BACKEND_PROXY || process.env.BACKEND_PROXY;
   const reactAppEnv = Object.fromEntries(
@@ -59,6 +59,12 @@ export default defineConfig(({ mode }) => {
       'process.env': {
         NODE_ENV: mode,
         ...reactAppEnv,
+        HEATMAP_DEMO_ENABLED:
+          command === 'serve' &&
+          !isPreview &&
+          mode === 'development' &&
+          env.REACT_APP_HEATMAP_DEMO === 'true' &&
+          env.REACT_APP_GTM_ENABLED !== 'true',
       },
     },
     plugins: [loadJsFilesAsJsx, react(), htmlTemplateBehavior(env)],

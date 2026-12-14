@@ -25,6 +25,7 @@ import CollaborationReportsLanding from './pages/CollaborationReports';
 import CourseDashboard from './pages/CourseDashboard';
 import GoalDashboard from './pages/GoalDashboard';
 import GoalDashboardPrintPreview from './pages/GoalDashboard/GoalDashboardPrintPreview';
+import HeatmapDemo from './pages/HeatmapDemo';
 import Home from './pages/Home';
 import Landing from './pages/Landing';
 import LegacyReport from './pages/LegacyReport';
@@ -88,6 +89,17 @@ export default function Routes({
   const renderAuthenticatedRoutes = () => (
     <>
       <Switch>
+        {process.env.HEATMAP_DEMO_ENABLED && window.location.origin === 'http://localhost:3000' && (
+          <Route
+            exact
+            path="/heatmap-demo"
+            render={() => (
+              <AppWrapper authenticated logout={logout} hasAlerts={!!alert}>
+                <HeatmapDemo admin={admin} />
+              </AppWrapper>
+            )}
+          />
+        )}
         <Route
           path="/activity-reports/revision-change"
           render={() => (

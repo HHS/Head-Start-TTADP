@@ -219,6 +219,17 @@ describe('requestLogger header masking', () => {
     expect(req.headers.cookie).toBe('session=secret');
   });
 
+  it('does not attach the request logger to local demo submissions', () => {
+    process.env = { ...ORIGINAL_ENV, NODE_ENV: 'development', HEATMAP_DEMO: 'true' };
+    const { requestLogger } = loadLogger();
+    const end = jest.fn();
+    const res = { end };
+    const next = jest.fn();
+    requestLogger({ path: '/api/heatmap-demo', method: 'POST' }, res, next);
+    expect(next).toHaveBeenCalled();
+    expect(res.end).toBe(end);
+  });
+
   it('writes a request log entry with cookie and authorization redacted', async () => {
     const { EventEmitter } = require('events');
     const { requestLogger } = loadLogger();
