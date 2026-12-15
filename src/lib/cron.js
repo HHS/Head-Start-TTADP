@@ -8,6 +8,7 @@ import {
   DIGEST_CONFIG,
   digestForSetting,
   recipientApprovedDigest,
+  trainingReportReminderEmails,
   trainingReportTaskDueNotifications,
 } from './mailer';
 import updateGrantsRecipients from './updateGrantsRecipients';
@@ -90,6 +91,7 @@ export const sendEmailDigests = async (freqKey, { includeTrainingReport = false 
       await trainingReportTaskDueNotifications(freq);
       return [];
     });
+    await run('TrainingReportReminderEmails', () => trainingReportReminderEmails());
   }
 
   if (errors.length) {

@@ -249,201 +249,6 @@ describe('trainingReportTaskDueNotifications', () => {
     ]);
   });
 
-  it('adds missingEventInfo jobs to the queue', async () => {
-    getTrainingReportAlerts.mockResolvedValue([
-      // 20 days past event startDate: should send email
-      {
-        id: 1,
-        eventId: 'RO1-012-1234',
-        eventName: 'Event 1',
-        alertType: 'missingEventInfo',
-        sessionName: '',
-        isSession: false,
-        ownerId: 1,
-        pocIds: [2],
-        collaboratorIds: [3],
-        startDate: moment().subtract(20, 'days').format('MM/DD/YYYY'),
-        endDate: today,
-        eventStatus: TRAINING_REPORT_STATUSES.IN_PROGRESS,
-        sessionId: false,
-      },
-      // start Date is today, no email
-      {
-        id: 2,
-        eventId: 'RO1-012-1235',
-        eventName: 'Event 2',
-        alertType: 'missingEventInfo',
-        sessionName: '',
-        isSession: false,
-        ownerId: 1,
-        pocIds: [2],
-        collaboratorIds: [3],
-        startDate: today,
-        endDate: today,
-        eventStatus: TRAINING_REPORT_STATUSES.IN_PROGRESS,
-        sessionId: false,
-      },
-      // 30 days past event startDate: don't send email
-      {
-        id: 3,
-        eventId: 'RO1-012-1236',
-        eventName: 'Event 3',
-        alertType: 'missingEventInfo',
-        sessionName: '',
-        isSession: false,
-        ownerId: 1,
-        pocIds: [2],
-        collaboratorIds: [3],
-        startDate: moment().subtract(30, 'days').format('MM/DD/YYYY'),
-        endDate: today,
-        eventStatus: TRAINING_REPORT_STATUSES.IN_PROGRESS,
-        sessionId: false,
-      },
-      // 43 days past event startDate: don't send email
-      {
-        id: 4,
-        eventId: 'RO1-012-1237',
-        eventName: 'Event 4',
-        alertType: 'missingEventInfo',
-        sessionName: '',
-        isSession: false,
-        ownerId: 1,
-        pocIds: [2],
-        collaboratorIds: [3],
-        startDate: moment().subtract(43, 'days').format('MM/DD/YYYY'),
-        endDate: today,
-        eventStatus: TRAINING_REPORT_STATUSES.IN_PROGRESS,
-        sessionId: false,
-      },
-      // 40 days past event startDate: should send email
-      {
-        id: 5,
-        eventId: 'RO1-012-1238',
-        eventName: 'Event 5',
-        alertType: 'missingEventInfo',
-        sessionName: '',
-        isSession: false,
-        ownerId: 1,
-        pocIds: [2],
-        collaboratorIds: [3],
-        startDate: moment().subtract(40, 'days').format('MM/DD/YYYY'),
-        endDate: today,
-        eventStatus: TRAINING_REPORT_STATUSES.IN_PROGRESS,
-        sessionId: false,
-      },
-      // 60 days past event startDate: should send email
-      {
-        id: 6,
-        eventId: 'RO1-012-1239',
-        eventName: 'Event 6',
-        alertType: 'missingEventInfo',
-        sessionName: '',
-        isSession: false,
-        ownerId: 1,
-        pocIds: [2],
-        collaboratorIds: [3],
-        startDate: moment().subtract(60, 'days').format('MM/DD/YYYY'),
-        endDate: today,
-        eventStatus: TRAINING_REPORT_STATUSES.IN_PROGRESS,
-        sessionId: false,
-      },
-      // missing start date, no email
-      {
-        id: 7,
-        eventId: 'RO1-012-1240',
-        eventName: 'Event 7',
-        alertType: 'missingEventInfo',
-        sessionName: '',
-        isSession: false,
-        ownerId: 1,
-        pocIds: [2],
-        collaboratorIds: [3],
-        startDate: '',
-        endDate: '',
-        eventStatus: TRAINING_REPORT_STATUSES.IN_PROGRESS,
-        sessionId: false,
-      },
-    ]);
-
-    userById.mockResolvedValue({ id: 1, email: 'email@email.com' });
-
-    const emails = await trainingReportTaskDueNotifications(EMAIL_DIGEST_FREQ.DAILY);
-
-    expect(emails).toEqual([
-      {
-        debugMessage:
-          'MAILER: Notifying email@email.com that they need to complete event info for TR RO1-012-1234',
-        displayId: 'RO1-012-1234',
-        report: {
-          displayId: 'RO1-012-1234',
-        },
-        emailTo: ['email@email.com'],
-        prefix: 'Reminder:',
-        reportPath: 'http://localhost:3000/training-report/RO1-012-1234',
-        templatePath: 'tr_owner_reminder_event',
-      },
-      {
-        debugMessage:
-          'MAILER: Notifying email@email.com that they need to complete event info for TR RO1-012-1234',
-        displayId: 'RO1-012-1234',
-        report: {
-          displayId: 'RO1-012-1234',
-        },
-        emailTo: ['email@email.com'],
-        prefix: 'Reminder:',
-        reportPath: 'http://localhost:3000/training-report/RO1-012-1234',
-        templatePath: 'tr_collaborator_reminder_event',
-      },
-      {
-        debugMessage:
-          'MAILER: Notifying email@email.com that they need to complete event info for TR RO1-012-1238',
-        displayId: 'RO1-012-1238',
-        report: {
-          displayId: 'RO1-012-1238',
-        },
-        emailTo: ['email@email.com'],
-        prefix: 'Past due:',
-        reportPath: 'http://localhost:3000/training-report/RO1-012-1238',
-        templatePath: 'tr_owner_reminder_event',
-      },
-      {
-        debugMessage:
-          'MAILER: Notifying email@email.com that they need to complete event info for TR RO1-012-1238',
-        displayId: 'RO1-012-1238',
-        report: {
-          displayId: 'RO1-012-1238',
-        },
-        emailTo: ['email@email.com'],
-        prefix: 'Past due:',
-        reportPath: 'http://localhost:3000/training-report/RO1-012-1238',
-        templatePath: 'tr_collaborator_reminder_event',
-      },
-      {
-        debugMessage:
-          'MAILER: Notifying email@email.com that they need to complete event info for TR RO1-012-1239',
-        displayId: 'RO1-012-1239',
-        report: {
-          displayId: 'RO1-012-1239',
-        },
-        emailTo: ['email@email.com'],
-        prefix: 'Past due:',
-        reportPath: 'http://localhost:3000/training-report/RO1-012-1239',
-        templatePath: 'tr_owner_reminder_event',
-      },
-      {
-        debugMessage:
-          'MAILER: Notifying email@email.com that they need to complete event info for TR RO1-012-1239',
-        displayId: 'RO1-012-1239',
-        report: {
-          displayId: 'RO1-012-1239',
-        },
-        emailTo: ['email@email.com'],
-        prefix: 'Past due:',
-        reportPath: 'http://localhost:3000/training-report/RO1-012-1239',
-        templatePath: 'tr_collaborator_reminder_event',
-      },
-    ]);
-  });
   it('adds missingSessionInfo jobs to the queue', async () => {
     getTrainingReportAlerts.mockResolvedValue([
       // 20 days past session startDate: should send email
@@ -849,19 +654,20 @@ describe('trainingReportTaskDueNotifications', () => {
 
   it('return null if the user is not found', async () => {
     getTrainingReportAlerts.mockResolvedValue([
-      // 20 days past event startDate: should send email
+      // 20 days past event endDate: should send email
       {
         id: 1,
         eventId: 'RO1-012-1234',
         eventName: 'Event 1',
-        alertType: 'missingEventInfo',
+        alertType: 'noSessionsCreated',
         sessionName: '',
         isSession: false,
         ownerId: 1,
         pocIds: [2],
         collaboratorIds: [3],
         startDate: moment().subtract(20, 'days').format('MM/DD/YYYY'),
-        endDate: today,
+        endDate: moment().subtract(20, 'days').format('MM/DD/YYYY'),
+        sessionId: false,
       },
     ]);
 
@@ -876,19 +682,20 @@ describe('trainingReportTaskDueNotifications', () => {
 
   it('return null if the user email is not found', async () => {
     getTrainingReportAlerts.mockResolvedValue([
-      // 20 days past event startDate: should send email
+      // 20 days past event endDate: should send email
       {
         id: 1,
         eventId: 'RO1-012-1234',
         eventName: 'Event 1',
-        alertType: 'missingEventInfo',
+        alertType: 'noSessionsCreated',
         sessionName: '',
         isSession: false,
         ownerId: 1,
         pocIds: [2],
         collaboratorIds: [3],
         startDate: moment().subtract(20, 'days').format('MM/DD/YYYY'),
-        endDate: today,
+        endDate: moment().subtract(20, 'days').format('MM/DD/YYYY'),
+        sessionId: false,
       },
     ]);
 
