@@ -20,7 +20,7 @@ import { fetchCourseDashboardData } from '../../fetchers/courses';
 import useFilters from '../../hooks/useFilters';
 import UserContext from '../../UserContext';
 import CoursesAssociatedWithActivityReports from '../../widgets/CoursesAssociatedWithActivityReports';
-import { COURSE_DASHBOARD_FILTER_CONFIG } from './constants';
+import { COURSE_DASHBOARD_FILTER_CONFIG, COURSE_DASHBOARD_VALID_TOPICS } from './constants';
 
 export default function CourseDashboard() {
   const { user } = useContext(UserContext);
@@ -46,7 +46,10 @@ export default function CourseDashboard() {
     true,
     [],
     COURSE_DASHBOARD_FILTER_CONFIG,
-    onFiltersChange
+    onFiltersChange,
+    undefined,
+    undefined,
+    COURSE_DASHBOARD_VALID_TOPICS
   );
 
   const filtersToApply = useMemo(() => expandFilters(filters), [filters]);

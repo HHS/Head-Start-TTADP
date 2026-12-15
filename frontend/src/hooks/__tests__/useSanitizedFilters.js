@@ -87,4 +87,47 @@ describe('useSanitizedFilters', () => {
     expect(history.location.search).toBe('?endDate.aft=2026%2F07%2F02');
     expect(history.length).toBe(1);
   });
+
+  it('strips invalid filters restored from session storage', () => {
+    const history = createMemoryHistory({ initialEntries: ['/history'] });
+    const validFilter = {
+      id: '1',
+      topic: 'endDate',
+      condition: 'is on or after',
+      query: '2026/07/02',
+    };
+    window.sessionStorage.setItem(
+      'test-key',
+      JSON.stringify([validFilter, { id: '2', topic: 'role', condition: 'is', query: ['Other'] }])
+    );
+
+    renderWithHistory(history);
+
+    expect(readFilters()).toEqual([validFilter]);
+    expect(JSON.parse(window.sessionStorage.getItem('test-key'))).toEqual([validFilter]);
+    expect(history.location.search).toBe('?endDate.aft=2026%2F07%2F02');
+  });
+
+  it('leaves the filters empty when every saved filter is invalid', () => {
+    const history = createMemoryHistory({ initialEntries: ['/history?role.in[]=Other'] });
+
+    renderWithHistory(history);
+
+    expect(readFilters()).toEqual([]);
+    expect(JSON.parse(window.sessionStorage.getItem('test-key'))).toEqual([]);
+    expect(history.location.search).toBe('');
+  });
+
+  it('does not sanitize when no valid topics are provided', () => {
+    const history = createMemoryHistory({ initialEntries: ['/history?role.in[]=Other'] });
+
+    render(
+      <Router history={history}>
+        <SanitizedFilters topics={null} />
+      </Router>
+    );
+
+    expect(readFilters()).toEqual([expect.objectContaining({ topic: 'role' })]);
+    expect(history.location.search).toBe('?role.in[]=Other');
+  });
 });

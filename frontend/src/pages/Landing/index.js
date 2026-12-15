@@ -15,7 +15,7 @@ import RegionPermissionModal from '../../components/RegionPermissionModal';
 import FilterContext from '../../FilterContext';
 import { downloadReports, getReportAlerts } from '../../fetchers/activityReports';
 import { getAllAlertsDownloadURL } from '../../fetchers/helpers';
-import useSessionFiltersAndReflectInUrl from '../../hooks/useSessionFiltersAndReflectInUrl';
+import useSanitizedFilters from '../../hooks/useSanitizedFilters';
 import {
   allRegionsUserHasActivityReportPermissionTo,
   hasApproveActivityReport,
@@ -30,6 +30,12 @@ import MyAlerts from './MyAlerts';
 import './index.scss';
 
 const FILTER_KEY = 'landing-filters';
+
+// The region and specialist name filters are only selectable by some users, but
+// region is always applied by default so both are treated as valid topics.
+const VALID_TOPICS = new Set(
+  [...LANDING_FILTER_CONFIG(true), specialistNameFilter].map((f) => f.id)
+);
 
 export function getAppliedRegion(filters) {
   const regionFilters = filters.filter((f) => f.topic === 'region').map((r) => r.query);
@@ -49,7 +55,7 @@ function Landing() {
 
   const allRegionsFilters = useMemo(() => buildDefaultRegionFilters(regions), [regions]);
 
-  const [filters, setFiltersInHook] = useSessionFiltersAndReflectInUrl(
+  const [filters, setFiltersInHook] = useSanitizedFilters(
     FILTER_KEY,
     defaultRegion !== 14 && defaultRegion !== 0 && hasMultipleRegions
       ? [
@@ -60,7 +66,8 @@ function Landing() {
             query: defaultRegion,
           },
         ]
-      : allRegionsFilters
+      : allRegionsFilters,
+    VALID_TOPICS
   );
 
   const [alertsLoading, setAlertsLoading] = useState(true);

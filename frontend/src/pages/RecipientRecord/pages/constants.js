@@ -23,6 +23,10 @@ export const getGoalsAndObjectivesFilterConfig = (grantNumberParams) =>
     userRolesFilter,
   ].sort((a, b) => a.display.localeCompare(b.display));
 
+export const GOALS_OBJECTIVES_VALID_TOPICS = new Set(
+  getGoalsAndObjectivesFilterConfig([]).map((f) => f.id)
+);
+
 const TTAHISTORY_FILTER_CONFIG = [
   { ...startDateFilter, display: 'Date started' },
   { ...endDateFilter, display: 'Date ended' },
