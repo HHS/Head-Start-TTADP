@@ -485,6 +485,28 @@ export async function createSessionSubmittedNotification(
 }
 
 /**
+ * Archives the "revised session submitted for approval" in-app notifications for everyone but the
+ * approver (TR-5c, TR-6c) for a session. Called when it is resubmitted again, and when the
+ * Training Report is deleted.
+ * @param sessionId The session whose resubmitted notifications to archive.
+ * @param options.removeLink Clear the link, since the Training Report it opens is being deleted.
+ * @returns {Promise<void>} Resolves once archiving is complete.
+ */
+export async function archiveSessionResubmittedNotifications(
+  sessionId: number,
+  { removeLink = false }: { removeLink?: boolean } = {}
+): Promise<void> {
+  await archiveSessionNotifications(
+    sessionId,
+    [
+      NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED_COLLABORATOR,
+      NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED_CREATOR_POC,
+    ],
+    removeLink
+  );
+}
+
+/**
  * Creates the "revised session submitted for approval" in-app notifications for everyone but the
  * approver: TR-5c for Event Collaborators, and TR-6c for the Event Creator and Regional points of
  * contact when a collaborator resubmitted it (see `getSessionResubmittedRecipientIds`). Users
@@ -513,10 +535,7 @@ export async function createSessionResubmittedNotifications(
     session.approverId
   );
 
-  await archiveNotificationsByEntityAndType(session.id, [
-    NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED_COLLABORATOR,
-    NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED_CREATOR_POC,
-  ]);
+  await archiveSessionResubmittedNotifications(session.id);
 
   const userIds = [...collaboratorIds, ...creatorAndPocIds];
   if (!userIds.length) {

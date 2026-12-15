@@ -6,6 +6,7 @@ import { archiveNotificationsByEntityAndType, createNotification } from './index
 import {
   archiveEventImportedNotifications,
   archiveSessionNeedsActionNotifications,
+  archiveSessionResubmittedNotifications,
   archiveSessionSubmittedNotifications,
   createEventImportedNotification,
   createNotificationForNewCollaborators,
@@ -811,6 +812,18 @@ describe('createSessionResubmittedNotifications', () => {
     expect(
       (archiveNotificationsByEntityAndType as jest.Mock).mock.invocationCallOrder[0]
     ).toBeLessThan(mockCreateNotification.mock.invocationCallOrder[0]);
+  });
+
+  it('clears the link of every notification, archived ones included, when removeLink is set', async () => {
+    const updateSpy = jest.spyOn(db.Notification, 'update').mockResolvedValue([1]);
+
+    await archiveSessionResubmittedNotifications(55, { removeLink: true });
+
+    expect(archiveNotificationsByEntityAndType).toHaveBeenCalledWith(55, [TR_5C, TR_6C]);
+    expect(updateSpy).toHaveBeenCalledWith(
+      { link: null },
+      { where: { entityId: 55, type: [TR_5C, TR_6C] } }
+    );
   });
 
   it('skips users without the feature flag, and events with nobody to notify', async () => {
