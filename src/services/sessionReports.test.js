@@ -358,6 +358,23 @@ describe('session reports service', () => {
       await destroySession(created.id);
     });
 
+    it('archives the reminder of a removed collaborator whose part was the last one left', async () => {
+      const created = await createSession({
+        eventId: reminderEvent.id,
+        data: { sessionName: 'Day 1', facilitation: 'national_center', ownerComplete: true },
+      });
+      const setCollaborators = (collaboratorIds) =>
+        db.EventReportPilot.update({ collaboratorIds }, { where: { id: reminderEvent.id } });
+
+      await setCollaborators([]);
+      await save(created.id, { collabComplete: true });
+      await setCollaborators([collaborator]);
+
+      expect(archiveSessionDetailsNotifications).toHaveBeenCalledWith(created.id, undefined);
+
+      await destroySession(created.id);
+    });
+
     it('archives reminders when a facilitation change moves the work to someone else', async () => {
       const created = await createSession({
         eventId: reminderEvent.id,

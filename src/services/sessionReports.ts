@@ -585,7 +585,7 @@ export async function updateSession(
   })
     .map(({ userId }) => userId)
     .filter((userId) => !stillToSubmit.includes(userId));
-  if (doneSubmitting.length) {
+  if (!stillToSubmit.length || doneSubmitting.length) {
     await runInSavepoint(
       () =>
         // once nobody has a part left, include anyone since removed from the Training Report
