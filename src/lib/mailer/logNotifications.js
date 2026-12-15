@@ -95,6 +95,8 @@ export default async function logEmailNotification(job, success, result) {
       case EMAIL_ACTIONS.TRAINING_REPORT_POC_ADDED:
         emailTo = data.emailTo;
         template = path.resolve(emailTemplatePath, data.templatePath, 'subject.pug');
+        // TR subjects can use the session name or prefix, which aren't on the report
+        templateLocals = data;
         break;
       case EMAIL_ACTIONS.MONITORING_DETAILS_ADDED:
         emailTo = [data.user.email];

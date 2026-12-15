@@ -18,7 +18,10 @@ import {
   activityReportsSubmittedWhereCreatorByDate,
   activityReportsWhereCollaboratorByDate,
 } from '../../services/activityReports';
-import { getSessionNeedsActionPocIds } from '../../services/eventFlow';
+import {
+  getSessionNeedsActionPocIds,
+  getSessionResubmittedRecipientIds,
+} from '../../services/eventFlow';
 import { monitoringReportsDeliveredInRegionByDate } from '../../services/monitoringDeliveries';
 import {
   trainingReportsImportedByDate,
@@ -779,6 +782,84 @@ export const trSessionSubmittedToCollaborators = async (event, session) => {
         return notificationQueue.add(EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED, data);
       })
     );
+  } catch (err) {
+    auditLogger.error(err);
+  }
+};
+
+/**
+ * Queues one "revised session submitted" email (tr_session_resubmitted), provided the user chose
+ * to receive it immediately. These settings default to "never", so emails are opt-in.
+ * @param {EventShape} event
+ * @param {SessionReportShape} session
+ * @param {number} userId
+ * @param {{ settingKey: string, reportPath: string, isApprover: boolean }} options
+ */
+const queueSessionResubmitted = async (event, session, userId, options) => {
+  const { settingKey, reportPath, isApprover } = options;
+  const setting = await userSettingOverridesById(userId, settingKey);
+  if (setting?.value !== USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY) return null;
+
+  const user = await userById(userId, true);
+  if (!user) return null;
+
+  const { eventId } = event;
+  const emailTo = filterAndDeduplicateEmails([user.email]);
+  if (emailTo.length === 0) {
+    logger.info(
+      `Did not send tr session resubmitted notification for ${eventId} preferences are not set or marked as "no-send"`
+    );
+    return null;
+  }
+
+  return notificationQueue.add(EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED, {
+    displayId: eventId,
+    eventName: event.data?.eventName,
+    sessionName: session.data.sessionName,
+    isApprover,
+    reportPath: `${process.env.TTA_SMART_HUB_URI}${reportPath}`,
+    emailTo,
+    debugMessage: `MAILER: Notifying ${user.email} that session ${session.id} for TR ${event.id} was resubmitted for approval`,
+    templatePath: 'tr_session_resubmitted',
+    report: {
+      displayId: eventId,
+    },
+    ...referenceData(),
+  });
+};
+
+/**
+ * Emails everyone who is told that a TR session was resubmitted, provided they opted in: the
+ * approver (TR-5b), Event Collaborators (TR-5d), and the Event Creator and Regional points of
+ * contact when a collaborator resubmitted it (TR-6d). Approvers who chose a digest get the
+ * resubmission in TR-21, the same as a first submission.
+ *
+ * @param {EventShape} event
+ * @param {SessionReportShape} session
+ * @param {number} [actorId] The user who resubmitted the session, who isn't emailed.
+ */
+export const trSessionResubmitted = async (event, session, actorId) => {
+  if (process.env.CI) return;
+  try {
+    const { approverId } = session;
+    const { collaboratorIds, creatorAndPocIds } = getSessionResubmittedRecipientIds(event, actorId);
+
+    await Promise.all([
+      approverId &&
+        queueSessionResubmitted(event, session, approverId, {
+          settingKey: EMAIL_ACTIONS.SESSION_REVIEW_REQUESTED_TRAINING_REPORT,
+          reportPath: `/training-report/${event.eventId}/session/${session.id}`,
+          isApprover: true,
+        }),
+      ...[...collaboratorIds, ...creatorAndPocIds].map((userId) =>
+        queueSessionResubmitted(event, session, userId, {
+          settingKey: EMAIL_ACTIONS.SESSION_SUBMITTED_COLLABORATOR_TRAINING_REPORT,
+          // the session form sends everyone but the approver here once a session is submitted
+          reportPath: `/training-report/view/${event.eventId}`,
+          isApprover: false,
+        })
+      ),
+    ]);
   } catch (err) {
     auditLogger.error(err);
   }

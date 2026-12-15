@@ -64,6 +64,7 @@ import {
   trSessionChangesRequestedToCollaborators,
   trSessionChangesRequestedToPocs,
   trSessionCreated,
+  trSessionResubmitted,
   trSessionSubmittedForApproval,
   trSessionSubmittedToCollaborators,
 } from '.';
@@ -525,6 +526,37 @@ describe('mailer tests', () => {
   });
 
   describe('Report Approved', () => {
+    it.each([
+      ['for your approval', 'the approver (TR-5b)', true],
+      ['for approval', 'everyone else (TR-5d, TR-6d)', false],
+    ])('renders the session resubmitted email "%s" for %s', async (wording, _, isApprover) => {
+      process.env.SEND_NOTIFICATIONS = 'true';
+      process.env.CI = '';
+      const email = await sendTrainingReportNotification(
+        {
+          data: {
+            emailTo: [mockNewCollaborator.email],
+            templatePath: 'tr_session_resubmitted',
+            isApprover,
+            displayId: 'R01-TR-25-2345',
+            eventName: 'Health Webinar',
+            sessionName: 'Q&A day',
+            reportPath: '/training-report/view/R01-TR-25-2345',
+            report: { displayId: 'R01-TR-25-2345' },
+          },
+        },
+        jsonTransport
+      );
+      const message = JSON.parse(email.message);
+      expect(message.subject).toBe(
+        'Revised Training Report R01-TR-25-2345: Q&A day submitted for approval.'
+      );
+      expect(message.text).toContain(`A revised Training Report session was submitted ${wording}.`);
+      expect(message.text).toContain(
+        'Event: Health Webinar\nEvent ID: R01-TR-25-2345\nSession: Q&A day'
+      );
+      expect(message.text).toContain('Access this report in the TTA Hub.');
+    });
     it('Tests that an email is sent', async () => {
       process.env.SEND_NOTIFICATIONS = 'true';
       const email = await notifyReportApproved(
@@ -2894,6 +2926,112 @@ describe('mailer tests', () => {
       it('returns early on CI', async () => {
         process.env.CI = 'true';
         await trSessionSubmittedToCollaborators(collabEvent, submittedSession);
+        expect(userSettingOverridesById).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('trSessionResubmitted', () => {
+      // 1 owns the event, 2 and 3 are collaborators, 4 is a POC, and 8 is the approver
+      const event = {
+        id: 1,
+        ownerId: 1,
+        collaboratorIds: [2, 3],
+        pocIds: [1, 4],
+        eventId: 'tr-1234',
+        data: {
+          eventName: 'Event one',
+          eventOrganizer: 'Regional PD Event (with National Centers)',
+        },
+      };
+      const session = { id: 7, approverId: 8, data: { sessionName: 'Session one' } };
+      const { IMMEDIATELY, DAILY_DIGEST } = USER_SETTINGS.EMAIL.VALUES;
+      const emailedTo = () =>
+        notificationQueueMock.add.mock.calls.map(([, data]) => data.emailTo[0]).sort();
+
+      beforeEach(() => {
+        userSettingOverridesById.mockResolvedValue({ value: IMMEDIATELY });
+        userById.mockImplementation((id) => Promise.resolve({ email: `user${id}@test.gov` }));
+      });
+
+      it('emails the approver and collaborators when the creator resubmits (TR-5b, TR-5d)', async () => {
+        await trSessionResubmitted(event, session, 1);
+
+        expect(emailedTo()).toEqual(['user2@test.gov', 'user3@test.gov', 'user8@test.gov']);
+        const shared = {
+          displayId: 'tr-1234',
+          eventName: 'Event one',
+          sessionName: 'Session one',
+          templatePath: 'tr_session_resubmitted',
+        };
+        expect(notificationQueueMock.add).toHaveBeenCalledWith(
+          EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED,
+          expect.objectContaining({
+            ...shared,
+            isApprover: true,
+            emailTo: ['user8@test.gov'],
+            reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/tr-1234/session/7`,
+          })
+        );
+        expect(notificationQueueMock.add).toHaveBeenCalledWith(
+          EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED,
+          expect.objectContaining({
+            ...shared,
+            isApprover: false,
+            emailTo: ['user2@test.gov'],
+            reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/view/tr-1234`,
+          })
+        );
+      });
+
+      it('also emails the creator and POCs, once each, when a collaborator resubmits (TR-6d)', async () => {
+        await trSessionResubmitted(event, session, 2);
+
+        expect(emailedTo()).toEqual([
+          'user1@test.gov',
+          'user3@test.gov',
+          'user4@test.gov',
+          'user8@test.gov',
+        ]);
+      });
+
+      it('follows the first-submission settings and skips anyone not set to immediately', async () => {
+        userSettingOverridesById.mockImplementation((id) =>
+          Promise.resolve({ 8: { value: DAILY_DIGEST }, 3: { value: IMMEDIATELY } }[id])
+        );
+
+        await trSessionResubmitted(event, session, 1);
+
+        expect(userSettingOverridesById).toHaveBeenCalledWith(
+          8,
+          EMAIL_ACTIONS.SESSION_REVIEW_REQUESTED_TRAINING_REPORT
+        );
+        expect(userSettingOverridesById).toHaveBeenCalledWith(
+          2,
+          EMAIL_ACTIONS.SESSION_SUBMITTED_COLLABORATOR_TRAINING_REPORT
+        );
+        expect(emailedTo()).toEqual(['user3@test.gov']);
+      });
+
+      it('skips missing users, no-send addresses and sessions without an approver', async () => {
+        userById.mockImplementation((id) =>
+          Promise.resolve(id === 2 ? null : { email: `no-send_user${id}@test.gov` })
+        );
+
+        await trSessionResubmitted(event, { ...session, approverId: null }, 1);
+
+        expect(userById).not.toHaveBeenCalledWith(8, true);
+        expect(notificationQueueMock.add).not.toHaveBeenCalled();
+        expect(auditLogger.error).not.toHaveBeenCalled();
+      });
+
+      it('logs errors, and returns early on CI', async () => {
+        userSettingOverridesById.mockRejectedValue(new Error('boom'));
+        await trSessionResubmitted(event, session, 1);
+        expect(auditLogger.error).toHaveBeenCalledTimes(1);
+
+        process.env.CI = 'true';
+        userSettingOverridesById.mockClear();
+        await trSessionResubmitted(event, session, 1);
         expect(userSettingOverridesById).not.toHaveBeenCalled();
       });
     });

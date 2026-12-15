@@ -1,0 +1,13 @@
+style
+  include ../email.css
+p Hello,
+if isApprover
+  p A revised Training Report session was submitted for your approval.
+else
+  p A revised Training Report session was submitted for approval.
+include ../tr_details.pug
+p
+  a(href=reportPath) Access this report in the TTA Hub.
+p Best wishes,
+  br
+  | The TTA Hub team
