@@ -141,8 +141,8 @@ const NOTIFICATION_CONFIGURATION = {
 | _(existing)_ | `TRAINING_REPORT_EVENT_IMPORTED` | existing |
 | TR-7a, TR-29a | `TRAINING_REPORT_EVENT_INFO_MISSING` | Event Creator and Collaborators. Emails (TR-7b, 8a, 29b, 30a) are sent as `TRAINING_REPORT_TASK_DUE` |
 | _(unused)_ | `TRAINING_REPORT_EVENT_INFO_PAST_DUE` | past due reminders are email only |
-| TR-9a/b, TR-10a/b, TR-11a/b _(Paused)_ | `TRAINING_REPORT_SESSION_INFO_MISSING` | new; Paused |
-| TR-10c, TR-12 _(Paused)_ | `TRAINING_REPORT_SESSION_INFO_PAST_DUE` | new; Paused |
+| TR-9a, TR-10a, TR-11a | `TRAINING_REPORT_SESSION_INFO_MISSING` | Event Creator, Collaborators and Regional POCs. Emails (TR-9b, 10b, 11b) are sent as `TRAINING_REPORT_TASK_DUE` |
+| _(unused)_ | `TRAINING_REPORT_SESSION_INFO_PAST_DUE` | session reminders are never past due |
 | TR-13, TR-15 _(Paused)_ | `TRAINING_REPORT_NO_SESSIONS_CREATED` | new; Paused |
 | TR-14, TR-16 _(Paused)_ | `TRAINING_REPORT_NO_SESSIONS_PAST_DUE` | new; Paused |
 | TR-17 _(Paused)_ | `TRAINING_REPORT_EVENT_NOT_COMPLETED` | new; Paused |
