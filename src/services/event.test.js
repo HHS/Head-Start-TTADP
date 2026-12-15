@@ -29,6 +29,7 @@ import {
 } from './event';
 import {
   archiveEventDetailsNotifications,
+  archiveSessionDetailsNotifications,
   archiveSessionNeedsActionNotifications,
   archiveSessionSubmittedNotifications,
   createEventImportedNotification,
@@ -38,6 +39,7 @@ import {
 
 jest.mock('./notifications/trainingReport', () => ({
   archiveEventDetailsNotifications: jest.fn(),
+  archiveSessionDetailsNotifications: jest.fn(),
   archiveSessionNeedsActionNotifications: jest.fn(),
   archiveSessionSubmittedNotifications: jest.fn(),
   createEventImportedNotification: jest.fn(),
@@ -296,6 +298,9 @@ describe('event service', () => {
         expect(archiveSessionSubmittedNotifications).toHaveBeenCalledWith(session.id, {
           removeLink: true,
         });
+        expect(archiveSessionDetailsNotifications).toHaveBeenCalledWith(session.id, {
+          removeLink: true,
+        });
       });
       expect(await db.SessionReportPilot.count({ where: { eventId: created.id } })).toBe(0);
     });
@@ -487,8 +492,14 @@ describe('event service', () => {
       it.each([TRS.SUSPENDED, TRS.COMPLETE])('archives when the event is %s', async (status) => {
         const created = await createAnEvent(98_989);
 
+        const session = await db.SessionReportPilot.create({ eventId: created.id, data: {} });
+        archiveSessionDetailsNotifications.mockClear();
+
         await save(created.id, { status });
         expect(archiveEventDetailsNotifications).toHaveBeenCalledWith(created.id);
+        // TR-9a, TR-10a, TR-11a
+        expect(archiveSessionDetailsNotifications).toHaveBeenCalledTimes(1);
+        expect(archiveSessionDetailsNotifications).toHaveBeenCalledWith(session.id);
 
         await destroyEvent(created.id);
       });

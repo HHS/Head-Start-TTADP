@@ -428,6 +428,21 @@ describe('NOTIFICATION_CONFIGURATION', () => {
     });
   });
 
+  it('asks for session details, and links to the report once archived (TR-9a, 10a, 11a)', () => {
+    const config =
+      NOTIFICATION_CONFIGURATION[NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_INFO_MISSING];
+    const metadata = { displayId: 'R01-TR-1234', id: 55, sessionName: 'Opening session' };
+
+    expect(config.textFn(metadata)).toBe('Submit session details for Opening session.');
+    expect(config.actionable).toBe(true);
+    expect(config.linkText()).toBe('Take action');
+    expect(config.linkFn(metadata)).toBe('/training-report/R01-TR-1234/session/55');
+    expect(config.archiveLabel()).toBe('View TR');
+    expect(config.archiveLinkFn(metadata)).toBe('/training-report/view/R01-TR-1234');
+    expect(config.displayId(metadata)).toBe('R01-TR-1234');
+    expect(config.settingsKey).toBe('inAppWhenSessionDetails20DaysCreatorCollaborator');
+  });
+
   it('asks for event details, and links to the report once archived (TR-7a, TR-29a)', () => {
     const config =
       NOTIFICATION_CONFIGURATION[NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_INFO_MISSING];

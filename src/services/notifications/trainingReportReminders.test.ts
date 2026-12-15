@@ -2,19 +2,25 @@ import { NOTIFICATION_TYPES } from '../../constants';
 import { auditLogger } from '../../logger';
 import db from '../../models';
 import { createUser } from '../../testUtils';
-import { getEventDetailsReminders } from '../trainingReportReminders';
+import { getEventDetailsReminders, getSessionDetailsReminders } from '../trainingReportReminders';
 import {
   archiveEventDetailsNotifications,
+  archiveSessionDetailsNotifications,
   createTrainingReportReminderNotifications,
 } from './trainingReport';
 
-jest.mock('../trainingReportReminders', () => ({ getEventDetailsReminders: jest.fn() }));
+jest.mock('../trainingReportReminders', () => ({
+  getEventDetailsReminders: jest.fn(),
+  getSessionDetailsReminders: jest.fn(),
+}));
 
 const { Notification, NotificationUserState, User, UserSettings, UserSettingOverrides, sequelize } =
   db;
 
 const EVENT_ID = 987_654;
+const SESSION_ID = 876_543;
 const TYPE = NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_INFO_MISSING;
+const SESSION_TYPE = NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_INFO_MISSING;
 
 describe('createTrainingReportReminderNotifications', () => {
   let creator;
@@ -33,9 +39,9 @@ describe('createTrainingReportReminderNotifications', () => {
     return createTrainingReportReminderNotifications();
   };
 
-  const findReminders = async () => {
+  const findReminders = async (where = { entityId: EVENT_ID, type: TYPE }) => {
     const reminders = await Notification.findAll({
-      where: { entityId: EVENT_ID, type: TYPE },
+      where,
       include: [{ model: NotificationUserState, as: 'userStates' }],
       order: [['id', 'ASC']],
     });
@@ -53,7 +59,9 @@ describe('createTrainingReportReminderNotifications', () => {
     );
 
   const clearReminders = async () => {
-    const rows = await Notification.findAll({ where: { entityId: EVENT_ID, type: TYPE } });
+    const rows = await Notification.findAll({
+      where: { entityId: [EVENT_ID, SESSION_ID], type: [TYPE, SESSION_TYPE] },
+    });
     const ids = rows.map(({ id }) => id);
     await NotificationUserState.destroy({ where: { notificationId: ids } });
     await Notification.destroy({ where: { id: ids } });
@@ -66,6 +74,11 @@ describe('createTrainingReportReminderNotifications', () => {
       createUser({ flags }),
       createUser({ flags: [] }),
     ]);
+  });
+
+  beforeEach(() => {
+    (getEventDetailsReminders as jest.Mock).mockResolvedValue([]);
+    (getSessionDetailsReminders as jest.Mock).mockResolvedValue([]);
   });
 
   afterEach(async () => {
@@ -141,5 +154,40 @@ describe('createTrainingReportReminderNotifications', () => {
     expect(await findReminders()).toEqual([
       { userId: creator.id, link: '/training-report/view/R01-TR-1234', archived: true },
     ]);
+  });
+
+  it('reminds people about sessions, and archives only those who are done', async () => {
+    const where = { entityId: SESSION_ID, type: SESSION_TYPE };
+    (getSessionDetailsReminders as jest.Mock).mockResolvedValue(
+      [creator, collaborator].map(({ id }) => ({
+        userId: id,
+        role: 'creator',
+        isPastDue: false,
+        event: { id: EVENT_ID, displayId: 'R01-TR-1234' },
+        session: { id: SESSION_ID, sessionName: 'Day 1' },
+      }))
+    );
+    await createTrainingReportReminderNotifications();
+
+    const link = `/training-report/R01-TR-1234/session/${SESSION_ID}`;
+    const archivedLink = '/training-report/view/R01-TR-1234';
+    const byUser = async () =>
+      Object.fromEntries((await findReminders(where)).map(({ userId, ...rest }) => [userId, rest]));
+    expect(await byUser()).toEqual({
+      [creator.id]: { link, archived: false },
+      [collaborator.id]: { link, archived: false },
+    });
+
+    await archiveSessionDetailsNotifications(SESSION_ID, { userIds: [creator.id] });
+    expect(await byUser()).toEqual({
+      [creator.id]: { link: archivedLink, archived: true },
+      [collaborator.id]: { link, archived: false },
+    });
+
+    await archiveSessionDetailsNotifications(SESSION_ID, { removeLink: true });
+    expect(await byUser()).toEqual({
+      [creator.id]: { link: null, archived: true },
+      [collaborator.id]: { link: null, archived: true },
+    });
   });
 });

@@ -13,6 +13,7 @@ import { findEventByDbId, findEventBySmartsheetId } from './event';
 import { isSessionSubmitted } from './eventFlow';
 import { removeOrphanedFiles } from './files';
 import {
+  archiveSessionDetailsNotifications,
   archiveSessionNeedsActionNotifications,
   archiveSessionSubmittedNotifications,
   createNotificationForSessionSubmittedCollaborators,
@@ -21,6 +22,7 @@ import {
   createSessionNeedsActionNotificationForPocs,
   createSessionSubmittedNotification,
 } from './notifications/trainingReport';
+import { getSessionDetailsRecipients } from './trainingReportReminders';
 import type { EventShape, SessionShape } from './types/event';
 import type {
   GetSessionReportsForRecipientParams,
@@ -191,6 +193,11 @@ export async function destroySession(id: number): Promise<void> {
   await runInSavepoint(
     () => archiveSessionNeedsActionNotifications(id),
     `Error archiving session needs action notifications for session ${id}:`
+  );
+
+  await runInSavepoint(
+    () => archiveSessionDetailsNotifications(id),
+    `Error archiving session details reminders for session ${id}:`
   );
 
   // deleted before approval, so the approver no longer needs to act
@@ -564,6 +571,29 @@ export async function updateSession(
     await runInSavepoint(
       () => archiveSessionNeedsActionNotifications(id),
       `Error archiving session needs action notifications for session ${id}:`
+    );
+  }
+
+  // TR-9a, TR-10a and TR-11a: archive the reminders of people with nothing left to submit
+  const stillToSubmit = getSessionDetailsRecipients(event, {
+    approverId: newApproverId,
+    data: newData,
+  }).map(({ userId }) => userId);
+  const doneSubmitting = getSessionDetailsRecipients(event, {
+    approverId: session.approverId,
+    data: existingData,
+  })
+    .map(({ userId }) => userId)
+    .filter((userId) => !stillToSubmit.includes(userId));
+  if (doneSubmitting.length) {
+    await runInSavepoint(
+      () =>
+        // once nobody has a part left, include anyone since removed from the Training Report
+        archiveSessionDetailsNotifications(
+          id,
+          stillToSubmit.length ? { userIds: doneSubmitting } : undefined
+        ),
+      `Error archiving session details reminders for session ${id}:`
     );
   }
 

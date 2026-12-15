@@ -22,6 +22,7 @@ import EventReport from '../policies/event';
 import { getAddedUserIds, getNewPocIds } from './eventFlow';
 import {
   archiveEventDetailsNotifications,
+  archiveSessionDetailsNotifications,
   archiveSessionNeedsActionNotifications,
   archiveSessionSubmittedNotifications,
   createEventImportedNotification,
@@ -237,6 +238,7 @@ export async function destroyEvent(id: number): Promise<void> {
       ...sessions.flatMap((session) => [
         archiveSessionNeedsActionNotifications(session.id, { removeLink: true }),
         archiveSessionSubmittedNotifications(session.id, { removeLink: true }),
+        archiveSessionDetailsNotifications(session.id, { removeLink: true }),
       ]),
     ]);
   }, `Error archiving notifications for event ${id}:`);
@@ -634,14 +636,23 @@ export async function updateEvent(
   const isEventSubmitted = Boolean((persistedData as { eventSubmitted?: boolean }).eventSubmitted);
   const isClosed = ({ status: eventStatus }: { status?: string }) =>
     eventStatus === TRS.SUSPENDED || eventStatus === TRS.COMPLETE;
-  if (
-    (isEventSubmitted && !wasEventSubmitted) ||
-    (isClosed(persistedData) && !isClosed(storedData))
-  ) {
+  const isClosing = isClosed(persistedData) && !isClosed(storedData);
+  if ((isEventSubmitted && !wasEventSubmitted) || isClosing) {
     await runInSavepoint(
       () => archiveEventDetailsNotifications(evt.id),
       `Error archiving event details notifications for event ${evt.id}:`
     );
+  }
+
+  // TR-9a, TR-10a and TR-11a: sessions can't be submitted while the event is suspended or complete
+  if (isClosing) {
+    await runInSavepoint(async () => {
+      const sessions = await SessionReportPilot.findAll({
+        where: { eventId: evt.id },
+        attributes: ['id'],
+      });
+      await Promise.all(sessions.map((session) => archiveSessionDetailsNotifications(session.id)));
+    }, `Error archiving session details reminders for event ${evt.id}:`);
   }
 
   return findEventHelper({ id }) as Promise<EventShape>;

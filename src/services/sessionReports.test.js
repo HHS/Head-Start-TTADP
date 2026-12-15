@@ -14,6 +14,7 @@ import * as eventService from './event';
 import { createEvent, destroyEvent } from './event';
 import { removeOrphanedFiles } from './files';
 import {
+  archiveSessionDetailsNotifications,
   archiveSessionNeedsActionNotifications,
   archiveSessionSubmittedNotifications,
   createNotificationForSessionSubmittedCollaborators,
@@ -51,6 +52,7 @@ jest.mock('../lib/mailer', () => ({
 }));
 jest.mock('./notifications/trainingReport', () => ({
   ...jest.requireActual('./notifications/trainingReport'),
+  archiveSessionDetailsNotifications: jest.fn(),
   archiveSessionNeedsActionNotifications: jest.fn(),
   archiveSessionSubmittedNotifications: jest.fn(),
   createNotificationForSessionSubmittedCollaborators: jest.fn(),
@@ -302,6 +304,80 @@ describe('session reports service', () => {
       expect(updated.data.someLegacyKeyNoLongerInTheForm).toBe('still here');
 
       await destroySession(created.id);
+    });
+  });
+
+  describe('archiving session details reminders (TR-9a, TR-10a, TR-11a)', () => {
+    const owner = 71_001;
+    const collaborator = 71_002;
+    const poc = 71_003;
+    const reminderEventId = `R01-PD-${faker.number.int({ min: 700_000, max: 799_999 })}`;
+    let reminderEvent;
+
+    beforeAll(async () => {
+      reminderEvent = await createEvent({
+        ownerId: owner,
+        regionId: 1,
+        pocIds: [poc],
+        collaboratorIds: [collaborator],
+        data: {
+          eventId: reminderEventId,
+          eventOrganizer: 'Regional PD Event (with National Centers)',
+        },
+      });
+    });
+
+    afterAll(() => destroyEvent(reminderEvent.id));
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+    });
+
+    const save = (id, data) => updateSession(id, { eventId: reminderEventId, data });
+
+    it('archives each reminder when that part is submitted', async () => {
+      const created = await createSession({
+        eventId: reminderEvent.id,
+        data: { sessionName: 'Day 1', facilitation: 'national_center' },
+      });
+
+      await save(created.id, { sessionName: 'Day one' });
+      expect(archiveSessionDetailsNotifications).not.toHaveBeenCalled();
+
+      await save(created.id, { ownerComplete: true });
+      expect(archiveSessionDetailsNotifications).toHaveBeenCalledTimes(1);
+      expect(archiveSessionDetailsNotifications).toHaveBeenCalledWith(created.id, {
+        userIds: [owner],
+      });
+
+      // nobody has a part left, so every remaining reminder for the session is archived
+      await save(created.id, { collabComplete: true });
+      expect(archiveSessionDetailsNotifications).toHaveBeenCalledTimes(2);
+      expect(archiveSessionDetailsNotifications).toHaveBeenLastCalledWith(created.id, undefined);
+
+      await destroySession(created.id);
+    });
+
+    it('archives reminders when a facilitation change moves the work to someone else', async () => {
+      const created = await createSession({
+        eventId: reminderEvent.id,
+        data: { sessionName: 'Day 1', facilitation: 'national_center' },
+      });
+
+      await save(created.id, { facilitation: 'regional_tta_staff' });
+      expect(archiveSessionDetailsNotifications).toHaveBeenCalledWith(created.id, {
+        userIds: [owner, collaborator],
+      });
+
+      await destroySession(created.id);
+    });
+
+    it('archives every reminder when the session is deleted', async () => {
+      const created = await createSession({ eventId: reminderEvent.id, data: {} });
+
+      await destroySession(created.id);
+
+      expect(archiveSessionDetailsNotifications).toHaveBeenCalledWith(created.id);
     });
   });
 

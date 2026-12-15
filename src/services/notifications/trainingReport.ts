@@ -5,7 +5,7 @@ import runInSavepoint from '../../lib/runInSavepoint';
 import db from '../../models';
 import Users from '../../policies/user';
 import { getAddedUserIds, getNewPocIds, getSessionNeedsActionPocIds } from '../eventFlow';
-import { getEventDetailsReminders } from '../trainingReportReminders';
+import { getEventDetailsReminders, getSessionDetailsReminders } from '../trainingReportReminders';
 import type { NotificationMetadata, NotificationType } from '../types/notifications';
 import {
   archiveNotificationsByEntityAndType,
@@ -557,12 +557,40 @@ async function createReminderNotifications(
 }
 
 /**
- * Creates today's in-app "submit event details" reminders for Event Creators (TR-29a) and Event
- * Collaborators (TR-7a). Called by the daily job. They can't be dismissed, and are archived by
- * `archiveEventDetailsNotifications` once the event details no longer need to be submitted.
+ * Archives the "submit session details" reminders (TR-9a, TR-10a, TR-11a) for a session.
+ * Archiving points the link at the Training Report; pass `removeLink` when the Training Report
+ * itself is being deleted.
+ * @param sessionId The session (SessionReportPilot) id.
+ * @param options.userIds Only archive these users' reminders, e.g. those whose part is submitted.
+ * @param options.removeLink Clear the link instead of pointing it at the Training Report.
+ */
+export async function archiveSessionDetailsNotifications(
+  sessionId: number,
+  { userIds, removeLink = false }: { userIds?: number[]; removeLink?: boolean } = {}
+): Promise<void> {
+  const type = NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_INFO_MISSING;
+  if (!userIds) {
+    await archiveSessionNotifications(sessionId, [type], removeLink);
+    return;
+  }
+
+  await Promise.all(
+    userIds.map((userId) => archiveNotificationsByUserEntityAndType(sessionId, userId, type))
+  );
+}
+
+/**
+ * Creates today's in-app reminders. Called by the daily job. They can't be dismissed.
+ * - "Submit event details" for Event Creators (TR-29a) and Event Collaborators (TR-7a), archived
+ *   by `archiveEventDetailsNotifications`.
+ * - "Submit session details" for Event Creators (TR-9a), Event Collaborators (TR-10a) and
+ *   Regional points of contact (TR-11a), archived by `archiveSessionDetailsNotifications`.
  */
 export async function createTrainingReportReminderNotifications(): Promise<void> {
-  const eventReminders = await getEventDetailsReminders();
+  const [eventReminders, sessionReminders] = await Promise.all([
+    getEventDetailsReminders(),
+    getSessionDetailsReminders(),
+  ]);
   await createReminderNotifications(
     NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_INFO_MISSING,
     eventReminders.map(({ userId, event }) => ({
@@ -570,5 +598,23 @@ export async function createTrainingReportReminderNotifications(): Promise<void>
       entityId: event.id,
       metadata: { id: event.id, displayId: event.displayId, eventName: event.eventName },
     }))
+  );
+  await createReminderNotifications(
+    NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_INFO_MISSING,
+    sessionReminders.flatMap(({ userId, event, session }) =>
+      session
+        ? [
+            {
+              userId,
+              entityId: session.id,
+              metadata: {
+                id: session.id,
+                displayId: event.displayId,
+                sessionName: session.sessionName,
+              },
+            },
+          ]
+        : []
+    )
   );
 }
