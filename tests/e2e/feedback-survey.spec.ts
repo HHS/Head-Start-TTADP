@@ -19,9 +19,9 @@ const surveyButton = (page: Page) => page.getByRole('button', { name: 'Was this 
 
 const touchpointsLink = (page: Page) => page.getByRole('link', { name: 'Please leave feedback' });
 
-const activeSurveyFor = (page: Page) =>
+const activeSurveyFor = (page: Page, userId: number) =>
   page.request.get(`/api/feedback/survey/active?pageId=${PAGE_ID}`, {
-    headers: { 'playwright-user-id': String(USER.id) },
+    headers: { 'playwright-user-id': String(userId) },
   });
 
 test.describe
@@ -117,11 +117,14 @@ test.describe
       await expect(page.getByRole('heading', { name: /Activity reports - / })).toBeVisible();
       await expect(surveyButton(page)).toHaveCount(0);
 
-      const response = await activeSurveyFor(page);
+      const response = await activeSurveyFor(page, USER.id);
       expect(response.status()).toBe(403);
     });
 
-    test('a flagged user answers the survey once', async ({ page, request }) => {
+    test('the survey is hidden from flagged non-admins during the pilot', async ({
+      page,
+      request,
+    }) => {
       await sql(
         request,
         `UPDATE "Users" SET flags = array_append(flags, '${FEATURE_FLAG}') WHERE id = ${USER.id};`
@@ -130,6 +133,16 @@ test.describe
 
       await actAs(page, USER.id);
       await page.goto(USER_PAGE_URL);
+      await expect(page.getByRole('heading', { name: /Activity reports - / })).toBeVisible();
+      await expect(surveyButton(page)).toHaveCount(0);
+
+      const response = await activeSurveyFor(page, USER.id);
+      expect(response.status()).toBe(403);
+    });
+
+    test('an admin answers the survey once', async ({ page, request }) => {
+      await actAs(page, ADMIN.id);
+      await page.goto('/activity-reports');
       await expect(surveyButton(page)).toBeVisible();
       // The survey replaces the site-wide Touchpoints feedback link while it's showing
       await expect(touchpointsLink(page)).toBeHidden();
@@ -200,7 +213,7 @@ test.describe
           .getByRole('button', { name: /^Reopen survey for/ })
       ).toBeVisible();
 
-      const response = await activeSurveyFor(page);
+      const response = await activeSurveyFor(page, ADMIN.id);
       expect(response.status()).toBe(200);
       expect((await response.json()).survey).toBeNull();
     });
