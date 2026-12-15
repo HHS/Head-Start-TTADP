@@ -10,14 +10,19 @@ import transactionWrapper, {
   readOnlyTransactionWrapper,
 } from './transactionWrapper';
 
-jest.mock('../lib/apiErrorHandler', () =>
-  jest.fn((req, _res, err, context) => {
-    if (req?.inTransactionWrapper) {
-      throw err;
-    }
-    return context;
-  })
-);
+jest.mock('../lib/apiErrorHandler', () => {
+  const actual = jest.requireActual('../lib/apiErrorHandler');
+  return {
+    __esModule: true,
+    ...actual,
+    default: jest.fn((req, _res, err, context) => {
+      if (req?.inTransactionWrapper) {
+        throw err;
+      }
+      return context;
+    }),
+  };
+});
 jest.mock('../lib/programmaticTransaction', () => ({
   captureSnapshot: jest.fn(),
   hasModifiedData: jest.fn(),

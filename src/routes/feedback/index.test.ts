@@ -1,5 +1,7 @@
 import express from 'express';
+import Sequelize from 'sequelize';
 import request from 'supertest';
+import { auditLogger } from '../../logger';
 import SCOPES from '../../middleware/scopeConstants';
 import db from '../../models';
 import * as auditModelGenerator from '../../models/auditModelGenerator';
@@ -103,6 +105,39 @@ describe('feedback router error logging', () => {
     } finally {
       audit.mockRestore();
       transaction.mockRestore();
+    }
+  });
+
+  it('redacts answer-bearing errors from transaction and request logs', async () => {
+    const audit = jest
+      .spyOn(auditModelGenerator, 'addAuditTransactionSettings')
+      .mockResolvedValueOnce(undefined);
+    const transaction = jest.spyOn(db.sequelize, 'transaction').mockImplementationOnce(
+      (async (_options: unknown, callback: (transaction: unknown) => Promise<unknown>) =>
+        callback({ id: 'test-transaction' })) as never
+    );
+    const log = jest.spyOn(auditLogger, 'error').mockImplementation(() => auditLogger);
+    const parent = Object.assign(new Error(`SQL: ${COMMENT}`), {
+      sql: `INSERT ${COMMENT}`,
+      parameters: [COMMENT],
+    });
+    const error = Object.assign(new Sequelize.DatabaseError(parent), {
+      cause: `parameters: ${COMMENT}`,
+    });
+    (saveFeedbackSurveyService as jest.Mock).mockRejectedValue(error);
+
+    try {
+      const res = await request(app).post('/api/feedback/survey').send(submission);
+
+      expect(res.status).toBe(500);
+      expect(createRequestError).toHaveBeenCalled();
+      expect(storedRequestErrors()).not.toContain(COMMENT);
+      expect(log).toHaveBeenCalledTimes(2);
+      expect(JSON.stringify(log.mock.calls)).not.toContain(COMMENT);
+    } finally {
+      audit.mockRestore();
+      transaction.mockRestore();
+      log.mockRestore();
     }
   });
 

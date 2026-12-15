@@ -18,12 +18,6 @@ export const hasAnonymousBody = (req) =>
     ({ method, path }) => req?.method === method && requestPath(req) === path
   );
 
-// Keeps what identifies the failure, without the SQL, its parameters, or the request body
-const redactError = (error) =>
-  typeof error === 'object' && error !== null
-    ? { name: error.name, message: error.message, errorStack: error.stack }
-    : REDACTED_VALUE;
-
 /**
  * Logs a request error and stores it in the database.
  * @param {Object} req - The request object.
@@ -50,7 +44,7 @@ export async function logRequestError(req, operation, error, logContext) {
     let responseBody = typeof error === 'object' ? { ...error, errorStack: error?.stack } : error;
     let body = req.body;
     if (anonymous) {
-      responseBody = redactError(error);
+      responseBody = REDACTED_VALUE;
       body = body ? REDACTED_VALUE : body;
     }
 
@@ -77,7 +71,9 @@ export async function logRequestError(req, operation, error, logContext) {
 
     return requestErrorId;
   } catch (e) {
-    logger.error(`${logContext.namespace} - Sequelize error - unable to store RequestError - ${e}`);
+    logger.error(
+      `${logContext.namespace} - Sequelize error - unable to store RequestError - ${hasAnonymousBody(req) ? REDACTED_VALUE : e}`
+    );
   }
 
   return null;
@@ -91,7 +87,8 @@ export async function logRequestError(req, operation, error, logContext) {
  * @param {Object} logContext - The context for logging.
  */
 export const handleError = async (req, res, error, logContext) => {
-  if (process.env.NODE_ENV === 'development') {
+  const anonymous = hasAnonymousBody(req);
+  if (process.env.NODE_ENV === 'development' && !anonymous) {
     logger.error(error);
   }
 
@@ -100,7 +97,7 @@ export const handleError = async (req, res, error, logContext) => {
 
   if (error instanceof Sequelize.BaseError) {
     operation = 'SequelizeError';
-    label = `${error.name}:${error.cause}`;
+    label = anonymous ? 'SequelizeError' : `${error.name}:${error.cause}`;
   } else {
     operation = 'UNEXPECTED_ERROR';
     label = 'UNEXPECTED ERROR';
@@ -115,8 +112,11 @@ export const handleError = async (req, res, error, logContext) => {
 
   const requestErrorId = await logRequestError(req, operation, error, logContext);
 
-  const errorMessage =
-    typeof error === 'object' && error !== null ? error.stack || JSON.stringify(error) : error;
+  const errorMessage = anonymous
+    ? REDACTED_VALUE
+    : typeof error === 'object' && error !== null
+      ? error.stack || JSON.stringify(error)
+      : error;
 
   if (requestErrorId) {
     logger.error(`${logContext.namespace} - id: ${requestErrorId} - ${label} - ${errorMessage}`);
@@ -135,7 +135,9 @@ export const handleError = async (req, res, error, logContext) => {
  * @param {Object} logContext - The context for logging.
  */
 export function handleUnexpectedErrorInCatchBlock(req, res, error, logContext) {
-  logger.error(`${logContext.namespace} - Unexpected error in catch block - ${error}`);
+  logger.error(
+    `${logContext.namespace} - Unexpected error in catch block - ${hasAnonymousBody(req) ? REDACTED_VALUE : error}`
+  );
   res.status(INTERNAL_SERVER_ERROR).end();
   if (error instanceof Sequelize.ConnectionAcquireTimeoutError) {
     logger.error(`${logContext.namespace} - Critical error: Restarting server.`);

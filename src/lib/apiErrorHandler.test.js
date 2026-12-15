@@ -375,8 +375,8 @@ describe('apiErrorHandler plus worker', () => {
     });
 
     it('stores neither the answers nor the failed query', async () => {
-      const error = Object.assign(new Sequelize.Error('insert failed'), {
-        sql: 'INSERT INTO "FeedbackSurveys" ...',
+      const error = Object.assign(new Sequelize.Error('insert failed: Private'), {
+        sql: 'INSERT INTO "FeedbackSurveys" VALUES (Private)',
         parameters: ['Private'],
       });
 
@@ -387,11 +387,23 @@ describe('apiErrorHandler plus worker', () => {
 
       expect(JSON.stringify(stored.requestBody)).not.toContain('Private');
       expect(stored.requestBody).toEqual({ body: '[REDACTED]' });
-      expect(stored.responseBody).toEqual({
-        name: 'SequelizeBaseError',
-        message: 'insert failed',
-        errorStack: expect.any(String),
-      });
+      expect(stored.responseBody).toBe('[REDACTED]');
+    });
+
+    it('does not log anonymous error details in development or if error storage fails', async () => {
+      const previousNodeEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'development';
+      const createRequestError = jest
+        .spyOn(requestErrors, 'default')
+        .mockRejectedValue(new Error('Private'));
+      try {
+        await handleErrors(surveyRequest(), mockResponse, new Error('Private'), mockLogContext);
+        expect(logger.error).toHaveBeenCalled();
+        expect(JSON.stringify(logger.error.mock.calls)).not.toContain('Private');
+      } finally {
+        process.env.NODE_ENV = previousNodeEnv;
+        createRequestError.mockRestore();
+      }
     });
 
     // authMiddleware runs before the feedback router and passes its namespace string as logContext

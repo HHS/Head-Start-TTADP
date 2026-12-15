@@ -1,5 +1,5 @@
 import httpContext from 'express-http-context';
-import handleErrors from '../lib/apiErrorHandler';
+import handleErrors, { hasAnonymousBody } from '../lib/apiErrorHandler';
 import { captureSnapshot, hasModifiedData } from '../lib/programmaticTransaction';
 import { auditLogger } from '../logger';
 import { sequelize } from '../models';
@@ -83,7 +83,9 @@ export default function transactionWrapper(
           auditLogger.info(`${originalFunction.name} ${context} execution time: ${duration}ms`);
           return result;
         } catch (err) {
-          auditLogger.error(`Error executing ${originalFunction.name} ${context}: ${err.message}`);
+          auditLogger.error(
+            `Error executing ${originalFunction.name} ${context}: ${hasAnonymousBody(req) ? '[REDACTED]' : err.message}`
+          );
           throw err;
         } finally {
           removeFromAuditedTransactions();
