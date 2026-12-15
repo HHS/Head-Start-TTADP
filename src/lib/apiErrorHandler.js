@@ -11,7 +11,7 @@ const ANONYMOUS_BODY_REQUESTS = [{ method: 'POST', path: '/api/feedback/survey' 
 
 // Express matches routes case-insensitively and ignores a trailing slash, so normalize the same way
 const requestPath = (req) =>
-  (req.originalUrl || '').split('?')[0].replace(/\/+$/, '').toLowerCase();
+  (req.originalUrl || '').split('?')[0].replace(/\/+/g, '/').replace(/\/+$/, '').toLowerCase();
 
 export const hasAnonymousBody = (req) =>
   ANONYMOUS_BODY_REQUESTS.some(
