@@ -17,7 +17,7 @@ type FeedbackBody = {
 
 export async function submitSurveyFeedback(req: Request, res: Response) {
   try {
-    const { surveyId, responses } = req.body as FeedbackBody;
+    const { surveyId, responses } = res.locals.feedbackSurveySubmission as FeedbackBody;
     const userId = await currentUserId(req, res);
 
     // Submission time is always set server-side so clients cannot skew survey analytics

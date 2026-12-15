@@ -2,6 +2,7 @@ import express from 'express';
 import request from 'supertest';
 import SCOPES from '../../middleware/scopeConstants';
 import db from '../../models';
+import * as auditModelGenerator from '../../models/auditModelGenerator';
 import { currentUserId } from '../../services/currentUser';
 import saveFeedbackSurveyService from '../../services/feedbackSurvey';
 import createRequestError from '../../services/requestErrors';
@@ -50,6 +51,7 @@ describe('feedback router error logging', () => {
     const res = await request(app).post('/api/feedback/survey').send(submission);
 
     expect(res.status).toBe(500);
+    expect((currentUserId as jest.Mock).mock.calls[0][0].body).toBe('[REDACTED]');
     expect(createRequestError).toHaveBeenCalled();
     expect(storedRequestErrors()).not.toContain(COMMENT);
     expect((createRequestError as jest.Mock).mock.calls[0][0].requestBody).toEqual({
@@ -57,15 +59,16 @@ describe('feedback router error logging', () => {
     });
   });
 
-  it('does not store answers when the transaction fails to start or commit', async () => {
+  it('does not store answers when the transaction fails to start', async () => {
     const transaction = jest
       .spyOn(db.sequelize, 'transaction')
-      .mockRejectedValueOnce(new Error('COMMIT failed') as never);
+      .mockRejectedValueOnce(new Error('transaction setup failed') as never);
 
     try {
       const res = await request(app).post('/api/feedback/survey').send(submission);
 
       expect(res.status).toBe(500);
+      expect((currentUserId as jest.Mock).mock.calls[0][0].body).toBe('[REDACTED]');
       expect(createRequestError).toHaveBeenCalled();
       expect(storedRequestErrors()).not.toContain(COMMENT);
       expect(storedRequestErrors()).not.toContain('"responses"');
@@ -74,14 +77,55 @@ describe('feedback router error logging', () => {
     }
   });
 
-  it('still saves the full submission', async () => {
+  it('does not store answers when commit fails after saving', async () => {
+    const audit = jest
+      .spyOn(auditModelGenerator, 'addAuditTransactionSettings')
+      .mockResolvedValueOnce(undefined);
+    const transaction = jest.spyOn(db.sequelize, 'transaction').mockImplementationOnce(
+      (async (_options: unknown, callback: (transaction: unknown) => Promise<unknown>) => {
+        await callback({ id: 'test-transaction' });
+        throw new Error('COMMIT failed');
+      }) as never
+    );
     (saveFeedbackSurveyService as jest.Mock).mockResolvedValue({ survey: { id: 3 }, feedback: [] });
 
-    const res = await request(app).post('/api/feedback/survey').send(submission);
+    try {
+      const res = await request(app).post('/api/feedback/survey').send(submission);
 
-    expect(res.status).toBe(201);
-    expect(saveFeedbackSurveyService).toHaveBeenCalledWith(
-      expect.objectContaining({ surveyId: 3, responses: submission.responses, userId: 7 })
+      expect(res.status).toBe(500);
+      expect(saveFeedbackSurveyService).toHaveBeenCalledWith(
+        expect.objectContaining({ surveyId: 3, responses: submission.responses })
+      );
+      expect((currentUserId as jest.Mock).mock.calls[1][0].body).toBe('[REDACTED]');
+      expect(createRequestError).toHaveBeenCalled();
+      expect(storedRequestErrors()).not.toContain(COMMENT);
+      expect(storedRequestErrors()).not.toContain('"responses"');
+    } finally {
+      audit.mockRestore();
+      transaction.mockRestore();
+    }
+  });
+
+  it('still saves the full submission', async () => {
+    const audit = jest
+      .spyOn(auditModelGenerator, 'addAuditTransactionSettings')
+      .mockResolvedValueOnce(undefined);
+    const transaction = jest.spyOn(db.sequelize, 'transaction').mockImplementationOnce(
+      (async (_options: unknown, callback: (transaction: unknown) => Promise<unknown>) =>
+        callback({ id: 'test-transaction' })) as never
     );
+    (saveFeedbackSurveyService as jest.Mock).mockResolvedValue({ survey: { id: 3 }, feedback: [] });
+
+    try {
+      const res = await request(app).post('/api/feedback/survey').send(submission);
+
+      expect(res.status).toBe(201);
+      expect(saveFeedbackSurveyService).toHaveBeenCalledWith(
+        expect.objectContaining({ surveyId: 3, responses: submission.responses, userId: 7 })
+      );
+    } finally {
+      audit.mockRestore();
+      transaction.mockRestore();
+    }
   });
 });

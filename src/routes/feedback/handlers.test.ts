@@ -32,7 +32,7 @@ describe('Feedback handlers', () => {
   const mockResponse = () => {
     const json = jest.fn();
     const status = jest.fn(() => ({ json }));
-    return { json, status, response: { status } };
+    return { json, status, response: { status, locals: { feedbackSurveySubmission: validBody } } };
   };
 
   const validBody = {

@@ -5,6 +5,12 @@ import { checkFeedbackSurveyAccess, validateSubmitSurveyFeedbackBody } from './m
 
 const router = express.Router();
 
+router.post('/survey', (req, res, next) => {
+  res.locals.feedbackSurveySubmission = req.body;
+  req.body = '[REDACTED]';
+  next();
+});
+
 // Error logging never stores this route's body; see ANONYMOUS_BODY_REQUESTS in apiErrorHandler
 router.use(checkFeedbackSurveyAccess);
 

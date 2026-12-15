@@ -95,17 +95,17 @@ describe('feedback middleware', () => {
     const runValidation = (body: unknown) => {
       const { response, status, json } = mockResponse();
       const next = jest.fn();
-      const request = { body };
-      validateSubmitSurveyFeedbackBody(request as never, response as never, next);
-      return { request, status, json, next };
+      const locals = { feedbackSurveySubmission: body };
+      validateSubmitSurveyFeedbackBody({} as never, { ...response, locals } as never, next);
+      return { locals, status, json, next };
     };
 
     it('passes valid bodies through with defaults applied', () => {
-      const { request, next, status } = runValidation(validBody);
+      const { locals, next, status } = runValidation(validBody);
 
       expect(status).not.toHaveBeenCalled();
       expect(next).toHaveBeenCalled();
-      expect((request.body as typeof validBody).responses[1]).toEqual({
+      expect((locals.feedbackSurveySubmission as typeof validBody).responses[1]).toEqual({
         questionId: 11,
         response: 'no',
         comment: '',

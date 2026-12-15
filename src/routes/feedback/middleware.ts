@@ -32,8 +32,8 @@ export async function checkFeedbackSurveyAccess(req: Request, res: Response, nex
   return next();
 }
 
-export function validateSubmitSurveyFeedbackBody(req: Request, res: Response, next: NextFunction) {
-  const { error, value } = feedbackSurveySchema.validate(req.body, {
+export function validateSubmitSurveyFeedbackBody(_req: Request, res: Response, next: NextFunction) {
+  const { error, value } = feedbackSurveySchema.validate(res.locals.feedbackSurveySubmission, {
     abortEarly: true,
     allowUnknown: false,
   });
@@ -44,6 +44,6 @@ export function validateSubmitSurveyFeedbackBody(req: Request, res: Response, ne
     });
   }
 
-  req.body = value;
+  res.locals.feedbackSurveySubmission = value;
   return next();
 }
