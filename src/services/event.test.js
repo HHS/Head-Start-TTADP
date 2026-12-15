@@ -456,7 +456,7 @@ describe('event service', () => {
       await destroyEvent(created.id);
     });
 
-    describe('archiving the event details alerts (TR-28a, TR-7a, TR-29a)', () => {
+    describe('archiving the event details alerts (TR-28a, TR-29a)', () => {
       const save = (id, data) =>
         updateEvent(id, {
           ownerId: 98_989,

@@ -270,7 +270,7 @@ describe('archiveEventDetailsNotifications', () => {
     jest.clearAllMocks();
   });
 
-  it('archives the TR-28a, TR-7a and TR-29a types for the event', async () => {
+  it('archives the TR-28a and TR-29a types for the event', async () => {
     const updateSpy = jest.spyOn(db.Notification, 'update').mockResolvedValue([0]);
 
     await archiveEventDetailsNotifications(77);

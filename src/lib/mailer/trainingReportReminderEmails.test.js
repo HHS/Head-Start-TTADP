@@ -20,8 +20,8 @@ jest.mock('../../services/userSettings', () => ({
 jest.mock('../../services/users', () => ({ userById: jest.fn() }));
 
 const event = { id: 1, displayId: 'R01-TR-1234', eventName: 'Health & Safety' };
-const creator = { userId: 1, role: 'creator', isPastDue: false, event };
-const collaborator = { userId: 2, role: 'collaborator', isPastDue: true, event };
+const reminder = { userId: 1, isPastDue: false, event };
+const pastDue = { userId: 2, isPastDue: true, event };
 
 const session = { id: 7, sessionName: 'Day 1' };
 const EVENT_SETTING = 'emailWhenEventDetails20DaysCreatorCollaborator';
@@ -37,7 +37,7 @@ describe('trainingReportReminderEmails', () => {
     jest.clearAllMocks();
     process.env = { ...oldEnv, SEND_NOTIFICATIONS: 'true', CI: '' };
     notificationQueue.add = jest.fn();
-    getEventDetailsReminders.mockResolvedValue([creator, collaborator]);
+    getEventDetailsReminders.mockResolvedValue([reminder, pastDue]);
     getSessionDetailsReminders.mockResolvedValue([]);
     usersWithSetting.mockResolvedValue(users);
   });
@@ -66,7 +66,7 @@ describe('trainingReportReminderEmails', () => {
       EMAIL_ACTIONS.TRAINING_REPORT_TASK_DUE,
       expect.objectContaining({
         emailTo: ['user2@test.gov'],
-        templatePath: 'tr_collaborator_reminder_event',
+        templatePath: 'tr_owner_reminder_event',
         prefix: 'Past due:',
       })
     );
@@ -139,10 +139,10 @@ describe('trainingReportReminderEmails', () => {
   });
 
   it.each([
-    [creator, 'Reminder:', 'assigned as an event creator'],
-    [collaborator, 'Past due:', 'added as an event collaborator'],
-  ])('renders the email for $role', async (reminder, prefix, role) => {
-    getEventDetailsReminders.mockResolvedValue([reminder]);
+    ['Reminder:', reminder],
+    ['Past due:', pastDue],
+  ])('renders the "%s" email', async (prefix, eventReminder) => {
+    getEventDetailsReminders.mockResolvedValue([eventReminder]);
     const [data] = await trainingReportReminderEmails();
 
     const email = await sendTrainingReportNotification(
@@ -152,7 +152,9 @@ describe('trainingReportReminderEmails', () => {
     const { subject, text } = JSON.parse(email.message);
 
     expect(subject).toBe(`${prefix} Submit event details for Training Report R01-TR-1234`);
-    expect(text).toContain(`This is a reminder that you have been ${role} on a Training Report.`);
+    expect(text).toContain(
+      'This is a reminder that you have been assigned as an event creator on a Training Report.'
+    );
     expect(text).toContain('Event: Health & Safety\nEvent ID: R01-TR-1234');
     expect(text).toContain('Submit the event details in the TTA Hub.');
     expect(text).not.toContain('Session:');

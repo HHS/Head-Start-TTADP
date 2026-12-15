@@ -313,7 +313,7 @@ const NOTIFICATION_CONFIGURATION = {
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenEventImportedTrainingReport',
   },
-  // TR-7a, TR-29a: the daily job reminds the Event Creator and Collaborators to submit event details
+  // TR-29a: the daily job reminds the Event Creator to submit event details
   [NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_INFO_MISSING]: {
     textFn: ({ eventName }) => `Submit event details for ${eventName}.`,
     actionable: true,
