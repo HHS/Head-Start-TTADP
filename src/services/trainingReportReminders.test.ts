@@ -62,7 +62,7 @@ describe('getEventDetailsReminders', () => {
   let collaborator;
   const eventIds: number[] = [];
 
-  const createEvent = async (data = {}, attributes = {}) => {
+  const createEvent = async (data = {}) => {
     const event = await EventReportPilot.create({
       ownerId: owner.id,
       pocIds: [],
@@ -75,7 +75,6 @@ describe('getEventDetailsReminders', () => {
         startDate: daysAgo(20),
         ...data,
       },
-      ...attributes,
     });
     eventIds.push(event.id);
     return event;
@@ -94,17 +93,16 @@ describe('getEventDetailsReminders', () => {
     await sequelize.close();
   });
 
-  it('reminds the creator and collaborators 20 days after the start date', async () => {
+  it('reminds only the creator, not collaborators, 20 days after the start date', async () => {
     // the end date doesn't matter, so events that run for several days are included
     const event = await createEvent({ endDate: daysAgo(-5) });
 
-    const shared = {
-      isPastDue: false,
-      event: { id: event.id, displayId: event.eventId, eventName: 'Health Webinar' },
-    };
     expect(await remindersFor(event)).toEqual([
-      { ...shared, userId: owner.id, role: 'creator' },
-      { ...shared, userId: collaborator.id, role: 'collaborator' },
+      {
+        userId: owner.id,
+        isPastDue: false,
+        event: { id: event.id, displayId: event.eventId, eventName: 'Health Webinar' },
+      },
     ]);
     expect(await remindersFor(event, TODAY.clone().add(1, 'day'))).toEqual([]);
   });
@@ -112,13 +110,13 @@ describe('getEventDetailsReminders', () => {
   it('is past due from day 40', async () => {
     const event = await createEvent({ startDate: daysAgo(40) });
 
-    expect((await remindersFor(event)).map((r) => r.isPastDue)).toEqual([true, true]);
+    expect((await remindersFor(event)).map((r) => r.isPastDue)).toEqual([true]);
   });
 
   it('includes events without a status', async () => {
     const event = await createEvent({ status: null });
 
-    expect(await remindersFor(event)).toHaveLength(2);
+    expect(await remindersFor(event)).toHaveLength(1);
   });
 
   it('skips submitted, complete and suspended events', async () => {
@@ -130,24 +128,5 @@ describe('getEventDetailsReminders', () => {
 
     const reminded = (await getEventDetailsReminders(TODAY)).map((r) => r.event.id);
     expect(reminded.filter((id) => events.some((event) => event.id === id))).toEqual([]);
-  });
-
-  it('reminds each person once, as the creator if they are also a collaborator', async () => {
-    const event = await createEvent(
-      {},
-      { collaboratorIds: [owner.id, collaborator.id, collaborator.id] }
-    );
-
-    expect((await remindersFor(event)).map(({ userId, role }) => [userId, role])).toEqual([
-      [owner.id, 'creator'],
-      [collaborator.id, 'collaborator'],
-    ]);
-  });
-
-  it('does not remind a collaborator who was removed', async () => {
-    const event = await createEvent();
-    await event.update({ collaboratorIds: [] });
-
-    expect((await remindersFor(event)).map((r) => r.userId)).toEqual([owner.id]);
   });
 });
