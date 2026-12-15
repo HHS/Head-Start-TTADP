@@ -809,8 +809,12 @@ const NOTIFICATION_TYPES = {
   TRAINING_REPORT_SESSION_NEEDS_ACTION_COLLABORATOR: 'trainingReportSessionNeedsActionCollaborator',
   // TR-4e: Approver requests changes to a session (Regional point of contact, actionable)
   TRAINING_REPORT_SESSION_NEEDS_ACTION_POC: 'trainingReportSessionNeedsActionPoc',
-  // TR-5/6: Creator or collaborator re-submits a session for review
+  // TR-5a: A session is resubmitted after changes were requested (approver, actionable)
   TRAINING_REPORT_SESSION_RESUBMITTED: 'trainingReportSessionResubmitted',
+  // TR-5c: A session is resubmitted (Event Collaborators, informational)
+  TRAINING_REPORT_SESSION_RESUBMITTED_COLLABORATOR: 'trainingReportSessionResubmittedCollaborator',
+  // TR-6c: A collaborator resubmits a session (Event Creator and Regional POCs, informational)
+  TRAINING_REPORT_SESSION_RESUBMITTED_CREATOR_POC: 'trainingReportSessionResubmittedCreatorPoc',
   // Event completed (existing)
   TRAINING_REPORT_EVENT_COMPLETED: 'trainingReportEventCompleted',
   // Cron umbrella for task-due reminders (existing)
@@ -904,7 +908,6 @@ const EMAIL_NOTIFICATION_SETTING_KEYS = [
   'emailWhenSessionChangesRequestedTrainingReport',
   'emailWhenEventImportedTrainingReport',
   'emailWhenSessionDetails20DaysCreatorCollaborator',
-  'emailWhenSessionDetails20DaysPoc',
   'emailWhenNoSessionsCreatorCollaborator',
   'emailWhenNoSessionsPoc',
   'emailWhenEventDetails20DaysCreatorCollaborator',
@@ -916,6 +919,13 @@ const EMAIL_NOTIFICATION_SETTING_KEYS = [
   'emailWhenSharedMyGroup',
 ];
 exports.EMAIL_NOTIFICATION_SETTING_KEYS = EMAIL_NOTIFICATION_SETTING_KEYS;
+
+// Time-based reminder emails have no digest version: they are sent immediately or not at all.
+const IMMEDIATE_ONLY_EMAIL_SETTING_KEYS = [
+  'emailWhenEventDetails20DaysCreatorCollaborator',
+  'emailWhenSessionDetails20DaysCreatorCollaborator',
+];
+exports.IMMEDIATE_ONLY_EMAIL_SETTING_KEYS = IMMEDIATE_ONLY_EMAIL_SETTING_KEYS;
 
 // Canonical list of in-app notification setting keys.
 // Mirrors `inApp*` rows seeded by
@@ -945,7 +955,6 @@ const IN_APP_NOTIFICATION_SETTING_KEYS = [
   'inAppWhenSessionChangesRequestedTrainingReport',
   'inAppWhenEventImportedTrainingReport',
   'inAppWhenSessionDetails20DaysCreatorCollaborator',
-  'inAppWhenSessionDetails20DaysPoc',
   'inAppWhenNoSessionsCreatorCollaborator',
   'inAppWhenNoSessionsPoc',
   'inAppWhenEventDetails20DaysCreatorCollaborator',

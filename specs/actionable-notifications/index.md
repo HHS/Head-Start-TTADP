@@ -132,7 +132,9 @@ const NOTIFICATION_CONFIGURATION = {
 | TR-2a/b | `TRAINING_REPORT_COLLABORATOR_ADDED` | existing |
 | TR-3a–e | `TRAINING_REPORT_SESSION_SUBMITTED` | new |
 | TR-4a–f | `TRAINING_REPORT_SESSION_NEEDS_ACTION` | new |
-| TR-5a–d, TR-6a–d | `TRAINING_REPORT_SESSION_RESUBMITTED` | new |
+| TR-5a/b | `TRAINING_REPORT_SESSION_RESUBMITTED` | Session Approver |
+| TR-5c | `TRAINING_REPORT_SESSION_RESUBMITTED_COLLABORATOR` | Event Collaborators |
+| TR-6c | `TRAINING_REPORT_SESSION_RESUBMITTED_CREATOR_POC` | Event Creator and Regional POCs, when a collaborator resubmits |
 | _(existing)_ | `TRAINING_REPORT_SESSION_CREATED` | existing |
 | _(existing)_ | `TRAINING_REPORT_EVENT_COMPLETED` | existing |
 | _(existing)_ | `TRAINING_REPORT_TASK_DUE` | existing; cron umbrella |

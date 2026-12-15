@@ -27,6 +27,21 @@ describe('shared package compatibility across parallel releases', () => {
     );
   });
 
+  it('merges the POC session reminder preference into the creator and collaborator one', () => {
+    expect(common.NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED_COLLABORATOR).toBe(
+      'trainingReportSessionResubmittedCollaborator'
+    );
+    expect(common.NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED_CREATOR_POC).toBe(
+      'trainingReportSessionResubmittedCreatorPoc'
+    );
+    expect(common.EMAIL_NOTIFICATION_SETTING_KEYS).not.toContain(
+      'emailWhenSessionDetails20DaysPoc'
+    );
+    expect(common.EMAIL_NOTIFICATION_SETTING_KEYS).toEqual(
+      expect.arrayContaining(common.IMMEDIATE_ONLY_EMAIL_SETTING_KEYS)
+    );
+  });
+
   it('preserves the TR event imported preferences and the POC session needs action type', () => {
     expect(common.NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION_POC).toBe(
       'trainingReportSessionNeedsActionPoc'

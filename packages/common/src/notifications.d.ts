@@ -50,6 +50,7 @@ export interface NotificationMetadata {
   author?: string;
   approver?: string;
   hasApproved?: boolean;
+  eventName?: string;
   sessionName?: string;
 }
 
