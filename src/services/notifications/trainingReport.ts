@@ -512,10 +512,12 @@ export async function archiveSessionSubmittedNotifications(
  * The user's in-app setting is applied by `createNotification`.
  * @param type The reminder's notification type.
  * @param reminders Who to remind, and about what.
+ * @param getCurrentReminders Looks up who is still due a reminder about the entity, and locks it.
  */
 async function createReminderNotifications(
   type: NotificationType,
-  reminders: { userId: number; entityId: number; metadata: NotificationMetadata }[]
+  reminders: { userId: number; entityId: number; metadata: NotificationMetadata }[],
+  getCurrentReminders: (entityId: number) => Promise<{ userId: number }[]>
 ): Promise<void> {
   if (!reminders.length) {
     return;
@@ -532,11 +534,19 @@ async function createReminderNotifications(
       .map((user) => user.id)
   );
 
-  // one transaction per reminder so a failure only skips that reminder, and never archives the
-  // previous one without creating its replacement
+  // one transaction per reminder so a failure only skips that reminder, and leaves the previous
+  // one in place. Someone who has since turned these off gets no replacement, but the previous
+  // one is still archived, since they can't dismiss it.
   for (const { userId, entityId, metadata } of reminders) {
     if (recipientIds.has(userId)) {
       await runInSavepoint(async () => {
+        // the details may have been submitted since the job started, and nothing would archive a
+        // reminder created after that
+        const stillDue = await getCurrentReminders(entityId);
+        if (!stillDue.some((reminder) => reminder.userId === userId)) {
+          return;
+        }
+
         const createdToday = await db.Notification.count({
           where: {
             userId,
@@ -562,13 +572,15 @@ async function createReminderNotifications(
  * `archiveEventDetailsNotifications` once the event details no longer need to be submitted.
  */
 export async function createTrainingReportReminderNotifications(): Promise<void> {
-  const eventReminders = await getEventDetailsReminders();
+  const today = moment();
+  const eventReminders = await getEventDetailsReminders(today);
   await createReminderNotifications(
     NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_INFO_MISSING,
     eventReminders.map(({ userId, event }) => ({
       userId,
       entityId: event.id,
       metadata: { id: event.id, displayId: event.displayId, eventName: event.eventName },
-    }))
+    })),
+    (eventId) => getEventDetailsReminders(today, eventId)
   );
 }
