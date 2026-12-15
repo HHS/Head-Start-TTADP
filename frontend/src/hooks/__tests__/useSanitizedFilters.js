@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types */
 import '@testing-library/jest-dom';
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createMemoryHistory } from 'history';
 import React from 'react';
 import { Router } from 'react-router';
@@ -18,8 +19,15 @@ const defaultFilters = [
 ];
 
 const SanitizedFilters = ({ topics = VALID_TOPICS }) => {
-  const [filters] = useSanitizedFilters('test-key', defaultFilters, topics);
-  return <pre id="filters">{JSON.stringify(filters)}</pre>;
+  const [filters, setFilters] = useSanitizedFilters('test-key', defaultFilters, topics);
+  return (
+    <>
+      <pre id="filters">{JSON.stringify(filters)}</pre>
+      <button type="button" onClick={() => setFilters(defaultFilters)}>
+        Change filters
+      </button>
+    </>
+  );
 };
 
 const renderWithHistory = (history) =>
@@ -129,5 +137,39 @@ describe('useSanitizedFilters', () => {
 
     expect(readFilters()).toEqual([expect.objectContaining({ topic: 'role' })]);
     expect(history.location.search).toBe('?role.in[]=Other');
+  });
+
+  it.each([
+    ['some filters are kept', '?endDate.aft=2026%2F07%2F02&role.in[]=Other'],
+    ['every filter is removed', '?role.in[]=Other'],
+  ])('replaces the history entry so Back leaves the page when %s', (_, search) => {
+    const history = createMemoryHistory({
+      initialEntries: ['/previous', `/history${search}`],
+      initialIndex: 1,
+    });
+
+    renderWithHistory(history);
+
+    expect(history.location.search).not.toContain('role');
+    expect(history.length).toBe(2);
+
+    act(() => {
+      history.goBack();
+    });
+
+    expect(history.location.pathname).toBe('/previous');
+  });
+
+  it('still pushes a history entry when the user changes filters after a cleanup', () => {
+    const history = createMemoryHistory({
+      initialEntries: ['/history?endDate.aft=2026%2F07%2F02&role.in[]=Other'],
+    });
+
+    renderWithHistory(history);
+    userEvent.click(screen.getByRole('button', { name: 'Change filters' }));
+
+    expect(history.location.search).toContain('startDate.win');
+    expect(history.length).toBe(2);
+    expect(history.entries[0].search).toBe('?endDate.aft=2026%2F07%2F02');
   });
 });
