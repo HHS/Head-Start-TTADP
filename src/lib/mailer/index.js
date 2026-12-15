@@ -1669,18 +1669,14 @@ export async function trainingReportTaskDueNotifications(freq) {
   }
 }
 
-const EVENT_REMINDER_TEMPLATES = {
-  creator: 'tr_owner_reminder_event',
-  collaborator: 'tr_collaborator_reminder_event',
-};
-
 /**
- * Emails today's "submit event details" reminders to people who chose to get them immediately
- * (TR-7b and TR-29b, or TR-8a and TR-30a once past due).
+ * Emails today's "submit event details" reminders to Event Creators who chose to get them
+ * immediately (TR-29b, or TR-30a once past due).
  *
  * These reminders used to go to every Event Creator and Event Collaborator automatically. They
- * are now opt-in: the setting defaults to "never", so people who got them before stop getting
+ * are now opt-in: the setting defaults to "never", so creators who got them before stop getting
  * them until they choose "immediately" in their notification preferences. There is no digest.
+ * Collaborators no longer get them at all, because they can't submit event details.
  *
  * @returns {Promise<Object[]>} the data of each queued email
  */
@@ -1688,7 +1684,7 @@ export const trainingReportReminderEmails = async () => {
   const reminders = await getEventDetailsReminders();
 
   const queued = await Promise.all(
-    reminders.map(async ({ userId, role, isPastDue, event }) => {
+    reminders.map(async ({ userId, isPastDue, event }) => {
       const setting = await userSettingOverridesById(
         userId,
         EMAIL_ACTIONS.EVENT_DETAILS_20_DAYS_CREATOR_COLLABORATOR
@@ -1706,7 +1702,7 @@ export const trainingReportReminderEmails = async () => {
         reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/${event.displayId}/event-summary`,
         emailTo,
         debugMessage: `MAILER: Notifying ${user.email} that they need to submit event details for TR ${event.displayId}`,
-        templatePath: EVENT_REMINDER_TEMPLATES[role],
+        templatePath: 'tr_owner_reminder_event',
         report: {
           displayId: event.displayId,
         },

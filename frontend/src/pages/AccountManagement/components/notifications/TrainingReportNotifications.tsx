@@ -68,7 +68,7 @@ export default function TrainingReportNotifications({
         {
           id: 'WhenEventDetails20DaysCreatorCollaborator',
           label:
-            "Event details are not completed within 20 days of the event start date where I'm the creator or collaborator.",
+            "Event details are not completed within 20 days of the event start date where I'm the creator.",
         },
         {
           id: 'WhenSessionDetails20DaysCreatorCollaborator',

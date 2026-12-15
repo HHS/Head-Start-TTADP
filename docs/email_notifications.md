@@ -216,9 +216,9 @@ Reminders are sent at day +20 (subject: "Reminder:"), day +40, and every 10 days
 
 | Reminder | Trigger date | Recipients | Templates | Setting |
 |----------|--------------|------------|-----------|---------|
-| Event details not submitted (TR-7b, 8a, 29b, 30a) | Event start date | Owner, collaborators | `tr_owner_reminder_event`, `tr_collaborator_reminder_event` | `emailWhenEventDetails20DaysCreatorCollaborator` |
+| Event details not submitted (TR-29b, 30a) | Event start date | Owner | `tr_owner_reminder_event` | `emailWhenEventDetails20DaysCreatorCollaborator` |
 
-They follow the same schedule: day +20 ("Reminder:"), day +40 and every 10 days after ("Past due:"). The daily job only runs on weekdays, so Monday's run also sends reminders that fell due on Saturday or Sunday. Complete and suspended events are skipped. These emails used to be automatic. They are now opt-in: the setting defaults to `never`, and only `immediately` sends an email.
+They follow the same schedule: day +20 ("Reminder:"), day +40 and every 10 days after ("Past due:"). The daily job only runs on weekdays, so Monday's run also sends reminders that fell due on Saturday or Sunday. Complete and suspended events are skipped. These emails used to be automatic. They are now opt-in: the setting defaults to `never`, and only `immediately` sends an email. Collaborators don't get this reminder because they can't submit event details.
 
 The same job creates the matching in-app reminders (`createTrainingReportReminderNotifications` in `src/services/notifications/trainingReport.ts`), whether or not the email switch is on.
 
