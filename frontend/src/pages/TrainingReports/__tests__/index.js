@@ -8,6 +8,7 @@ import { Router } from 'react-router';
 import join from 'url-join';
 import AppLoadingContext from '../../../AppLoadingContext';
 import AriaLiveContext from '../../../AriaLiveContext';
+import { mockActiveFeedbackSurvey } from '../../../testHelpers';
 import UserContext from '../../../UserContext';
 import { EVENT_STATUS } from '../constants';
 import TrainingReports, { evaluateMessageFromHistory } from '../index';
@@ -961,5 +962,14 @@ describe('TrainingReports', () => {
       const link = screen.getByRole('link', { name: 'R14-PD-99-9999' });
       expect(link).toHaveAttribute('href', '/training-report/view/R14-PD-99-9999');
     });
+  });
+
+  it('shows the feedback survey with the feedback_survey flag', async () => {
+    mockActiveFeedbackSurvey('training-reports');
+    renderTrainingReports({ ...nonCentralOfficeUser, flags: ['feedback_survey'] });
+    // This user lacks a default region, so the permission modal hides the page from role queries
+    expect(
+      await screen.findByRole('button', { name: /was this page helpful\?/i, hidden: true })
+    ).toBeInTheDocument();
   });
 });

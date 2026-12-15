@@ -661,10 +661,19 @@ const VALIDATION_ALERT_SEVERITY = {
 };
 
 // Pages that can host a feedback survey; keys are the pageId each page passes to <FeedbackSurvey>
+// Every main nav page, in nav order. Ids are stored with surveys and responses, so never rename one.
 const FEEDBACK_SURVEY_PAGES = {
-  'qa-dashboard': 'QA dashboard',
+  home: 'Home',
   'activity-reports-landing': 'Activity reports',
   'collaboration-reports-landing': 'Collaboration reports',
+  'communication-log': 'Communication log',
+  'training-reports': 'Training reports',
+  'tta-requests': 'TTA requests',
+  'goal-dashboard': 'Goal dashboard',
+  'qa-dashboard': 'QA dashboard',
+  'regional-dashboard': 'Regional dashboard',
+  'resources-dashboard': 'Resource dashboard',
+  'recipient-tta-records': 'Recipient TTA records',
 };
 
 const FEEDBACK_SURVEY_STATUSES = {

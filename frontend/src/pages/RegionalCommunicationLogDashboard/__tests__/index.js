@@ -7,6 +7,7 @@ import React from 'react';
 import { MemoryRouter, Route } from 'react-router';
 import selectEvent from 'react-select-event';
 import AppLoadingContext from '../../../AppLoadingContext';
+import { mockActiveFeedbackSurvey } from '../../../testHelpers';
 import UserContext from '../../../UserContext';
 import RegionalCommunicationLog from '..';
 
@@ -593,5 +594,18 @@ describe('RegionalCommunicationLogDashboard', () => {
       name: /this button removes the filter: region is 4/i,
     });
     expect(removeRegionFilter).toBeInTheDocument();
+  });
+
+  it('shows the feedback survey with the feedback_survey flag', async () => {
+    // Earlier tests leave saved filters behind, which can open the region permission modal
+    window.sessionStorage.clear();
+    mockActiveFeedbackSurvey('communication-log');
+    renderComm(
+      { ...userOneRegionNoCentralOffice, flags: ['feedback_survey'] },
+      '/communication-log'
+    );
+    expect(
+      await screen.findByRole('button', { name: /was this page helpful\?/i })
+    ).toBeInTheDocument();
   });
 });

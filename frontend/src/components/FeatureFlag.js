@@ -5,7 +5,7 @@ import { canSeeBehindFeatureFlag } from '../permissions';
 import UserContext from '../UserContext';
 
 export default function FeatureFlag({ flag, renderNotFound, children }) {
-  const { user } = useContext(UserContext);
+  const { user } = useContext(UserContext) || {};
 
   if (!canSeeBehindFeatureFlag(user, flag)) {
     if (renderNotFound) {

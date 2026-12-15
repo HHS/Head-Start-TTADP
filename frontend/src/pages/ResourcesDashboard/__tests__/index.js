@@ -10,6 +10,7 @@ import React from 'react';
 import { Router } from 'react-router-dom';
 import join from 'url-join';
 import AriaLiveContext from '../../../AriaLiveContext';
+import { mockActiveFeedbackSurvey } from '../../../testHelpers';
 import UserContext from '../../../UserContext';
 import { formatDateRange } from '../../../utils';
 import ResourcesDashboard from '../index';
@@ -833,5 +834,23 @@ describe('Resource Dashboard page', () => {
     act(() => userEvent.click(exportSelectedReportsButton));
 
     expect(fetchMock.called(csvUrl)).toBe(true);
+  });
+
+  it('shows the feedback survey with the feedback_survey flag', async () => {
+    fetchMock.get(`${resourcesUrl}?${allRegions}&${defaultDateParam}`, resourcesDefault);
+    fetchMock.post(reportPostUrl, reportResponse);
+    mockActiveFeedbackSurvey('resources-dashboard');
+    renderResourcesDashboard({
+      homeRegionId: 14,
+      permissions: [1, 2].map((regionId) => ({
+        regionId,
+        scopeId: SCOPE_IDS.READ_ACTIVITY_REPORTS,
+      })),
+      flags: ['feedback_survey'],
+    });
+
+    expect(
+      await screen.findByRole('button', { name: /was this page helpful\?/i })
+    ).toBeInTheDocument();
   });
 });

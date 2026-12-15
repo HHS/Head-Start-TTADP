@@ -4,7 +4,18 @@ pageId:
   name: pageId
   schema:
     type: string
-    enum: [qa-dashboard, activity-reports-landing, collaboration-reports-landing]
+    enum:
+      - home
+      - activity-reports-landing
+      - collaboration-reports-landing
+      - communication-log
+      - training-reports
+      - tta-requests
+      - goal-dashboard
+      - qa-dashboard
+      - regional-dashboard
+      - resources-dashboard
+      - recipient-tta-records
 surveyId:
   in: query
   name: surveyId

@@ -25,6 +25,8 @@ import ResourceUse from '../../widgets/ResourceUse';
 import { showFilterWithMyRegions } from '../regionHelpers';
 import { RESOURCES_DASHBOARD_FILTER_CONFIG } from './constants';
 import './index.scss';
+import FeedbackSurvey from '../../components/FeedbackSurvey';
+import { submitSurveyFeedback } from '../../fetchers/feedback';
 
 const defaultDate = formatDateRange({
   forDateTime: true,
@@ -252,6 +254,7 @@ function ResourcesDashboardContent() {
         reportsCount={activityReports.count}
         activePage={activePage}
       />
+      <FeedbackSurvey pageId="resources-dashboard" onSubmit={submitSurveyFeedback} />
     </div>
   );
 }
