@@ -1,3 +1,5 @@
+import { faker } from '@faker-js/faker';
+import moment from 'moment';
 import { NOTIFICATION_TYPES } from '../../constants';
 import { auditLogger } from '../../logger';
 import db from '../../models';
@@ -14,8 +16,15 @@ jest.mock('../trainingReportReminders', () => ({
   getSessionDetailsReminders: jest.fn(),
 }));
 
-const { Notification, NotificationUserState, User, UserSettings, UserSettingOverrides, sequelize } =
-  db;
+const {
+  EventReportPilot,
+  Notification,
+  NotificationUserState,
+  User,
+  UserSettings,
+  UserSettingOverrides,
+  sequelize,
+} = db;
 
 const EVENT_ID = 987_654;
 const SESSION_ID = 876_543;
@@ -135,6 +144,61 @@ describe('createTrainingReportReminderNotifications', () => {
     await remind(creator, collaborator);
 
     expect((await findReminders()).map(({ userId }) => userId)).toEqual([creator.id]);
+    await UserSettingOverrides.destroy({ where: { userId: collaborator.id } });
+  });
+
+  it('archives the previous reminder of someone who has since turned them off', async () => {
+    await remind(creator);
+    await ageReminders();
+    const setting = await UserSettings.findOne({
+      where: { key: 'inAppWhenEventDetails20DaysCreatorCollaborator' },
+    });
+    await UserSettingOverrides.create({
+      userId: creator.id,
+      userSettingId: setting.id,
+      value: false,
+    });
+
+    await remind(creator);
+
+    expect((await findReminders()).map(({ archived }) => archived)).toEqual([true]);
+    await UserSettingOverrides.destroy({ where: { userId: creator.id } });
+  });
+
+  it('waits for a save in progress, and does not remind if it submits the details', async () => {
+    const event = await EventReportPilot.create({
+      ownerId: creator.id,
+      pocIds: [],
+      collaboratorIds: [],
+      regionId: 1,
+      eventId: `R01-TR-${faker.string.numeric(8)}`,
+      data: { startDate: moment().subtract(20, 'days').format('MM/DD/YYYY') },
+    });
+    const actual = jest.requireActual('../trainingReportReminders');
+    let onRecheck;
+    const rechecking = new Promise((resolve) => {
+      onRecheck = resolve;
+    });
+    (getEventDetailsReminders as jest.Mock).mockImplementation(async (today, lockedEventId) => {
+      const reminders = actual.getEventDetailsReminders(today, lockedEventId);
+      if (lockedEventId) onRecheck();
+      return (await reminders).filter((reminder) => reminder.event.id === event.id);
+    });
+
+    try {
+      const save = await sequelize.transaction();
+      await event.update({ data: { ...event.data, eventSubmitted: true } }, { transaction: save });
+      const job = createTrainingReportReminderNotifications();
+      await rechecking;
+      // long enough for a reminder to be created if the job didn't wait
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await save.commit();
+      await job;
+
+      expect(await Notification.count({ where: { entityId: event.id, type: TYPE } })).toBe(0);
+    } finally {
+      await EventReportPilot.destroy({ where: { id: event.id } });
+    }
   });
 
   it('keeps going when one reminder fails', async () => {

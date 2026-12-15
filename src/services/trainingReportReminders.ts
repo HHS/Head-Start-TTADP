@@ -1,6 +1,6 @@
 import { TRAINING_REPORT_STATUSES } from '@ttahub/common';
 import moment from 'moment';
-import { Op } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { parseStoredDate } from '../lib/utils';
 import db from '../models';
 import {
@@ -102,15 +102,20 @@ const activeEvents = {
  * report now, so people who were removed are not reminded. These count from the event's start
  * date, unlike the alerts table (`getTrainingReportAlerts`), which waits for its end date.
  * @param today The day of the run.
+ * @param lockedEventId Only check this event, and lock it for the caller's transaction. It waits
+ *   for a save in progress (`updateEvent` takes the same lock), so the answer is up to date and
+ *   stays true until the caller commits.
  */
 export async function getEventDetailsReminders(
-  today: moment.Moment = moment()
+  today: moment.Moment = moment(),
+  lockedEventId?: number
 ): Promise<TrainingReportReminder[]> {
   const events: ReminderEvent[] = await EventReportPilot.findAll({
     attributes: ['id', 'eventId', 'ownerId', 'collaboratorIds', 'data'],
-    where: activeEvents,
+    where: lockedEventId ? { id: lockedEventId, ...activeEvents } : activeEvents,
     order: [['id', 'ASC']],
     raw: true,
+    ...(lockedEventId ? { lock: Transaction.LOCK.NO_KEY_UPDATE } : {}),
   });
 
   return events.flatMap((event) => {
@@ -205,12 +210,18 @@ export const getSessionDetailsRecipients = (
  * (TR-9), Event Collaborators (TR-10) and Regional points of contact (TR-11). Counts from the
  * session's start date. Session reminders don't become past due.
  * @param today The day of the run.
+ * @param lockedSessionId Only check this session, and lock it and its event for the caller's
+ *   transaction, as in `getEventDetailsReminders`.
  */
 export async function getSessionDetailsReminders(
-  today: moment.Moment = moment()
+  today: moment.Moment = moment(),
+  lockedSessionId?: number
 ): Promise<TrainingReportReminder[]> {
   const sessions = await SessionReportPilot.findAll({
     attributes: ['id', 'approverId', 'startDate', 'data'],
+    ...(lockedSessionId
+      ? { where: { id: lockedSessionId }, lock: Transaction.LOCK.NO_KEY_UPDATE }
+      : {}),
     include: [
       {
         model: EventReportPilot,
