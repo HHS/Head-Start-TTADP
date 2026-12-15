@@ -43,7 +43,7 @@ import processData, {
   processCitationGrantNumbers,
   truncateAuditTables,
 } from './processData';
-import { countNonEmptyAuditTables } from './verifyProcessedData';
+import { countNonEmptyAuditTables, countUnanonymizedProgramPersonnel } from './verifyProcessedData';
 
 jest.mock('../logger');
 
@@ -566,7 +566,9 @@ describe('processData', () => {
     let personnel = [];
 
     beforeAll(async () => {
-      await Program.create({
+      // Clear rows left by an aborted run, so the fixtures below start clean
+      await ProgramPersonnel.destroy({ where: { programId: PROGRAM_ID } });
+      await Program.upsert({
         id: PROGRAM_ID,
         grantId: GRANT_ID_ONE,
         programType: 'HS',
@@ -589,6 +591,11 @@ describe('processData', () => {
           email: null,
           suffix: null,
         }),
+        ProgramPersonnel.create({
+          ...realDirector,
+          role: 'ehs director',
+          email: '',
+        }),
       ]);
     });
 
@@ -600,7 +607,7 @@ describe('processData', () => {
     it('replaces names and emails and keeps the other fields', async () => {
       await hideProgramPersonnel();
 
-      const [director, cfo, chair] = await Promise.all(
+      const [director, cfo, chair, blankEmail] = await Promise.all(
         personnel.map(({ id }) => ProgramPersonnel.findByPk(id))
       );
 
@@ -624,18 +631,14 @@ describe('processData', () => {
       expect(chair.firstName).not.toBe('Otherfirst');
       expect(chair.lastName).toBeNull();
       expect(chair.email).toBeNull();
+      expect(blankEmail.firstName).not.toBe(realDirector.firstName);
+      expect(blankEmail.email).toBe('');
     });
 
     it('leaves no real email that the verifier would flag', async () => {
       await hideProgramPersonnel();
 
-      const [[{ count }]] = await sequelize.query(`
-        SELECT COUNT(*)::int AS count
-        FROM "ProgramPersonnel"
-        WHERE email IS NOT NULL
-          AND email NOT LIKE 'no-send!_%' ESCAPE '!'
-      `);
-      expect(count).toBe(0);
+      expect(await countUnanonymizedProgramPersonnel()).toBe(0);
     });
   });
 

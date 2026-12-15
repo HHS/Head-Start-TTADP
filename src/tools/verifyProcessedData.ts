@@ -6,7 +6,8 @@ import { hsesUsers, KEPT_AUDIT_TABLES } from './processData';
 export interface ProcessedDataCounts {
   // Users whose email was not replaced with a no-send_ address or a bootstrapped HSES test user
   unanonymizedUsers: number;
-  // Program personnel whose email was not replaced with a no-send_ address
+  // Program personnel whose email was not replaced with a no-send_ address. Names have no marker
+  // to check against, so this relies on processData replacing names and emails together
   unanonymizedProgramPersonnel: number;
   // Audit (ZAL) tables that still hold rows; they carry pre-anonymization row data
   nonEmptyAuditTables: number;
@@ -37,12 +38,13 @@ const countUnanonymizedUsers = async (): Promise<number> => {
   return count;
 };
 
-const countUnanonymizedProgramPersonnel = async (): Promise<number> => {
+// Blank emails are left blank by processData, so only count emails with a value
+export const countUnanonymizedProgramPersonnel = async (): Promise<number> => {
   const [{ count }] = await sequelize.query<{ count: number }>(
     /* sql */ `
     SELECT COUNT(*)::int AS count
     FROM "ProgramPersonnel"
-    WHERE email IS NOT NULL
+    WHERE NULLIF(TRIM(email), '') IS NOT NULL
       AND email NOT LIKE 'no-send!_%' ESCAPE '!'
   `,
     { type: QueryTypes.SELECT }

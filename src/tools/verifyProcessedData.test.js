@@ -89,6 +89,7 @@ describe('verifyProcessedData', () => {
     const personnelCall = sequelize.query.mock.calls.find(([sql]) =>
       sql.includes('FROM "ProgramPersonnel"')
     );
+    expect(personnelCall[0]).toContain("NULLIF(TRIM(email), '') IS NOT NULL");
     expect(personnelCall[0]).toContain("email NOT LIKE 'no-send!_%' ESCAPE '!'");
   });
 
