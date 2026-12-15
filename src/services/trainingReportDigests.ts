@@ -9,6 +9,7 @@ const { EventReportPilot, SessionReportPilot, sequelize } = db;
 export interface TrainingReportDigestRow {
   id: number;
   displayId: string;
+  eventName: string | null;
 }
 
 export interface SessionDigestRow {
@@ -18,6 +19,13 @@ export interface SessionDigestRow {
   /** The session name, shown as the digest link text */
   displayId: string;
 }
+
+// The event name is shown before each report number in the digest
+const TRAINING_REPORT_DIGEST_ATTRIBUTES = [
+  'id',
+  ['eventId', 'displayId'],
+  [sequelize.literal(`"EventReportPilot"."data"->>'eventName'`), 'eventName'],
+];
 
 /**
  * Validates a user id that is interpolated into a raw audit-log subquery.
@@ -76,7 +84,7 @@ export async function trainingReportsWherePocByDate(
   }
 
   return EventReportPilot.findAll({
-    attributes: ['id', ['eventId', 'displayId']],
+    attributes: TRAINING_REPORT_DIGEST_ATTRIBUTES,
     where: {
       pocIds: { [Op.contains]: [id] },
       ownerId: { [Op.ne]: id },
@@ -104,7 +112,7 @@ export async function trainingReportsWhereCollaboratorByDate(
   }
 
   return EventReportPilot.findAll({
-    attributes: ['id', ['eventId', 'displayId']],
+    attributes: TRAINING_REPORT_DIGEST_ATTRIBUTES,
     where: {
       collaboratorIds: { [Op.contains]: [id] },
       ownerId: { [Op.ne]: id },
@@ -132,7 +140,7 @@ export async function trainingReportsImportedByDate(
   }
 
   return EventReportPilot.findAll({
-    attributes: ['id', ['eventId', 'displayId']],
+    attributes: TRAINING_REPORT_DIGEST_ATTRIBUTES,
     where: {
       ownerId: id,
       createdAt: { [Op.gt]: sequelize.literal(date) },

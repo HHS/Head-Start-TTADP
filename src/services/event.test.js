@@ -441,13 +441,21 @@ describe('event service', () => {
         pocIds: [98_989],
         regionId: 98_989,
         collaboratorIds: [98_989, 11_111, 11_112],
-        data: { status: 'active', owner: { id: 98_989, name: 'test' } },
+        data: {
+          status: 'active',
+          eventName: 'Health Webinar',
+          owner: { id: 98_989, name: 'test' },
+        },
       });
 
       expect(trCollaboratorAddedSpy).toHaveBeenCalledTimes(2);
       [11_111, 11_112].forEach((id) => {
         expect(trCollaboratorAddedSpy).toHaveBeenCalledWith(
-          expect.objectContaining({ id: created.id, eventId: created.eventId }),
+          expect.objectContaining({
+            id: created.id,
+            eventId: created.eventId,
+            data: expect.objectContaining({ eventName: 'Health Webinar' }),
+          }),
           id
         );
       });
