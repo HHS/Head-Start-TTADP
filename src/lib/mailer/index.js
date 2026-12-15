@@ -27,7 +27,10 @@ import {
   trainingReportsWhereSessionNeedsActionByDate,
   trainingReportsWhereSessionSubmittedByDate,
 } from '../../services/trainingReportDigests';
-import { getEventDetailsReminders } from '../../services/trainingReportReminders';
+import {
+  getEventDetailsReminders,
+  getSessionDetailsReminders,
+} from '../../services/trainingReportReminders';
 import { userSettingOverridesById, usersWithSetting } from '../../services/userSettings';
 import { userById } from '../../services/users';
 import referenceData from '../../workers/referenceData';
@@ -1491,31 +1494,6 @@ const TR_NOTIFICATION_CONFIG_DICT = {
       },
     ],
   },
-  missingSessionInfo: {
-    toDiff: 'startDate',
-    debug: (email, eventId) =>
-      `MAILER: Notifying ${email} that they need to complete session info for TR ${eventId}`,
-    emails: [
-      {
-        templatePath: 'tr_owner_reminder_session',
-        users: 'ownerId',
-        reportPath: ({ eventId, sessionId }) =>
-          `${process.env.TTA_SMART_HUB_URI}/training-report/${eventId}/session/${sessionId}`,
-      },
-      {
-        templatePath: 'tr_collaborator_reminder_session',
-        users: 'collaboratorIds',
-        reportPath: ({ eventId, sessionId }) =>
-          `${process.env.TTA_SMART_HUB_URI}/training-report/${eventId}/session/${sessionId}`,
-      },
-      {
-        templatePath: 'tr_poc_reminder_session',
-        users: 'pocIds',
-        reportPath: ({ eventId, sessionId }) =>
-          `${process.env.TTA_SMART_HUB_URI}/training-report/${eventId}/session/${sessionId}`,
-      },
-    ],
-  },
   eventNotCompleted: {
     toDiff: 'endDate',
     debug: (email, eventId) =>
@@ -1669,49 +1647,66 @@ export async function trainingReportTaskDueNotifications(freq) {
   }
 }
 
+const SESSION_REMINDER_TEMPLATES = {
+  creator: 'tr_owner_reminder_session',
+  collaborator: 'tr_collaborator_reminder_session',
+  poc: 'tr_poc_reminder_session',
+};
+
 /**
- * Emails today's "submit event details" reminders to Event Creators who chose to get them
- * immediately (TR-29b, or TR-30a once past due).
+ * Emails today's reminders to people who chose to get them immediately:
+ * - "submit event details" to Event Creators (TR-29b, or TR-30a once past due). Collaborators
+ *   no longer get these, because they can't submit event details
+ * - "submit session details" (TR-9b, TR-10b and TR-11b)
  *
- * These reminders used to go to every Event Creator and Event Collaborator automatically. They
- * are now opt-in: the setting defaults to "never", so creators who got them before stop getting
- * them until they choose "immediately" in their notification preferences. There is no digest.
- * Collaborators no longer get them at all, because they can't submit event details.
+ * These reminders used to go to everyone on the Training Report automatically. They are now
+ * opt-in: both settings default to "never", so people who got them before stop getting them
+ * until they choose "immediately" in their notification preferences. There is no digest.
  *
  * @returns {Promise<Object[]>} the data of each queued email
  */
 export const trainingReportReminderEmails = async () => {
-  const reminders = await getEventDetailsReminders();
+  const { IMMEDIATELY } = USER_SETTINGS.EMAIL.VALUES;
+  // look up who opted in once per setting, as the same people can be on many due sessions
+  const [eventReminders, sessionReminders, eventUsers, sessionUsers] = await Promise.all([
+    getEventDetailsReminders(),
+    getSessionDetailsReminders(),
+    usersWithSetting(EMAIL_ACTIONS.EVENT_DETAILS_20_DAYS_CREATOR_COLLABORATOR, [IMMEDIATELY]),
+    usersWithSetting(EMAIL_ACTIONS.SESSION_DETAILS_20_DAYS_CREATOR_COLLABORATOR, [IMMEDIATELY]),
+  ]);
+  const eventEmails = new Map(eventUsers.map(({ id, email }) => [id, email]));
+  const sessionEmails = new Map(sessionUsers.map(({ id, email }) => [id, email]));
 
   const queued = await Promise.all(
-    reminders.map(async ({ userId, isPastDue, event }) => {
-      const setting = await userSettingOverridesById(
-        userId,
-        EMAIL_ACTIONS.EVENT_DETAILS_20_DAYS_CREATOR_COLLABORATOR
-      );
-      if (setting?.value !== USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY) return null;
+    [...eventReminders, ...sessionReminders].map(
+      async ({ userId, role, isPastDue, event, session }) => {
+        const email = (session ? sessionEmails : eventEmails).get(userId);
+        const emailTo = filterAndDeduplicateEmails([email]);
+        if (emailTo.length === 0) return null;
 
-      const user = await userById(userId, true);
-      const emailTo = filterAndDeduplicateEmails([user?.email]);
-      if (emailTo.length === 0) return null;
-
-      const data = {
-        displayId: event.displayId,
-        eventName: event.eventName,
-        prefix: isPastDue ? 'Past due:' : 'Reminder:',
-        reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/${event.displayId}/event-summary`,
-        emailTo,
-        debugMessage: `MAILER: Notifying ${user.email} that they need to submit event details for TR ${event.displayId}`,
-        templatePath: 'tr_owner_reminder_event',
-        report: {
+        const data = {
           displayId: event.displayId,
-        },
-        ...referenceData(),
-      };
+          eventName: event.eventName,
+          sessionName: session?.sessionName,
+          prefix: isPastDue ? 'Past due:' : 'Reminder:',
+          reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/${event.displayId}/${
+            session ? `session/${session.id}` : 'event-summary'
+          }`,
+          emailTo,
+          debugMessage: `MAILER: Notifying ${email} that they need to submit ${
+            session ? `details for session ${session.id}` : 'event details'
+          } for TR ${event.displayId}`,
+          templatePath: session ? SESSION_REMINDER_TEMPLATES[role] : 'tr_owner_reminder_event',
+          report: {
+            displayId: event.displayId,
+          },
+          ...referenceData(),
+        };
 
-      await notificationQueue.add(EMAIL_ACTIONS.TRAINING_REPORT_TASK_DUE, data);
-      return data;
-    })
+        await notificationQueue.add(EMAIL_ACTIONS.TRAINING_REPORT_TASK_DUE, data);
+        return data;
+      }
+    )
   );
 
   return queued.filter(Boolean);

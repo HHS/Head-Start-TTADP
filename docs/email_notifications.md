@@ -207,7 +207,6 @@ When the Session Approver requests changes, `src/routes/sessionReports/handlers.
 | Alert type | Trigger date | Recipients | Templates |
 |------------|-------------|------------|-----------|
 | `noSessionsCreated` | End date | Owner, collaborators | `tr_owner_reminder_no_sessions`, `tr_collaborator_reminder_no_sessions` |
-| `missingSessionInfo` | Start date | Owner, collaborators, POCs | `tr_owner_reminder_session`, `tr_collaborator_reminder_session`, `tr_poc_reminder_session` |
 | `eventNotCompleted` | End date | Owner | `tr_owner_reminder_event_not_completed` |
 
 Reminders are sent at day +20 (subject: "Reminder:"), day +40, and every 10 days after (subject: "Past due:").
@@ -217,8 +216,9 @@ Reminders are sent at day +20 (subject: "Reminder:"), day +40, and every 10 days
 | Reminder | Trigger date | Recipients | Templates | Setting |
 |----------|--------------|------------|-----------|---------|
 | Event details not submitted (TR-29b, 30a) | Event start date | Owner | `tr_owner_reminder_event` | `emailWhenEventDetails20DaysCreatorCollaborator` |
+| Session details not submitted (TR-9b, 10b, 11b) | Session start date | Owner, collaborators and POCs whose own part is not submitted | `tr_owner_reminder_session`, `tr_collaborator_reminder_session`, `tr_poc_reminder_session` | `emailWhenSessionDetails20DaysCreatorCollaborator` |
 
-They follow the same schedule: day +20 ("Reminder:"), day +40 and every 10 days after ("Past due:"). The daily job only runs on weekdays, so Monday's run also sends reminders that fell due on Saturday or Sunday. Complete and suspended events are skipped. These emails used to be automatic. They are now opt-in: the setting defaults to `never`, and only `immediately` sends an email. Collaborators don't get this reminder because they can't submit event details.
+They follow the same schedule: day +20 ("Reminder:"), day +40 and every 10 days after ("Past due:" for event details; session details always say "Reminder:"). `getSessionDetailsRecipients` decides who still has a part of the session to submit. The daily job only runs on weekdays, so Monday's run also sends reminders that fell due on Saturday or Sunday. Complete and suspended events are skipped. These emails used to be automatic. They are now opt-in: the settings default to `never`, and only `immediately` sends an email. Collaborators don't get the event details reminder because they can't submit event details.
 
 The same job creates the matching in-app reminders (`createTrainingReportReminderNotifications` in `src/services/notifications/trainingReport.ts`), whether or not the email switch is on.
 
