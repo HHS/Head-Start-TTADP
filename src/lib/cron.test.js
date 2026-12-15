@@ -7,6 +7,7 @@ import {
   DIGEST_CONFIG,
   digestForSetting,
   recipientApprovedDigest,
+  trainingReportReminderEmails,
   trainingReportTaskDueNotifications,
 } from './mailer';
 import updateGrantsRecipients from './updateGrantsRecipients';
@@ -63,6 +64,7 @@ jest.mock('./mailer', () => ({
   },
   digestForSetting: jest.fn().mockResolvedValue('digestForSetting'),
   recipientApprovedDigest: jest.fn().mockReturnValue('recipientApprovedDigest'),
+  trainingReportReminderEmails: jest.fn().mockResolvedValue([]),
   trainingReportTaskDueNotifications: jest
     .fn()
     .mockReturnValue('trainingReportTaskDueNotifications'),
@@ -434,6 +436,7 @@ describe('cron', () => {
       });
       expect(recipientApprovedDigest).toHaveBeenCalledWith('this week', 'weekly');
       expect(trainingReportTaskDueNotifications).not.toHaveBeenCalled();
+      expect(trainingReportReminderEmails).not.toHaveBeenCalled();
       expect(queued).toBe(Object.keys(DIGEST_CONFIG).length * 2 + 1);
     });
 
@@ -442,9 +445,24 @@ describe('cron', () => {
       digestForSetting.mockResolvedValue([]);
       recipientApprovedDigest.mockResolvedValue([]);
 
-      await sendEmailDigests('DAILY', { includeTrainingReport: true });
+      trainingReportReminderEmails.mockResolvedValueOnce([{}, {}]);
+
+      const queued = await sendEmailDigests('DAILY', { includeTrainingReport: true });
 
       expect(trainingReportTaskDueNotifications).toHaveBeenCalledWith('today');
+      expect(trainingReportReminderEmails).toHaveBeenCalledTimes(1);
+      expect(queued).toBe(2);
+    });
+
+    it('does not send training report reminders when they are turned off', async () => {
+      process.env.SEND_TRAININGREPORTTASKDUENOTIFICATION = 'false';
+      digestForSetting.mockResolvedValue([]);
+      recipientApprovedDigest.mockResolvedValue([]);
+
+      await sendEmailDigests('DAILY', { includeTrainingReport: true });
+
+      expect(trainingReportTaskDueNotifications).not.toHaveBeenCalled();
+      expect(trainingReportReminderEmails).not.toHaveBeenCalled();
     });
 
     it('runs the remaining digests before rejecting when one fails', async () => {

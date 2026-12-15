@@ -27,6 +27,7 @@ import {
   trainingReportsWhereSessionNeedsActionByDate,
   trainingReportsWhereSessionSubmittedByDate,
 } from '../../services/trainingReportDigests';
+import { getEventDetailsReminders } from '../../services/trainingReportReminders';
 import { userSettingOverridesById, usersWithSetting } from '../../services/userSettings';
 import { userById } from '../../services/users';
 import referenceData from '../../workers/referenceData';
@@ -1490,23 +1491,6 @@ const TR_NOTIFICATION_CONFIG_DICT = {
       },
     ],
   },
-  missingEventInfo: {
-    toDiff: 'startDate',
-    debug: (email, eventId) =>
-      `MAILER: Notifying ${email} that they need to complete event info for TR ${eventId}`,
-    emails: [
-      {
-        templatePath: 'tr_owner_reminder_event',
-        users: 'ownerId',
-        reportPath: ({ eventId }) => `${process.env.TTA_SMART_HUB_URI}/training-report/${eventId}`,
-      },
-      {
-        templatePath: 'tr_collaborator_reminder_event',
-        users: 'collaboratorIds',
-        reportPath: ({ eventId }) => `${process.env.TTA_SMART_HUB_URI}/training-report/${eventId}`,
-      },
-    ],
-  },
   missingSessionInfo: {
     toDiff: 'startDate',
     debug: (email, eventId) =>
@@ -1684,6 +1668,58 @@ export async function trainingReportTaskDueNotifications(freq) {
     throw err;
   }
 }
+
+const EVENT_REMINDER_TEMPLATES = {
+  creator: 'tr_owner_reminder_event',
+  collaborator: 'tr_collaborator_reminder_event',
+};
+
+/**
+ * Emails today's "submit event details" reminders to people who chose to get them immediately
+ * (TR-7b and TR-29b, or TR-8a and TR-30a once past due).
+ *
+ * These reminders used to go to every Event Creator and Event Collaborator automatically. They
+ * are now opt-in: the setting defaults to "never", so people who got them before stop getting
+ * them until they choose "immediately" in their notification preferences. There is no digest.
+ *
+ * @returns {Promise<Object[]>} the data of each queued email
+ */
+export const trainingReportReminderEmails = async () => {
+  const reminders = await getEventDetailsReminders();
+
+  const queued = await Promise.all(
+    reminders.map(async ({ userId, role, isPastDue, event }) => {
+      const setting = await userSettingOverridesById(
+        userId,
+        EMAIL_ACTIONS.EVENT_DETAILS_20_DAYS_CREATOR_COLLABORATOR
+      );
+      if (setting?.value !== USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY) return null;
+
+      const user = await userById(userId, true);
+      const emailTo = filterAndDeduplicateEmails([user?.email]);
+      if (emailTo.length === 0) return null;
+
+      const data = {
+        displayId: event.displayId,
+        eventName: event.eventName,
+        prefix: isPastDue ? 'Past due:' : 'Reminder:',
+        reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/${event.displayId}/event-summary`,
+        emailTo,
+        debugMessage: `MAILER: Notifying ${user.email} that they need to submit event details for TR ${event.displayId}`,
+        templatePath: EVENT_REMINDER_TEMPLATES[role],
+        report: {
+          displayId: event.displayId,
+        },
+        ...referenceData(),
+      };
+
+      await notificationQueue.add(EMAIL_ACTIONS.TRAINING_REPORT_TASK_DUE, data);
+      return data;
+    })
+  );
+
+  return queued.filter(Boolean);
+};
 
 /**
  * Retrieves the correct template based on parameters and send a digest email.
