@@ -6,6 +6,8 @@ import { hsesUsers, KEPT_AUDIT_TABLES } from './processData';
 export interface ProcessedDataCounts {
   // Users whose email was not replaced with a no-send_ address or a bootstrapped HSES test user
   unanonymizedUsers: number;
+  // Program personnel whose email was not replaced with a no-send_ address
+  unanonymizedProgramPersonnel: number;
   // Audit (ZAL) tables that still hold rows; they carry pre-anonymization row data
   nonEmptyAuditTables: number;
   requestErrors: number;
@@ -31,6 +33,19 @@ const countUnanonymizedUsers = async (): Promise<number> => {
       type: QueryTypes.SELECT,
       replacements: { hsesEmails: hsesUsers.map(({ email }) => email.toLowerCase()) },
     }
+  );
+  return count;
+};
+
+const countUnanonymizedProgramPersonnel = async (): Promise<number> => {
+  const [{ count }] = await sequelize.query<{ count: number }>(
+    /* sql */ `
+    SELECT COUNT(*)::int AS count
+    FROM "ProgramPersonnel"
+    WHERE email IS NOT NULL
+      AND email NOT LIKE 'no-send!_%' ESCAPE '!'
+  `,
+    { type: QueryTypes.SELECT }
   );
   return count;
 };
@@ -79,6 +94,7 @@ const countRequestErrors = async (): Promise<number> => {
 const verifyProcessedData = async (): Promise<ProcessedDataCounts> => {
   const counts: ProcessedDataCounts = {
     unanonymizedUsers: await countUnanonymizedUsers(),
+    unanonymizedProgramPersonnel: await countUnanonymizedProgramPersonnel(),
     nonEmptyAuditTables: await countNonEmptyAuditTables(),
     requestErrors: await countRequestErrors(),
   };

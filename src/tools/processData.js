@@ -791,6 +791,68 @@ export const hideRecipientsGrants = async (recipientsGrants) => {
   `);
 };
 
+// Function to anonymize recipient program staff imported from HSES. Names and emails are
+// replaced with fake values; prefix, title, role and the grant/program links are kept so the
+// data stays realistic. The same real person (matched by email, or by name when there is no
+// email) gets the same fake identity on every row, so personnel history still lines up.
+export const hideProgramPersonnel = async () => {
+  const [realPersonnel] = await sequelize.query(/* sql */ `
+    SELECT "id", "firstName", "lastName", "email"
+    FROM "ProgramPersonnel";
+  `);
+
+  const fakeIdentities = new Map();
+  const fakeData = realPersonnel.map((person) => {
+    const key =
+      normalizeEmail(person.email) ||
+      `${person.firstName || ''} ${person.lastName || ''}`.trim().toLowerCase();
+
+    let identity = key ? fakeIdentities.get(key) : undefined;
+    if (!identity) {
+      const firstName = faker.person.firstName();
+      const lastName = faker.person.lastName();
+      identity = {
+        firstName,
+        lastName,
+        email: `no-send_${faker.internet.email({ firstName, lastName })}`,
+      };
+      if (key) {
+        fakeIdentities.set(key, identity);
+      }
+    }
+
+    // Keep empty fields empty, so the anonymized data has the same gaps as the real data
+    return {
+      id: person.id,
+      firstName: person.firstName ? identity.firstName : person.firstName,
+      lastName: person.lastName ? identity.lastName : person.lastName,
+      email: person.email ? identity.email : person.email,
+    };
+  });
+
+  if (!fakeData.length) {
+    return;
+  }
+
+  await sequelize.query(
+    /* sql */ `
+    WITH fake_data AS (
+      SELECT
+        jsonb_array_elements(:fakeDataJSON::jsonb) AS data
+    )
+    UPDATE "ProgramPersonnel"
+    SET
+      "firstName" = data->>'firstName',
+      "lastName" = data->>'lastName',
+      "suffix" = NULL,
+      "email" = data->>'email'
+    FROM fake_data
+    WHERE "ProgramPersonnel"."id" = (data->>'id')::int;
+  `,
+    { replacements: { fakeDataJSON: JSON.stringify(fakeData) } }
+  );
+};
+
 // Function to generate a set of permissions for a user based on their user ID and predefined
 // permission scopes
 const givePermissions = (id) => {
@@ -1246,6 +1308,9 @@ const processData = async (mockReport, { verify } = {}) =>
 
     // Anonymize recipient and grant data
     await hideRecipientsGrants(recipientsGrants);
+
+    // Anonymize recipient program staff names and emails
+    await hideProgramPersonnel();
 
     // Anonymize activity reports
     await processActivityReports(where);

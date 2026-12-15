@@ -23,6 +23,8 @@ import {
   NotificationUserState,
   Objective,
   Permission,
+  Program,
+  ProgramPersonnel,
   Recipient,
   RequestErrors,
   sequelize,
@@ -35,6 +37,7 @@ import processData, {
   convertGrantNumberDrop,
   convertName, // Kept as it's still used in the main code
   deleteNotifications,
+  hideProgramPersonnel,
   hideRecipientsGrants,
   hideUsers,
   processCitationGrantNumbers,
@@ -543,6 +546,96 @@ describe('processData', () => {
       });
 
       expect(monitoringClassSummaryRecord).toBeNull();
+    });
+  });
+
+  describe('hideProgramPersonnel', () => {
+    const PROGRAM_ID = 88889;
+    const realDirector = {
+      grantId: GRANT_ID_ONE,
+      programId: PROGRAM_ID,
+      role: 'director',
+      prefix: 'Dr.',
+      firstName: 'Realfirst',
+      lastName: 'Reallast',
+      suffix: 'Jr.',
+      title: 'Program Director',
+      email: 'real.director@recipient.test',
+      active: true,
+    };
+    let personnel = [];
+
+    beforeAll(async () => {
+      await Program.create({
+        id: PROGRAM_ID,
+        grantId: GRANT_ID_ONE,
+        programType: 'HS',
+        status: 'Active',
+      });
+      // Bypass the bulk create hook, which would repoint mapsTo across these rows
+      personnel = await Promise.all([
+        ProgramPersonnel.create(realDirector),
+        ProgramPersonnel.create({
+          ...realDirector,
+          role: 'cfo',
+          title: 'Chief Financial Officer',
+          active: false,
+        }),
+        ProgramPersonnel.create({
+          ...realDirector,
+          role: 'policy council chair',
+          firstName: 'Otherfirst',
+          lastName: null,
+          email: null,
+          suffix: null,
+        }),
+      ]);
+    });
+
+    afterAll(async () => {
+      await ProgramPersonnel.destroy({ where: { programId: PROGRAM_ID } });
+      await Program.destroy({ where: { id: PROGRAM_ID } });
+    });
+
+    it('replaces names and emails and keeps the other fields', async () => {
+      await hideProgramPersonnel();
+
+      const [director, cfo, chair] = await Promise.all(
+        personnel.map(({ id }) => ProgramPersonnel.findByPk(id))
+      );
+
+      expect(director.firstName).not.toBe(realDirector.firstName);
+      expect(director.lastName).not.toBe(realDirector.lastName);
+      expect(director.email).not.toBe(realDirector.email);
+      expect(director.email.startsWith('no-send_')).toBe(true);
+      expect(director.suffix).toBeNull();
+      expect(director.prefix).toBe(realDirector.prefix);
+      expect(director.title).toBe(realDirector.title);
+      expect(director.role).toBe(realDirector.role);
+      expect(director.grantId).toBe(GRANT_ID_ONE);
+      expect(director.active).toBe(true);
+
+      // The same real person keeps one fake identity across rows
+      expect(cfo.firstName).toBe(director.firstName);
+      expect(cfo.lastName).toBe(director.lastName);
+      expect(cfo.email).toBe(director.email);
+
+      // Empty fields stay empty
+      expect(chair.firstName).not.toBe('Otherfirst');
+      expect(chair.lastName).toBeNull();
+      expect(chair.email).toBeNull();
+    });
+
+    it('leaves no real email that the verifier would flag', async () => {
+      await hideProgramPersonnel();
+
+      const [[{ count }]] = await sequelize.query(`
+        SELECT COUNT(*)::int AS count
+        FROM "ProgramPersonnel"
+        WHERE email IS NOT NULL
+          AND email NOT LIKE 'no-send!_%' ESCAPE '!'
+      `);
+      expect(count).toBe(0);
     });
   });
 

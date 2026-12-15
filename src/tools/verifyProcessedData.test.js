@@ -13,9 +13,15 @@ jest.mock('./processData', () => ({
 const SEQUELIZE_TABLE_NAME_SQL = 'SELECT table_name FROM information_schema.tables';
 
 // Answer each query by what it selects, in the order verifyProcessedData asks
-const mockQueries = ({ unanonymizedUsers = 0, auditTables = {}, requestErrors = 0 }) => {
+const mockQueries = ({
+  unanonymizedUsers = 0,
+  unanonymizedProgramPersonnel = 0,
+  auditTables = {},
+  requestErrors = 0,
+}) => {
   sequelize.query.mockImplementation(async (sql) => {
     if (sql.includes('FROM "Users"')) return [{ count: unanonymizedUsers }];
+    if (sql.includes('FROM "ProgramPersonnel"')) return [{ count: unanonymizedProgramPersonnel }];
     if (sql.includes('information_schema.tables')) {
       const names = Object.keys(auditTables);
       if (sql.trim().startsWith(SEQUELIZE_TABLE_NAME_SQL)) return names.map((name) => [name]);
@@ -38,9 +44,14 @@ describe('verifyProcessedData', () => {
 
     const counts = await verifyProcessedData();
 
-    expect(counts).toEqual({ unanonymizedUsers: 0, nonEmptyAuditTables: 0, requestErrors: 0 });
+    expect(counts).toEqual({
+      unanonymizedUsers: 0,
+      unanonymizedProgramPersonnel: 0,
+      nonEmptyAuditTables: 0,
+      requestErrors: 0,
+    });
     expect(auditLogger.info).toHaveBeenCalledWith(
-      'verifyProcessedData counts: {"unanonymizedUsers":0,"nonEmptyAuditTables":0,"requestErrors":0}'
+      'verifyProcessedData counts: {"unanonymizedUsers":0,"unanonymizedProgramPersonnel":0,"nonEmptyAuditTables":0,"requestErrors":0}'
     );
   });
 
@@ -63,8 +74,22 @@ describe('verifyProcessedData', () => {
     await expect(verifyProcessedData()).rejects.toMatchObject({
       name: 'ProcessedDataVerificationError',
       message:
-        'Processed data verification failed: {"unanonymizedUsers":3,"nonEmptyAuditTables":0,"requestErrors":0}',
+        'Processed data verification failed: {"unanonymizedUsers":3,"unanonymizedProgramPersonnel":0,"nonEmptyAuditTables":0,"requestErrors":0}',
     });
+  });
+
+  it('throws with counts only when program personnel were not anonymized', async () => {
+    mockQueries({ unanonymizedProgramPersonnel: 4 });
+
+    await expect(verifyProcessedData()).rejects.toMatchObject({
+      name: 'ProcessedDataVerificationError',
+      message:
+        'Processed data verification failed: {"unanonymizedUsers":0,"unanonymizedProgramPersonnel":4,"nonEmptyAuditTables":0,"requestErrors":0}',
+    });
+    const personnelCall = sequelize.query.mock.calls.find(([sql]) =>
+      sql.includes('FROM "ProgramPersonnel"')
+    );
+    expect(personnelCall[0]).toContain("email NOT LIKE 'no-send!_%' ESCAPE '!'");
   });
 
   it('throws when audit tables or request errors still hold rows', async () => {
@@ -73,7 +98,7 @@ describe('verifyProcessedData', () => {
     await expect(verifyProcessedData()).rejects.toMatchObject({
       name: 'ProcessedDataVerificationError',
       message:
-        'Processed data verification failed: {"unanonymizedUsers":0,"nonEmptyAuditTables":1,"requestErrors":2}',
+        'Processed data verification failed: {"unanonymizedUsers":0,"unanonymizedProgramPersonnel":0,"nonEmptyAuditTables":1,"requestErrors":2}',
     });
   });
 });
