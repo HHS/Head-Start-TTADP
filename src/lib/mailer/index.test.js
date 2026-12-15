@@ -2994,6 +2994,16 @@ describe('mailer tests', () => {
         ]);
       });
 
+      it('emails an approver who is also a collaborator once, as the approver', async () => {
+        await trSessionResubmitted(event, { ...session, approverId: 3 }, 1);
+
+        expect(emailedTo()).toEqual(['user2@test.gov', 'user3@test.gov']);
+        expect(notificationQueueMock.add).toHaveBeenCalledWith(
+          EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED,
+          expect.objectContaining({ isApprover: true, emailTo: ['user3@test.gov'] })
+        );
+      });
+
       it('follows the first-submission settings and skips anyone not set to immediately', async () => {
         userSettingOverridesById.mockImplementation((id) =>
           Promise.resolve({ 8: { value: DAILY_DIGEST }, 3: { value: IMMEDIATELY } }[id])

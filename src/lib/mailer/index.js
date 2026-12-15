@@ -842,7 +842,11 @@ export const trSessionResubmitted = async (event, session, actorId) => {
   if (process.env.CI) return;
   try {
     const { approverId } = session;
-    const { collaboratorIds, creatorAndPocIds } = getSessionResubmittedRecipientIds(event, actorId);
+    const { collaboratorIds, creatorAndPocIds } = getSessionResubmittedRecipientIds(
+      event,
+      actorId,
+      approverId
+    );
 
     await Promise.all([
       approverId &&
