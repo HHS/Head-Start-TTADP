@@ -27,14 +27,13 @@ const TYPE = NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_INFO_MISSING;
 
 describe('createTrainingReportReminderNotifications', () => {
   let creator;
-  let collaborator;
+  let otherCreator;
   let withoutFlag;
 
   const remind = (...users: { id: number }[]) => {
     (getEventDetailsReminders as jest.Mock).mockResolvedValue(
       users.map(({ id }) => ({
         userId: id,
-        role: 'creator',
         isPastDue: false,
         event: { id: EVENT_ID, displayId: 'R01-TR-1234', eventName: 'Health Webinar' },
       }))
@@ -70,7 +69,7 @@ describe('createTrainingReportReminderNotifications', () => {
 
   beforeAll(async () => {
     const flags = ['actionable_notifications'];
-    [creator, collaborator, withoutFlag] = await Promise.all([
+    [creator, otherCreator, withoutFlag] = await Promise.all([
       createUser({ flags }),
       createUser({ flags }),
       createUser({ flags: [] }),
@@ -83,19 +82,19 @@ describe('createTrainingReportReminderNotifications', () => {
   });
 
   afterAll(async () => {
-    const userIds = [creator.id, collaborator.id, withoutFlag.id];
+    const userIds = [creator.id, otherCreator.id, withoutFlag.id];
     await UserSettingOverrides.destroy({ where: { userId: userIds } });
     await User.destroy({ where: { id: userIds } });
     await sequelize.close();
   });
 
   it('reminds everyone with the feature flag', async () => {
-    await remind(creator, collaborator, withoutFlag);
+    await remind(creator, otherCreator, withoutFlag);
 
     const link = '/training-report/R01-TR-1234/event-summary';
     expect(await findReminders()).toEqual([
       { userId: creator.id, link, archived: false },
-      { userId: collaborator.id, link, archived: false },
+      { userId: otherCreator.id, link, archived: false },
     ]);
   });
 
@@ -107,13 +106,13 @@ describe('createTrainingReportReminderNotifications', () => {
   });
 
   it("replaces the previous cycle's reminder, only for the person reminded", async () => {
-    await remind(creator, collaborator);
+    await remind(creator, otherCreator);
     await ageReminders();
     await remind(creator);
 
     expect((await findReminders()).map(({ userId, archived }) => [userId, archived])).toEqual([
       [creator.id, true],
-      [collaborator.id, false],
+      [otherCreator.id, false],
       [creator.id, false],
     ]);
   });
@@ -123,15 +122,15 @@ describe('createTrainingReportReminderNotifications', () => {
       where: { key: 'inAppWhenEventDetails20DaysCreatorCollaborator' },
     });
     await UserSettingOverrides.create({
-      userId: collaborator.id,
+      userId: otherCreator.id,
       userSettingId: setting.id,
       value: false,
     });
 
-    await remind(creator, collaborator);
+    await remind(creator, otherCreator);
 
     expect((await findReminders()).map(({ userId }) => userId)).toEqual([creator.id]);
-    await UserSettingOverrides.destroy({ where: { userId: collaborator.id } });
+    await UserSettingOverrides.destroy({ where: { userId: otherCreator.id } });
   });
 
   it('archives the previous reminder of someone who has since turned them off', async () => {
@@ -192,7 +191,7 @@ describe('createTrainingReportReminderNotifications', () => {
     const errorSpy = jest.spyOn(auditLogger, 'error').mockImplementation();
     jest.spyOn(Notification, 'count').mockRejectedValueOnce(new Error('boom'));
 
-    await remind(collaborator, creator);
+    await remind(otherCreator, creator);
 
     expect((await findReminders()).map(({ userId }) => userId)).toEqual([creator.id]);
     expect(errorSpy).toHaveBeenCalledTimes(1);

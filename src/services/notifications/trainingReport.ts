@@ -162,7 +162,7 @@ export async function createEventImportedNotification(event: {
 
 /**
  * Archives the in-app notifications that ask for an event's details: "Training Report available"
- * (TR-28a) and the reminders (TR-7a, TR-29a). Called when the event details are submitted, and
+ * (TR-28a) and the reminders (TR-29a). Called when the event details are submitted, and
  * when the event is suspended, completed or deleted.
  * Archiving points the link at the Training Report; pass `removeLink` when the Training Report
  * itself is being deleted.
@@ -567,9 +567,9 @@ async function createReminderNotifications(
 }
 
 /**
- * Creates today's in-app "submit event details" reminders for Event Creators (TR-29a) and Event
- * Collaborators (TR-7a). Called by the daily job. They can't be dismissed, and are archived by
- * `archiveEventDetailsNotifications` once the event details no longer need to be submitted.
+ * Creates today's in-app "submit event details" reminders for Event Creators (TR-29a). Called by
+ * the daily job. They can't be dismissed, and are archived by `archiveEventDetailsNotifications`
+ * once the event details no longer need to be submitted.
  */
 export async function createTrainingReportReminderNotifications(): Promise<void> {
   const today = moment();

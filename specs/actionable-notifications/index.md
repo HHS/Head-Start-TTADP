@@ -139,7 +139,7 @@ const NOTIFICATION_CONFIGURATION = {
 | _(existing)_ | `TRAINING_REPORT_EVENT_COMPLETED` | existing |
 | _(existing)_ | `TRAINING_REPORT_TASK_DUE` | existing; cron umbrella |
 | _(existing)_ | `TRAINING_REPORT_EVENT_IMPORTED` | existing |
-| TR-7a, TR-29a | `TRAINING_REPORT_EVENT_INFO_MISSING` | Event Creator and Collaborators. Emails go to the Event Creator only (TR-29b, 30a), sent as `TRAINING_REPORT_TASK_DUE`. TR-7b and TR-8a were dropped because collaborators can't submit event details |
+| TR-29a | `TRAINING_REPORT_EVENT_INFO_MISSING` | Event Creator only. Emails (TR-29b, 30a) are sent as `TRAINING_REPORT_TASK_DUE`. TR-7a, TR-7b and TR-8a were dropped because collaborators can't submit event details |
 | _(unused)_ | `TRAINING_REPORT_EVENT_INFO_PAST_DUE` | past due reminders are email only |
 | TR-9a/b, TR-10a/b, TR-11a/b _(Paused)_ | `TRAINING_REPORT_SESSION_INFO_MISSING` | new; Paused |
 | TR-10c, TR-12 _(Paused)_ | `TRAINING_REPORT_SESSION_INFO_PAST_DUE` | new; Paused |
