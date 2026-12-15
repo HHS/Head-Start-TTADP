@@ -1,6 +1,6 @@
 import { TRAINING_REPORT_STATUSES } from '@ttahub/common';
 import moment from 'moment';
-import { Op } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { parseStoredDate } from '../lib/utils';
 import db from '../models';
 
@@ -73,15 +73,20 @@ const activeEvents = {
  * These count from the event's start date, unlike the alerts table (`getTrainingReportAlerts`),
  * which waits for its end date.
  * @param today The day of the run.
+ * @param lockedEventId Only check this event, and lock it for the caller's transaction. It waits
+ *   for a save in progress (`updateEvent` takes the same lock), so the answer is up to date and
+ *   stays true until the caller commits.
  */
 export async function getEventDetailsReminders(
-  today: moment.Moment = moment()
+  today: moment.Moment = moment(),
+  lockedEventId?: number
 ): Promise<TrainingReportReminder[]> {
   const events: ReminderEvent[] = await EventReportPilot.findAll({
     attributes: ['id', 'eventId', 'ownerId', 'data'],
-    where: activeEvents,
+    where: lockedEventId ? { id: lockedEventId, ...activeEvents } : activeEvents,
     order: [['id', 'ASC']],
     raw: true,
+    ...(lockedEventId ? { lock: Transaction.LOCK.NO_KEY_UPDATE } : {}),
   });
 
   return events.flatMap((event) => {

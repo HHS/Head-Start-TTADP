@@ -3,6 +3,7 @@ import { DIGEST_SUBJECT_FREQ, EMAIL_DIGEST_FREQ } from '../constants';
 import { isTrue } from '../envParser';
 import { auditLogger, logger } from '../logger';
 import { deleteExpiredArchivedNotifications } from '../services/notifications';
+import { createTrainingReportReminderNotifications } from '../services/notifications/trainingReport';
 import deleteOldRecords from '../tools/dbMaintenance';
 import {
   DIGEST_CONFIG,
@@ -58,7 +59,8 @@ const runUpdateJob = async () => {
 };
 
 /**
- * Queues every digest email for the given frequency. Each digest runs even if an earlier one
+ * Queues every digest email for the given frequency, and creates in-app Training Report
+ * reminders when `includeTrainingReport` is set. Each digest runs even if an earlier one
  * fails; once all have run, the first failure is thrown.
  * Used by the scheduled cron jobs and by the admin "run digests" endpoint.
  *
@@ -92,6 +94,10 @@ export const sendEmailDigests = async (freqKey, { includeTrainingReport = false 
       return [];
     });
     await run('TrainingReportReminderEmails', () => trainingReportReminderEmails());
+  }
+  // in-app reminders don't depend on the email switch above
+  if (includeTrainingReport) {
+    await run('TrainingReportReminderNotifications', createTrainingReportReminderNotifications);
   }
 
   if (errors.length) {

@@ -428,6 +428,21 @@ describe('NOTIFICATION_CONFIGURATION', () => {
     });
   });
 
+  it('asks for event details, and links to the report once archived (TR-29a)', () => {
+    const config =
+      NOTIFICATION_CONFIGURATION[NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_INFO_MISSING];
+    const metadata = { displayId: 'R01-TR-1234', id: 5, eventName: 'Health Webinar' };
+
+    expect(config.textFn(metadata)).toBe('Submit event details for Health Webinar.');
+    expect(config.actionable).toBe(true);
+    expect(config.linkText()).toBe('Take action');
+    expect(config.linkFn(metadata)).toBe('/training-report/R01-TR-1234/event-summary');
+    expect(config.archiveLabel()).toBe('View TR');
+    expect(config.archiveLinkFn(metadata)).toBe('/training-report/view/R01-TR-1234');
+    expect(config.displayId(metadata)).toBe('R01-TR-1234');
+    expect(config.settingsKey).toBe('inAppWhenEventDetails20DaysCreatorCollaborator');
+  });
+
   describe(NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION, () => {
     const config =
       NOTIFICATION_CONFIGURATION[NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION];

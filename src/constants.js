@@ -313,6 +313,18 @@ const NOTIFICATION_CONFIGURATION = {
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenEventImportedTrainingReport',
   },
+  // TR-29a: the daily job reminds the Event Creator to submit event details
+  [NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_INFO_MISSING]: {
+    textFn: ({ eventName }) => `Submit event details for ${eventName}.`,
+    actionable: true,
+    linkFn: ({ displayId }) => `/training-report/${displayId}/event-summary`,
+    linkText: () => 'Take action',
+    archiveLabel: () => 'View TR',
+    // the event details may be submitted, or the event suspended or deleted
+    archiveLinkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenEventDetails20DaysCreatorCollaborator',
+  },
   [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED]: {
     textFn: ({ sessionName }) => `Session: ${sessionName} submitted for approval.`,
     actionable: true,
