@@ -1647,11 +1647,6 @@ export async function trainingReportTaskDueNotifications(freq) {
   }
 }
 
-const EVENT_REMINDER_TEMPLATES = {
-  creator: 'tr_owner_reminder_event',
-  collaborator: 'tr_collaborator_reminder_event',
-};
-
 const SESSION_REMINDER_TEMPLATES = {
   creator: 'tr_owner_reminder_session',
   collaborator: 'tr_collaborator_reminder_session',
@@ -1660,7 +1655,8 @@ const SESSION_REMINDER_TEMPLATES = {
 
 /**
  * Emails today's reminders to people who chose to get them immediately:
- * - "submit event details" (TR-7b and TR-29b, or TR-8a and TR-30a once past due)
+ * - "submit event details" to Event Creators (TR-29b, or TR-30a once past due). Collaborators
+ *   no longer get these, because they can't submit event details
  * - "submit session details" (TR-9b, TR-10b and TR-11b)
  *
  * These reminders used to go to everyone on the Training Report automatically. They are now
@@ -1670,27 +1666,24 @@ const SESSION_REMINDER_TEMPLATES = {
  * @returns {Promise<Object[]>} the data of each queued email
  */
 export const trainingReportReminderEmails = async () => {
-  const [eventReminders, sessionReminders] = await Promise.all([
+  const { IMMEDIATELY } = USER_SETTINGS.EMAIL.VALUES;
+  // look up who opted in once per setting, as the same people can be on many due sessions
+  const [eventReminders, sessionReminders, eventUsers, sessionUsers] = await Promise.all([
     getEventDetailsReminders(),
     getSessionDetailsReminders(),
+    usersWithSetting(EMAIL_ACTIONS.EVENT_DETAILS_20_DAYS_CREATOR_COLLABORATOR, [IMMEDIATELY]),
+    usersWithSetting(EMAIL_ACTIONS.SESSION_DETAILS_20_DAYS_CREATOR_COLLABORATOR, [IMMEDIATELY]),
   ]);
+  const eventEmails = new Map(eventUsers.map(({ id, email }) => [id, email]));
+  const sessionEmails = new Map(sessionUsers.map(({ id, email }) => [id, email]));
 
   const queued = await Promise.all(
     [...eventReminders, ...sessionReminders].map(
       async ({ userId, role, isPastDue, event, session }) => {
-        const setting = await userSettingOverridesById(
-          userId,
-          session
-            ? EMAIL_ACTIONS.SESSION_DETAILS_20_DAYS_CREATOR_COLLABORATOR
-            : EMAIL_ACTIONS.EVENT_DETAILS_20_DAYS_CREATOR_COLLABORATOR
-        );
-        if (setting?.value !== USER_SETTINGS.EMAIL.VALUES.IMMEDIATELY) return null;
-
-        const user = await userById(userId, true);
-        const emailTo = filterAndDeduplicateEmails([user?.email]);
+        const email = (session ? sessionEmails : eventEmails).get(userId);
+        const emailTo = filterAndDeduplicateEmails([email]);
         if (emailTo.length === 0) return null;
 
-        const templates = session ? SESSION_REMINDER_TEMPLATES : EVENT_REMINDER_TEMPLATES;
         const data = {
           displayId: event.displayId,
           eventName: event.eventName,
@@ -1700,10 +1693,10 @@ export const trainingReportReminderEmails = async () => {
             session ? `session/${session.id}` : 'event-summary'
           }`,
           emailTo,
-          debugMessage: `MAILER: Notifying ${user.email} that they need to submit ${
+          debugMessage: `MAILER: Notifying ${email} that they need to submit ${
             session ? `details for session ${session.id}` : 'event details'
           } for TR ${event.displayId}`,
-          templatePath: templates[role],
+          templatePath: session ? SESSION_REMINDER_TEMPLATES[role] : 'tr_owner_reminder_event',
           report: {
             displayId: event.displayId,
           },

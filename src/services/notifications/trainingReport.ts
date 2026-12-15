@@ -162,7 +162,7 @@ export async function createEventImportedNotification(event: {
 
 /**
  * Archives the in-app notifications that ask for an event's details: "Training Report available"
- * (TR-28a) and the reminders (TR-7a, TR-29a). Called when the event details are submitted, and
+ * (TR-28a) and the reminders (TR-29a). Called when the event details are submitted, and
  * when the event is suspended, completed or deleted.
  * Archiving points the link at the Training Report; pass `removeLink` when the Training Report
  * itself is being deleted.
@@ -591,8 +591,8 @@ export async function archiveSessionDetailsNotifications(
 
 /**
  * Creates today's in-app reminders. Called by the daily job. They can't be dismissed.
- * - "Submit event details" for Event Creators (TR-29a) and Event Collaborators (TR-7a), archived
- *   by `archiveEventDetailsNotifications`.
+ * - "Submit event details" for Event Creators (TR-29a), archived by
+ *   `archiveEventDetailsNotifications`.
  * - "Submit session details" for Event Creators (TR-9a), Event Collaborators (TR-10a) and
  *   Regional points of contact (TR-11a), archived by `archiveSessionDetailsNotifications`.
  */

@@ -121,7 +121,7 @@ export const NOTIFICATION_GROUPS: { title: string; items: { id: string; label: s
       {
         id: 'WhenEventDetails20DaysCreatorCollaborator',
         label:
-          "Event details are not completed within 20 days of the event start date where I'm the creator or collaborator.",
+          "Event details are not completed within 20 days of the event start date where I'm the creator.",
       },
       {
         id: 'WhenSessionDetails20DaysCreatorCollaborator',

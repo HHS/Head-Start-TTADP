@@ -630,8 +630,8 @@ export async function updateEvent(
     runAfterCommit
   );
 
-  // TR-28a, TR-7a and TR-29a: nobody needs to submit event details once they are submitted, or
-  // once the event is suspended or complete
+  // TR-28a and TR-29a: the Event Creator no longer needs to act once the event details are
+  // submitted, or once the event is suspended or complete
   const wasEventSubmitted = Boolean((storedData as { eventSubmitted?: boolean }).eventSubmitted);
   const isEventSubmitted = Boolean((persistedData as { eventSubmitted?: boolean }).eventSubmitted);
   const isClosed = ({ status: eventStatus }: { status?: string }) =>

@@ -4,7 +4,7 @@ import {
   getEventDetailsReminders,
   getSessionDetailsReminders,
 } from '../../services/trainingReportReminders';
-import { userSettingOverridesById } from '../../services/userSettings';
+import { userSettingOverridesById, usersWithSetting } from '../../services/userSettings';
 import { userById } from '../../services/users';
 import { notificationQueue, sendTrainingReportNotification, trainingReportReminderEmails } from '.';
 
@@ -20,10 +20,14 @@ jest.mock('../../services/userSettings', () => ({
 jest.mock('../../services/users', () => ({ userById: jest.fn() }));
 
 const event = { id: 1, displayId: 'R01-TR-1234', eventName: 'Health & Safety' };
-const creator = { userId: 1, role: 'creator', isPastDue: false, event };
-const collaborator = { userId: 2, role: 'collaborator', isPastDue: true, event };
+const reminder = { userId: 1, isPastDue: false, event };
+const pastDue = { userId: 2, isPastDue: true, event };
 
 const session = { id: 7, sessionName: 'Day 1' };
+const EVENT_SETTING = 'emailWhenEventDetails20DaysCreatorCollaborator';
+const SESSION_SETTING = 'emailWhenSessionDetails20DaysCreatorCollaborator';
+const users = [1, 2, 3].map((id) => ({ id, email: `user${id}@test.gov` }));
+
 const forSession = (role) => ({ userId: 3, role, isPastDue: false, event, session });
 
 describe('trainingReportReminderEmails', () => {
@@ -33,10 +37,9 @@ describe('trainingReportReminderEmails', () => {
     jest.clearAllMocks();
     process.env = { ...oldEnv, SEND_NOTIFICATIONS: 'true', CI: '' };
     notificationQueue.add = jest.fn();
-    getEventDetailsReminders.mockResolvedValue([creator, collaborator]);
+    getEventDetailsReminders.mockResolvedValue([reminder, pastDue]);
     getSessionDetailsReminders.mockResolvedValue([]);
-    userSettingOverridesById.mockResolvedValue({ value: 'immediately' });
-    userById.mockImplementation((id) => Promise.resolve({ id, email: `user${id}@test.gov` }));
+    usersWithSetting.mockResolvedValue(users);
   });
 
   afterAll(() => {
@@ -47,10 +50,6 @@ describe('trainingReportReminderEmails', () => {
     const queued = await trainingReportReminderEmails();
 
     expect(queued).toHaveLength(2);
-    expect(userSettingOverridesById).toHaveBeenCalledWith(
-      1,
-      'emailWhenEventDetails20DaysCreatorCollaborator'
-    );
     expect(notificationQueue.add).toHaveBeenCalledTimes(2);
     expect(notificationQueue.add).toHaveBeenCalledWith(
       EMAIL_ACTIONS.TRAINING_REPORT_TASK_DUE,
@@ -67,23 +66,18 @@ describe('trainingReportReminderEmails', () => {
       EMAIL_ACTIONS.TRAINING_REPORT_TASK_DUE,
       expect.objectContaining({
         emailTo: ['user2@test.gov'],
-        templatePath: 'tr_collaborator_reminder_event',
+        templatePath: 'tr_owner_reminder_event',
         prefix: 'Past due:',
       })
     );
   });
 
-  it('uses the session setting and link for session details', async () => {
+  it('uses the session template and link for session details', async () => {
     getEventDetailsReminders.mockResolvedValue([]);
     getSessionDetailsReminders.mockResolvedValue([forSession('poc')]);
 
     await trainingReportReminderEmails();
 
-    expect(userSettingOverridesById).toHaveBeenCalledTimes(1);
-    expect(userSettingOverridesById).toHaveBeenCalledWith(
-      3,
-      'emailWhenSessionDetails20DaysCreatorCollaborator'
-    );
     expect(notificationQueue.add).toHaveBeenCalledWith(
       EMAIL_ACTIONS.TRAINING_REPORT_TASK_DUE,
       expect.objectContaining({
@@ -95,31 +89,60 @@ describe('trainingReportReminderEmails', () => {
     );
   });
 
-  it('only emails people who chose to get reminders immediately', async () => {
-    const settings = [undefined, { value: 'never' }, { value: 'today' }];
-    getEventDetailsReminders.mockResolvedValue(
-      settings.map((_, userId) => ({ ...creator, userId }))
+  it.each([
+    [EVENT_SETTING, 'tr_owner_reminder_event'],
+    [SESSION_SETTING, 'tr_owner_reminder_session'],
+  ])('only emails people who chose "immediately" for %s', async (chosen, templatePath) => {
+    getSessionDetailsReminders.mockResolvedValue([{ ...forSession('creator'), userId: 1 }]);
+    usersWithSetting.mockImplementation((key, values) =>
+      Promise.resolve(key === chosen && values.includes('immediately') ? [users[0]] : [])
     );
-    userSettingOverridesById.mockImplementation((id) => Promise.resolve(settings[id]));
 
-    expect(await trainingReportReminderEmails()).toEqual([]);
-    expect(notificationQueue.add).not.toHaveBeenCalled();
+    const queued = await trainingReportReminderEmails();
+
+    expect(queued.map((data) => [data.emailTo, data.templatePath])).toEqual([
+      [['user1@test.gov'], templatePath],
+    ]);
+    expect(notificationQueue.add).toHaveBeenCalledTimes(1);
   });
 
-  it('skips missing users and no-send addresses', async () => {
-    userById
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ id: 2, email: 'no-send_user2@test.gov' });
+  it('looks up recipients once per setting, and still sends an email per session', async () => {
+    getEventDetailsReminders.mockResolvedValue([]);
+    getSessionDetailsReminders.mockResolvedValue(
+      [7, 8, 9].flatMap((id) =>
+        [1, 2].map((userId) => ({ ...forSession('poc'), userId, session: { ...session, id } }))
+      )
+    );
+
+    const queued = await trainingReportReminderEmails();
+
+    expect(
+      queued.map(({ emailTo, reportPath }) => [emailTo[0], reportPath.split('/').pop()])
+    ).toEqual([
+      ['user1@test.gov', '7'],
+      ['user2@test.gov', '7'],
+      ['user1@test.gov', '8'],
+      ['user2@test.gov', '8'],
+      ['user1@test.gov', '9'],
+      ['user2@test.gov', '9'],
+    ]);
+    expect(usersWithSetting).toHaveBeenCalledTimes(2);
+    expect(userSettingOverridesById).not.toHaveBeenCalled();
+    expect(userById).not.toHaveBeenCalled();
+  });
+
+  it('skips no-send addresses', async () => {
+    usersWithSetting.mockResolvedValue([{ id: 2, email: 'no-send_user2@test.gov' }]);
 
     expect(await trainingReportReminderEmails()).toEqual([]);
     expect(notificationQueue.add).not.toHaveBeenCalled();
   });
 
   it.each([
-    [creator, 'Reminder:', 'assigned as an event creator'],
-    [collaborator, 'Past due:', 'added as an event collaborator'],
-  ])('renders the email for $role', async (reminder, prefix, role) => {
-    getEventDetailsReminders.mockResolvedValue([reminder]);
+    ['Reminder:', reminder],
+    ['Past due:', pastDue],
+  ])('renders the "%s" email', async (prefix, eventReminder) => {
+    getEventDetailsReminders.mockResolvedValue([eventReminder]);
     const [data] = await trainingReportReminderEmails();
 
     const email = await sendTrainingReportNotification(
@@ -129,7 +152,9 @@ describe('trainingReportReminderEmails', () => {
     const { subject, text } = JSON.parse(email.message);
 
     expect(subject).toBe(`${prefix} Submit event details for Training Report R01-TR-1234`);
-    expect(text).toContain(`This is a reminder that you have been ${role} on a Training Report.`);
+    expect(text).toContain(
+      'This is a reminder that you have been assigned as an event creator on a Training Report.'
+    );
     expect(text).toContain('Event: Health & Safety\nEvent ID: R01-TR-1234');
     expect(text).toContain('Submit the event details in the TTA Hub.');
     expect(text).not.toContain('Session:');

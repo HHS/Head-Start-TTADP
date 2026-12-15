@@ -21,17 +21,19 @@ type ReminderRole = 'creator' | 'collaborator' | 'poc';
 
 export type TrainingReportReminder = {
   userId: number;
-  role: ReminderRole;
   isPastDue: boolean;
   event: { id: number; displayId: string; eventName?: string };
-  session?: { id: number; sessionName?: string };
+};
+
+export type SessionDetailsReminder = TrainingReportReminder & {
+  role: ReminderRole;
+  session: { id: number; sessionName?: string };
 };
 
 type ReminderEvent = {
   id: number;
   eventId: string;
   ownerId: number;
-  collaboratorIds: number[] | null;
   data: { eventName?: string; startDate?: string; eventSubmitted?: boolean };
 };
 
@@ -97,10 +99,10 @@ const activeEvents = {
 };
 
 /**
- * Who to remind today that event details have not been submitted: the Event Creator (TR-29, then
- * TR-30 once past due) and each Event Collaborator (TR-7, then TR-8). Based on who is on the
- * report now, so people who were removed are not reminded. These count from the event's start
- * date, unlike the alerts table (`getTrainingReportAlerts`), which waits for its end date.
+ * The Event Creators to remind today that event details have not been submitted (TR-29, then TR-30
+ * once past due). Event Collaborators are not reminded because they can't submit event details.
+ * These count from the event's start date, unlike the alerts table (`getTrainingReportAlerts`),
+ * which waits for its end date.
  * @param today The day of the run.
  * @param lockedEventId Only check this event, and lock it for the caller's transaction. It waits
  *   for a save in progress (`updateEvent` takes the same lock), so the answer is up to date and
@@ -111,7 +113,7 @@ export async function getEventDetailsReminders(
   lockedEventId?: number
 ): Promise<TrainingReportReminder[]> {
   const events: ReminderEvent[] = await EventReportPilot.findAll({
-    attributes: ['id', 'eventId', 'ownerId', 'collaboratorIds', 'data'],
+    attributes: ['id', 'eventId', 'ownerId', 'data'],
     where: lockedEventId ? { id: lockedEventId, ...activeEvents } : activeEvents,
     order: [['id', 'ASC']],
     raw: true,
@@ -124,21 +126,12 @@ export async function getEventDetailsReminders(
       return [];
     }
 
-    const reminder = {
-      isPastDue: day >= PAST_DUE_DAY,
-      event: { id: event.id, displayId: event.eventId, eventName: event.data.eventName },
-    };
-    const collaboratorIds = [...new Set(event.collaboratorIds ?? [])].filter(
-      (id) => id !== event.ownerId
-    );
-
     return [
-      { ...reminder, userId: event.ownerId, role: 'creator' as const },
-      ...collaboratorIds.map((userId) => ({
-        ...reminder,
-        userId,
-        role: 'collaborator' as const,
-      })),
+      {
+        userId: event.ownerId,
+        isPastDue: day >= PAST_DUE_DAY,
+        event: { id: event.id, displayId: event.eventId, eventName: event.data.eventName },
+      },
     ];
   });
 }
@@ -216,7 +209,7 @@ export const getSessionDetailsRecipients = (
 export async function getSessionDetailsReminders(
   today: moment.Moment = moment(),
   lockedSessionId?: number
-): Promise<TrainingReportReminder[]> {
+): Promise<SessionDetailsReminder[]> {
   const sessions = await SessionReportPilot.findAll({
     attributes: ['id', 'approverId', 'startDate', 'data'],
     ...(lockedSessionId

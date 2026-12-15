@@ -443,7 +443,7 @@ describe('NOTIFICATION_CONFIGURATION', () => {
     expect(config.settingsKey).toBe('inAppWhenSessionDetails20DaysCreatorCollaborator');
   });
 
-  it('asks for event details, and links to the report once archived (TR-7a, TR-29a)', () => {
+  it('asks for event details, and links to the report once archived (TR-29a)', () => {
     const config =
       NOTIFICATION_CONFIGURATION[NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_INFO_MISSING];
     const metadata = { displayId: 'R01-TR-1234', id: 5, eventName: 'Health Webinar' };
