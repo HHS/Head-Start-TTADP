@@ -325,6 +325,18 @@ const NOTIFICATION_CONFIGURATION = {
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenEventDetails20DaysCreatorCollaborator',
   },
+  // TR-9a, TR-10a, TR-11a: the daily job reminds people to submit their own part of a session
+  [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_INFO_MISSING]: {
+    textFn: ({ sessionName }) => `Submit session details for ${sessionName}.`,
+    actionable: true,
+    linkFn: ({ displayId, id }) => `/training-report/${displayId}/session/${id}`,
+    linkText: () => 'Take action',
+    archiveLabel: () => 'View TR',
+    // the session it pointed at may have been submitted or deleted
+    archiveLinkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenSessionDetails20DaysCreatorCollaborator',
+  },
   [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED]: {
     textFn: ({ sessionName }) => `Session: ${sessionName} submitted for approval.`,
     actionable: true,

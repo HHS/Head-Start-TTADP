@@ -266,6 +266,19 @@ describe('getSessionDetailsReminders', () => {
     expect(await remindersFor(noDate)).toEqual([]);
   });
 
+  it('checks a single session', async () => {
+    const [session, submitted] = await Promise.all([
+      createSession(),
+      createSession({ data: { collabComplete: true } }),
+      createSession(),
+    ]);
+
+    expect((await getSessionDetailsReminders(TODAY, session.id)).map((r) => r.session?.id)).toEqual(
+      [session.id, session.id]
+    );
+    expect(await getSessionDetailsReminders(TODAY, submitted.id)).toEqual([]);
+  });
+
   it('skips submitted parts, and sessions on suspended events', async () => {
     const [session, submitted] = await Promise.all([
       createSession(),

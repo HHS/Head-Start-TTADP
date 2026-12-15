@@ -203,12 +203,18 @@ export const getSessionDetailsRecipients = (
  * (TR-9), Event Collaborators (TR-10) and Regional points of contact (TR-11). Counts from the
  * session's start date. Session reminders don't become past due.
  * @param today The day of the run.
+ * @param lockedSessionId Only check this session, and lock it and its event for the caller's
+ *   transaction, as in `getEventDetailsReminders`.
  */
 export async function getSessionDetailsReminders(
-  today: moment.Moment = moment()
+  today: moment.Moment = moment(),
+  lockedSessionId?: number
 ): Promise<SessionDetailsReminder[]> {
   const sessions = await SessionReportPilot.findAll({
     attributes: ['id', 'approverId', 'startDate', 'data'],
+    ...(lockedSessionId
+      ? { where: { id: lockedSessionId }, lock: Transaction.LOCK.NO_KEY_UPDATE }
+      : {}),
     include: [
       {
         model: EventReportPilot,
