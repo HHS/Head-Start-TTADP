@@ -70,8 +70,10 @@ export const getSessionNeedsActionPocIds = (event: {
  * Who is told that a session was resubmitted for approval, besides the approver.
  * Event Collaborators always are (TR-5c/d). The Event Creator and Regional points of contact are
  * only told when a collaborator resubmitted it (TR-6c/d). Nobody is told about their own action,
- * and nobody is in both lists.
+ * and nobody is in both lists. An approver with one of these roles is skipped, since they get
+ * TR-5a/b.
  * @param actorId The user who resubmitted the session, when known.
+ * @param approverId The session's approver.
  */
 export const getSessionResubmittedRecipientIds = (
   event: {
@@ -80,7 +82,8 @@ export const getSessionResubmittedRecipientIds = (
     collaboratorIds?: number[] | null;
     data?: { eventOrganizer?: string } | null;
   },
-  actorId?: number
+  actorId?: number,
+  approverId?: number | null
 ): { collaboratorIds: number[]; creatorAndPocIds: number[] } => {
   const collaboratorIds = [...new Set(event.collaboratorIds ?? [])].filter(
     (id) => id !== event.ownerId
@@ -88,9 +91,9 @@ export const getSessionResubmittedRecipientIds = (
   const isCollaboratorAction = actorId !== undefined && collaboratorIds.includes(actorId);
 
   return {
-    collaboratorIds: collaboratorIds.filter((id) => id !== actorId),
+    collaboratorIds: collaboratorIds.filter((id) => id !== actorId && id !== approverId),
     creatorAndPocIds: isCollaboratorAction
-      ? [event.ownerId, ...getSessionNeedsActionPocIds(event)]
+      ? [event.ownerId, ...getSessionNeedsActionPocIds(event)].filter((id) => id !== approverId)
       : [],
   };
 };

@@ -504,10 +504,14 @@ export async function createSessionResubmittedNotifications(
     collaboratorIds: number[] | null | undefined;
     data?: { eventOrganizer?: string } | null;
   },
-  session: { id: number; data: { sessionName?: string } },
+  session: { id: number; approverId?: number | null; data: { sessionName?: string } },
   actorId?: number
 ): Promise<void> {
-  const { collaboratorIds, creatorAndPocIds } = getSessionResubmittedRecipientIds(event, actorId);
+  const { collaboratorIds, creatorAndPocIds } = getSessionResubmittedRecipientIds(
+    event,
+    actorId,
+    session.approverId
+  );
 
   await archiveNotificationsByEntityAndType(session.id, [
     NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED_COLLABORATOR,

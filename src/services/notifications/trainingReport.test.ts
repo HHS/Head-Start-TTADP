@@ -798,6 +798,12 @@ describe('createSessionResubmittedNotifications', () => {
     ]);
   });
 
+  it('skips the approver, who gets TR-5a', async () => {
+    await createSessionResubmittedNotifications(event, { ...session, approverId: 3 }, 1);
+
+    expect(created()).toEqual([[2, TR_5C]]);
+  });
+
   it('archives the previous resubmission first, so a repeat shows as new', async () => {
     await createSessionResubmittedNotifications(event, session, 1);
 
