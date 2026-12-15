@@ -8,3 +8,34 @@
     break-inside: avoid;
   }
 }
+
+/* USWDS gives th[aria-sort] a blue background; ColumnHeader sets aria-sort on every sortable column */
+.feedback-surveys__responses-table thead th[aria-sort] {
+  background-color: transparent;
+}
+
+.feedback-surveys__responses-table thead th[aria-sort] button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: bold;
+  color: #1b1b1b;
+  cursor: pointer;
+}
+
+/*
+ * Keep the two chart cards the same height and pin each chart to the bottom of its card so the
+ * x-axes line up even though the titles wrap differently and only the line graph has a legend.
+ */
+.feedback-surveys__charts .smart-hub-widget-container {
+  display: flex;
+  flex-direction: column;
+}
+
+.feedback-surveys__charts .smart-hub-widget-container > div:last-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+}

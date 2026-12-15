@@ -53,7 +53,12 @@ export default function ResponsesTable({
           accessibleLandmarkName="Feedback survey responses pagination"
         />
       </div>
-      <Table fullWidth striped stackedStyle="default" className="usa-table--borderless">
+      <Table
+        fullWidth
+        striped
+        stackedStyle="default"
+        className="usa-table--borderless feedback-surveys__responses-table"
+      >
         <thead>
           <tr>
             {SORTABLE_COLUMNS.map(({ name, displayName }) => header(name, displayName))}

@@ -1,7 +1,8 @@
 import { Grid } from '@trussworks/react-uswds';
 import moment from 'moment';
 import React, { useMemo, useRef } from 'react';
-import MediaCaptureButton from '../../../../components/MediaCaptureButton';
+import WidgetContainer from '../../../../components/WidgetContainer';
+import useMediaCapture from '../../../../hooks/useMediaCapture';
 import LineGraphWidget from '../../../../widgets/LineGraphWidget';
 import VBarGraph from '../../../../widgets/VBarGraph';
 import type { FeedbackResponseSummary } from '../types';
@@ -15,9 +16,15 @@ const LEGEND_CONFIG = [
   { label: 'No', id: 'feedback-no-checkbox', selected: true, shape: 'square', traceId: 'no' },
 ];
 
+// Plotly picks fractional ticks for small ranges; counts should only show whole numbers
+const SMALL_COUNT_MAX = 10;
+
 export default function ResponsesCharts({ summary }: ResponsesChartsProps) {
   const totalsRef = useRef<HTMLDivElement>(null);
+  const captureTotals = useMediaCapture(totalsRef, 'feedback-response-summary');
   const { totals, byMonth } = summary;
+  const maxCount = Math.max(totals.yes, totals.no);
+  const yAxisTickStep = maxCount <= SMALL_COUNT_MAX ? 1 : null;
 
   const totalsData = useMemo(
     () => [
@@ -38,21 +45,30 @@ export default function ResponsesCharts({ summary }: ResponsesChartsProps) {
   }, [byMonth]);
 
   return (
-    <section aria-label="Feedback survey charts" className="margin-bottom-4 feedback-surveys__page-break">
+    <section aria-label="Feedback survey charts" className="margin-bottom-4 feedback-surveys__page-break feedback-surveys__charts">
       <h2 className="margin-top-0">Feedback trends</h2>
-      <Grid row gap>
+      <Grid row gap={2}>
         <Grid desktop={{ col: 6 }} col={12}>
-          <h3 className="margin-top-0">Yes and No responses</h3>
-          <MediaCaptureButton
-            reference={totalsRef}
-            buttonText="Save screenshot"
-            id="feedback-surveys-save-screenshot-response-summary"
-            className="margin-bottom-1 no-print"
-            title="feedback-response-summary"
-          />
-          <div ref={totalsRef}>
-            <VBarGraph data={totalsData} xAxisLabel="Response" yAxisLabel="Count" widgetRef={totalsRef} />
-          </div>
+          <WidgetContainer
+            loading={false}
+            title="Yes and No responses"
+            // Matches the spacing LineGraphWidget gets from its empty subtitle
+            titleMargin={{ bottom: 3 }}
+            showHeaderBorder
+            menuItems={[{ label: 'Save screenshot', onClick: captureTotals }]}
+          >
+            <div className="padding-3">
+              <VBarGraph
+                data={totalsData}
+                xAxisLabel="Response"
+                yAxisLabel="Count"
+                widgetRef={totalsRef}
+                widthOffset={0}
+                lineGraphStyle
+                yAxisTickStep={yAxisTickStep}
+              />
+            </div>
+          </WidgetContainer>
         </Grid>
         <Grid desktop={{ col: 6 }} col={12}>
           {/* Includes the "Display table" view of the monthly counts */}
@@ -62,6 +78,7 @@ export default function ResponsesCharts({ summary }: ResponsesChartsProps) {
             data={byMonthData}
             xAxisTitle="Month"
             yAxisTitle="Count"
+            yAxisTickStep={yAxisTickStep}
             legendConfig={LEGEND_CONFIG}
             tableTitle="Yes and No responses by month"
             tableFirstHeading="Response"
