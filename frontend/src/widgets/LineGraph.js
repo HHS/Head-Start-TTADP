@@ -8,7 +8,6 @@ import NoResultsFound from '../components/NoResultsFound';
 import HorizontalTableWidget from './HorizontalTableWidget';
 import LegendControl from './LegendControl';
 import LegendControlFieldset from './LegendControlFieldset';
-import { AXIS_TITLE_FONT, PLOT_HEIGHT, PLOT_MARGIN, X_AXIS_TICKS } from './lineGraphLayout';
 
 const HOVER_TEMPLATE = '(%{x}, %{y})<extra></extra>';
 const MAX_WIDTH_MEDIUM = 1200;
@@ -149,7 +148,7 @@ export default function LineGraph({
     })();
 
     const layout = {
-      height: PLOT_HEIGHT,
+      height: 320,
       hoverlabel: {
         bgcolor: '#fff',
         bordercolor: '#fff',
@@ -158,19 +157,33 @@ export default function LineGraph({
         },
       },
       font: {
-        color: colors.textInk,
+        color: colors.smartHubTextInk,
       },
-      margin: PLOT_MARGIN,
+      margin: {
+        l: 50,
+        t: 0,
+        r: 0,
+        b: 68,
+      },
       showlegend: false,
       xaxis: {
         ...xAxisConfig,
         showgrid: false,
         hovermode: 'closest',
-        ...X_AXIS_TICKS,
+        ticks: 'outside',
+        ticklen: 5,
+        tickwidth: 1,
+        tickcolor: '#000',
+        tickangle: 0,
+        automargin: true,
         title: {
           text: xAxisTitle,
           standoff: 40,
-          font: AXIS_TITLE_FONT,
+          font: {
+            family: 'Source Sans Pro Web, Helvetica Neue, Helvetica, Roboto, Arial, sans-serif',
+            size: 18,
+            color: colors.smartHubTextInk,
+          },
         },
       },
       yaxis: {
@@ -190,7 +203,11 @@ export default function LineGraph({
         title: {
           standoff: 20,
           text: yAxisTitle,
-          font: AXIS_TITLE_FONT,
+          font: {
+            family: 'Source Sans Pro Web, Helvetica Neue, Helvetica, Roboto, Arial, sans-serif',
+            size: 18,
+            color: colors.smartHubTextInk,
+          },
         },
       },
     };

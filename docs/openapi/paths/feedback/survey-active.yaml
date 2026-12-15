@@ -5,8 +5,7 @@ get:
   operationId: getActiveFeedbackSurvey
   description: >
     Gets the feedback survey currently showing on a page (active, with today between its start and end dates)
-    and whether the current user has already completed it. Requires the feedback_survey feature flag
-    (admins always pass).
+    and whether the current user has already completed it. Admin only during the pilot.
   parameters:
     - in: query
       name: pageId
@@ -34,4 +33,4 @@ get:
     400:
       description: pageId is missing
     403:
-      description: The user does not have the feedback_survey feature flag
+      description: The user is not an admin (surveys are an admin-only pilot)

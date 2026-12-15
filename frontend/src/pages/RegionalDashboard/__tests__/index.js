@@ -10,7 +10,11 @@ import join from 'url-join';
 import AppLoadingContext from '../../../AppLoadingContext';
 import AriaLiveContext from '../../../AriaLiveContext';
 import { generateXFakeReports } from '../../../components/ActivityReportsTable/mocks';
-import { convertToResponse, mockActiveFeedbackSurvey } from '../../../testHelpers';
+import {
+  convertToResponse,
+  mockActiveFeedbackSurvey,
+  withFeedbackSurveyAccess,
+} from '../../../testHelpers';
 import UserContext from '../../../UserContext';
 import { formatDateRange } from '../../../utils';
 import RegionalDashboard from '../index';
@@ -817,12 +821,11 @@ describe('Regional Dashboard page', () => {
     expect(document.querySelector('option[value="region"]')).toBeTruthy();
   });
 
-  it('shows the feedback survey with the feedback_survey flag', async () => {
-    const user = {
+  it('shows the feedback survey for admins', async () => {
+    const user = withFeedbackSurveyAccess({
       homeRegionId: 1,
       permissions: [{ regionId: 1, scopeId: SCOPE_IDS.READ_ACTIVITY_REPORTS }],
-      flags: ['feedback_survey'],
-    };
+    });
     fetchMock.get(`${overViewUrl}?${regionInParams}&${lastThirtyDaysParams}`, overViewResponse);
     fetchMock.get(
       `${totalHrsAndRecipientGraphUrl}?${regionInParams}&${lastThirtyDaysParams}`,

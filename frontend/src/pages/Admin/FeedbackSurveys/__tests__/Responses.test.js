@@ -121,7 +121,9 @@ describe('Feedback survey Responses', () => {
     expect(within(pageSelect).getByRole('option', { name: 'QA dashboard' })).toBeInTheDocument();
     const survey = screen.getByLabelText('Survey');
     expect(
-      within(survey).getByRole('option', { name: 'Activity reports: 04/01/2026 - 04/30/2026 (closed)' })
+      within(survey).getByRole('option', {
+        name: 'Activity reports: 04/01/2026 - 04/30/2026 (closed)',
+      })
     ).toBeInTheDocument();
 
     expect(listCalls()).toContain(`/api/admin/feedback-surveys?${LIST_DEFAULTS}`);
@@ -135,7 +137,9 @@ describe('Feedback survey Responses', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Display table' }));
 
-    const table = screen.getByRole('table', { name: /yes and no feedback survey responses by month/i });
+    const table = screen.getByRole('table', {
+      name: /yes and no feedback survey responses by month/i,
+    });
     expect(within(table).getAllByText('Mar 2026').length).toBeGreaterThan(0);
     const yesRow = within(table).getByText('Yes').closest('tr');
     expect(within(yesRow).getByText('1')).toBeInTheDocument();
@@ -149,7 +153,9 @@ describe('Feedback survey Responses', () => {
     await userEvent.selectOptions(screen.getByLabelText('Region'), '4');
 
     await waitFor(() => {
-      expect(fetchMock.called('/api/admin/feedback-surveys/summary?response=no&regionId=4')).toBe(true);
+      expect(fetchMock.called('/api/admin/feedback-surveys/summary?response=no&regionId=4')).toBe(
+        true
+      );
       expect(
         fetchMock.called(`/api/admin/feedback-surveys?response=no&regionId=4&${LIST_DEFAULTS}`)
       ).toBe(true);
@@ -160,7 +166,9 @@ describe('Feedback survey Responses', () => {
     renderResponses('/admin/feedback-surveys/responses?surveyId=3');
 
     await waitFor(() => {
-      expect(fetchMock.called(`/api/admin/feedback-surveys?surveyId=3&${LIST_DEFAULTS}`)).toBe(true);
+      expect(fetchMock.called(`/api/admin/feedback-surveys?surveyId=3&${LIST_DEFAULTS}`)).toBe(
+        true
+      );
     });
     expect(screen.getByLabelText('Survey')).toHaveValue('3');
   });
@@ -172,14 +180,18 @@ describe('Feedback survey Responses', () => {
     await userEvent.click(screen.getByRole('button', { name: /^region\. activate to sort/i }));
     await waitFor(() => {
       expect(
-        fetchMock.called('/api/admin/feedback-surveys?sortBy=regionId&sortDir=asc&limit=100&offset=0')
+        fetchMock.called(
+          '/api/admin/feedback-surveys?sortBy=regionId&sortDir=asc&limit=100&offset=0'
+        )
       ).toBe(true);
     });
 
     await userEvent.click(screen.getByRole('button', { name: /^region\. activate to sort/i }));
     await waitFor(() => {
       expect(
-        fetchMock.called('/api/admin/feedback-surveys?sortBy=regionId&sortDir=desc&limit=100&offset=0')
+        fetchMock.called(
+          '/api/admin/feedback-surveys?sortBy=regionId&sortDir=desc&limit=100&offset=0'
+        )
       ).toBe(true);
     });
   });
@@ -194,15 +206,20 @@ describe('Feedback survey Responses', () => {
 
     expect(screen.getByLabelText('Search')).toHaveValue('');
     await waitFor(() => {
-      expect(listCalls()[listCalls().length - 1]).toBe(`/api/admin/feedback-surveys?${LIST_DEFAULTS}`);
+      expect(listCalls()[listCalls().length - 1]).toBe(
+        `/api/admin/feedback-surveys?${LIST_DEFAULTS}`
+      );
     });
   });
 
   it('exports the filtered responses as CSV from the server', async () => {
-    fetchMock.get('/api/admin/feedback-surveys?response=yes&sortBy=submittedAt&sortDir=desc&format=csv', {
-      body: '"Submitted"',
-      headers: { 'Content-Type': 'text/csv' },
-    });
+    fetchMock.get(
+      '/api/admin/feedback-surveys?response=yes&sortBy=submittedAt&sortDir=desc&format=csv',
+      {
+        body: '"Submitted"',
+        headers: { 'Content-Type': 'text/csv' },
+      }
+    );
     renderResponses();
     await screen.findByRole('cell', { name: 'Region 1' });
 
@@ -251,7 +268,9 @@ describe('Feedback survey Responses', () => {
 
     renderResponses();
 
-    expect(await screen.findByText('No feedback survey responses matched your filters.')).toBeVisible();
+    expect(
+      await screen.findByText('No feedback survey responses matched your filters.')
+    ).toBeVisible();
     expect(screen.queryByRole('heading', { name: /feedback trends/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Feedback survey responses' })).toBeNull();
   });
@@ -271,4 +290,34 @@ describe('Feedback survey Responses', () => {
     // eslint-disable-next-line no-console
     console.error.mockRestore();
   });
+
+  it.each([
+    ['summary', 'begin:/api/admin/feedback-surveys/summary?regionId=4'],
+    ['list', 'begin:/api/admin/feedback-surveys?regionId=4'],
+  ])(
+    'hides the previous results and disables printing when the %s request fails for new filters',
+    async (_name, failingUrl) => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      // fetch-mock uses the first matching route, so the failing one goes ahead of the defaults
+      fetchMock.restore();
+      fetchMock.get(failingUrl, 500);
+      fetchMock.get('/api/admin/feedback-survey-definitions', SURVEY_DEFINITIONS);
+      fetchMock.get('begin:/api/admin/feedback-surveys/summary', SUMMARY);
+      fetchMock.get('begin:/api/admin/feedback-surveys?', { rows: ROWS, total: 2 });
+
+      renderResponses();
+      expect(await screen.findByRole('cell', { name: 'Region 1' })).toBeVisible();
+      expect(screen.getByRole('heading', { name: /feedback trends/i })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Print to PDF' })).toBeEnabled();
+
+      await userEvent.selectOptions(screen.getByLabelText('Region'), '4');
+
+      expect(await screen.findByRole('alert')).toBeVisible();
+      expect(screen.queryByRole('cell', { name: 'Region 1' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: /feedback trends/i })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Print to PDF' })).toBeDisabled();
+      // eslint-disable-next-line no-console
+      console.error.mockRestore();
+    }
+  );
 });

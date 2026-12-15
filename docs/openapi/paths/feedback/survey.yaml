@@ -5,7 +5,7 @@ post:
   operationId: submitFeedbackSurvey
   description: >
     Submits the current user's answers to an active feedback survey. Every question must be answered exactly once.
-    Requires the feedback_survey feature flag (admins always pass).
+    Admin only during the pilot.
   requestBody:
     required: true
     content:
@@ -47,8 +47,10 @@ post:
               success:
                 type: boolean
     400:
-      description: Invalid body, the survey is not active, or questions were skipped
+      description: Invalid body, or questions were skipped
+    410:
+      description: The survey is closed or outside its date window; no answers are saved
     403:
-      description: The user does not have the feedback_survey feature flag
+      description: The user is not an admin (surveys are an admin-only pilot)
     409:
       description: The user has already answered this survey; no answers are saved

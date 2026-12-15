@@ -1,3 +1,4 @@
+import { SCOPE_IDS } from '@ttahub/common';
 import fetchMock from 'fetch-mock';
 
 export const readBlobAsText = (blob) =>
@@ -449,3 +450,9 @@ export function mockActiveFeedbackSurvey(pageId) {
     completed: false,
   });
 }
+
+// Feedback surveys are an admin-only pilot; adds an admin permission so a test user can see one
+export const withFeedbackSurveyAccess = (user = {}) => ({
+  ...user,
+  permissions: [...(user.permissions || []), { regionId: 14, scopeId: SCOPE_IDS.ADMIN }],
+});

@@ -1,16 +1,19 @@
 import { DECIMAL_BASE } from '@ttahub/common';
 import express, { type Request, type Response } from 'express';
 import httpCodes from 'http-codes';
-import { handleError } from '../../lib/apiErrorHandler';
+import handleErrors from '../../lib/apiErrorHandler';
 import { respondWithServiceError } from '../../lib/serviceError';
-import { createSurveyDefinitionSchema, surveyDateRangeSchema } from '../../models/schemas/feedbackSurvey';
+import {
+  createSurveyDefinitionSchema,
+  surveyDateRangeSchema,
+} from '../../models/schemas/feedbackSurvey';
+import { currentUserId } from '../../services/currentUser';
 import {
   closeSurveyDefinition,
   createSurveyDefinition,
   listSurveyDefinitions,
   reopenSurveyDefinition,
 } from '../../services/feedbackSurveyDefinitions';
-import { currentUserId } from '../../services/currentUser';
 import transactionWrapper, { respondOnceCommitted } from '../transactionWrapper';
 
 const namespace = 'ADMIN:FEEDBACK-SURVEY-DEFINITIONS';
@@ -29,13 +32,15 @@ export async function listDefinitions(req: Request, res: Response) {
     if (respondWithServiceError(res, err)) {
       return;
     }
-    return handleError(req, res, err, logContext);
+    return handleErrors(req, res, err, logContext);
   }
 }
 
 export async function createDefinition(req: Request, res: Response) {
   try {
-    const { error, value } = createSurveyDefinitionSchema.validate(req.body, { allowUnknown: false });
+    const { error, value } = createSurveyDefinitionSchema.validate(req.body, {
+      allowUnknown: false,
+    });
     if (error) {
       return res.status(httpCodes.BAD_REQUEST).json({ error: error.message });
     }
@@ -47,7 +52,7 @@ export async function createDefinition(req: Request, res: Response) {
     if (respondWithServiceError(res, err)) {
       return;
     }
-    return handleError(req, res, err, logContext);
+    return handleErrors(req, res, err, logContext);
   }
 }
 
@@ -64,7 +69,7 @@ export async function closeDefinition(req: Request, res: Response) {
     if (respondWithServiceError(res, err)) {
       return;
     }
-    return handleError(req, res, err, logContext);
+    return handleErrors(req, res, err, logContext);
   }
 }
 
@@ -86,7 +91,7 @@ export async function reopenDefinition(req: Request, res: Response) {
     if (respondWithServiceError(res, err)) {
       return;
     }
-    return handleError(req, res, err, logContext);
+    return handleErrors(req, res, err, logContext);
   }
 }
 

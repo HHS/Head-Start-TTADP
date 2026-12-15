@@ -8,7 +8,7 @@ import { Router } from 'react-router';
 import join from 'url-join';
 import AppLoadingContext from '../../../AppLoadingContext';
 import AriaLiveContext from '../../../AriaLiveContext';
-import { mockActiveFeedbackSurvey } from '../../../testHelpers';
+import { mockActiveFeedbackSurvey, withFeedbackSurveyAccess } from '../../../testHelpers';
 import UserContext from '../../../UserContext';
 import { EVENT_STATUS } from '../constants';
 import TrainingReports, { evaluateMessageFromHistory } from '../index';
@@ -964,9 +964,9 @@ describe('TrainingReports', () => {
     });
   });
 
-  it('shows the feedback survey with the feedback_survey flag', async () => {
+  it('shows the feedback survey for admins', async () => {
     mockActiveFeedbackSurvey('training-reports');
-    renderTrainingReports({ ...nonCentralOfficeUser, flags: ['feedback_survey'] });
+    renderTrainingReports(withFeedbackSurveyAccess(nonCentralOfficeUser));
     // This user lacks a default region, so the permission modal hides the page from role queries
     expect(
       await screen.findByRole('button', { name: /was this page helpful\?/i, hidden: true })

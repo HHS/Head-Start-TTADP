@@ -152,14 +152,34 @@ describe('Survey feedback service', () => {
     );
   });
 
-  it('rejects submissions for closed surveys', async () => {
+  it('rejects submissions for closed surveys with a 410', async () => {
     await expect(
       saveFeedbackSurvey({
         surveyId: closedSurvey.id,
         responses: [{ questionId: closedQuestion.id, response: 'yes' }],
         userId: user.id,
       })
-    ).rejects.toThrow('Survey is not currently active');
+    ).rejects.toMatchObject({ message: 'Survey is not currently active', statusCode: 410 });
+  });
+
+  it('holds a shared lock on the survey so it cannot close mid-submission', async () => {
+    const findOne = jest.spyOn(db.FeedbackSurveyDefinition, 'findOne');
+
+    try {
+      await expect(
+        saveFeedbackSurvey({
+          surveyId: closedSurvey.id,
+          responses: [{ questionId: closedQuestion.id, response: 'yes' }],
+          userId: user.id,
+        })
+      ).rejects.toThrow();
+
+      expect(findOne).toHaveBeenCalledWith(
+        expect.objectContaining({ lock: db.Sequelize.Transaction.LOCK.SHARE })
+      );
+    } finally {
+      findOne.mockRestore();
+    }
   });
 
   it('rejects submissions that skip a question or answer another survey', async () => {
@@ -391,7 +411,11 @@ describe('Survey feedback service', () => {
   it('keeps the answer insert out of query logs', async () => {
     const bulkCreate = jest.spyOn(FeedbackSurvey, 'bulkCreate');
     try {
-      await saveFeedbackSurvey({ surveyId: survey.id, responses: answers('yes', 'yes'), userId: user.id });
+      await saveFeedbackSurvey({
+        surveyId: survey.id,
+        responses: answers('yes', 'yes'),
+        userId: user.id,
+      });
       expect(bulkCreate).toHaveBeenCalledWith(expect.any(Array), { logging: false });
     } finally {
       bulkCreate.mockRestore();

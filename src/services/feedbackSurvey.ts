@@ -68,24 +68,34 @@ export type GetFeedbackSurveysResult = {
 
 /**
  * Loads the survey a submission is for and confirms it is currently showing,
- * and that the answers cover exactly the survey's questions
+ * and that the answers cover exactly the survey's questions.
+ * Holds a shared lock on the survey until the submission's transaction ends, so an admin
+ * closing or reopening it (FOR UPDATE), or the nightly expiry, waits for the answers to commit
+ * instead of answers being saved after the survey closed.
  */
 async function getSurveyForSubmission(surveyId: number, responses: SurveyAnswerInput[]) {
   const today = todayDateOnly();
+  // No include: Postgres can't apply FOR SHARE to the nullable side of an outer join
   const survey = await FeedbackSurveyDefinition.findOne({
     where: {
       id: surveyId,
       status: FEEDBACK_SURVEY_STATUSES.ACTIVE,
       ...openOnDay(today),
     },
-    include: [{ model: FeedbackSurveyQuestion, as: 'questions', attributes: ['id'] }],
+    lock: db.Sequelize.Transaction.LOCK.SHARE,
   });
 
   if (!survey) {
-    throw surveyRequestError('Survey is not currently active');
+    // 410 so the client can tell a closed survey apart from an invalid submission
+    throw surveyRequestError('Survey is not currently active', 410);
   }
 
-  const questionIds = survey.questions.map((q) => q.id).sort();
+  const questions = await FeedbackSurveyQuestion.findAll({
+    where: { surveyId: survey.id },
+    attributes: ['id'],
+  });
+
+  const questionIds = questions.map((q) => q.id).sort();
   const answeredIds = responses.map((r) => r.questionId).sort();
 
   if (

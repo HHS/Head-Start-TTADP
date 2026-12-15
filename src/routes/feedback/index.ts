@@ -1,12 +1,12 @@
 import express from 'express';
 import transactionWrapper from '../transactionWrapper';
 import { getActiveSurvey, submitSurveyFeedback } from './handlers';
-import { checkFeedbackSurveyFlag, validateSubmitSurveyFeedbackBody } from './middleware';
+import { checkFeedbackSurveyAccess, validateSubmitSurveyFeedbackBody } from './middleware';
 
 const router = express.Router();
 
 // Error logging never stores this route's body; see ANONYMOUS_BODY_REQUESTS in apiErrorHandler
-router.use(checkFeedbackSurveyFlag);
+router.use(checkFeedbackSurveyAccess);
 
 router.get('/survey/active', transactionWrapper(getActiveSurvey));
 router.post('/survey', validateSubmitSurveyFeedbackBody, transactionWrapper(submitSurveyFeedback));

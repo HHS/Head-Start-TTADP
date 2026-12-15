@@ -1,6 +1,6 @@
 import express, { type Request, type Response } from 'express';
 import httpCodes from 'http-codes';
-import { handleError } from '../../lib/apiErrorHandler';
+import handleErrors from '../../lib/apiErrorHandler';
 import { feedbackSurveyResponsesQuerySchema } from '../../models/schemas/feedbackSurvey';
 import {
   getFeedbackSurveySummary,
@@ -41,7 +41,7 @@ export async function listFeedbackSurveys(req: Request, res: Response) {
     const { rows, count } = await getFeedbackSurveys(filters);
     res.status(httpCodes.OK).json({ rows, total: count });
   } catch (err) {
-    await handleError(req, res, err, logContext);
+    await handleErrors(req, res, err, logContext);
   }
 }
 
@@ -55,7 +55,7 @@ export async function feedbackSurveySummary(req: Request, res: Response) {
     const { format, sortBy, sortDir, limit, offset, ...filters } = query;
     res.status(httpCodes.OK).json(await getFeedbackSurveySummary(filters));
   } catch (err) {
-    await handleError(req, res, err, logContext);
+    await handleErrors(req, res, err, logContext);
   }
 }
 

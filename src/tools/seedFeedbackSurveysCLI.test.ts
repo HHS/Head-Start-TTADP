@@ -1,5 +1,5 @@
 import db from '../models';
-import seedFeedbackSurveys, { getOptions, isProductionEnvironment } from './seedFeedbackSurveysCLI';
+import seedFeedbackSurveys, { getOptions } from './seedFeedbackSurveysCLI';
 
 const { FeedbackSurvey, FeedbackSurveyDefinition, User } = db;
 
@@ -27,19 +27,6 @@ describe('seedFeedbackSurveysCLI', () => {
     await db.sequelize.close();
   });
 
-  describe('isProductionEnvironment', () => {
-    it.each([
-      ['https://ttahub.ohs.acf.hhs.gov', true],
-      ['https://ttahub.ohs.acf.hhs.gov/', true],
-      ['HTTPS://TTAHUB.OHS.ACF.HHS.GOV', true],
-      ['https://tta-smarthub-staging.app.cloud.gov', false],
-      ['http://localhost:3000', false],
-      [undefined, false],
-    ])('%s -> %s', (uri, expected) => {
-      expect(isProductionEnvironment(uri)).toBe(expected);
-    });
-  });
-
   describe('getOptions', () => {
     it('uses defaults for missing or invalid arguments', () => {
       expect(getOptions(['node', 'cli'])).toEqual({ months: 6, rowsPerMonth: 120 });
@@ -51,11 +38,20 @@ describe('seedFeedbackSurveysCLI', () => {
     });
   });
 
-  it('refuses to run in production', async () => {
-    process.env.TTA_SMART_HUB_URI = 'https://ttahub.ohs.acf.hhs.gov';
+  it.each([
+    ['the production URI', 'https://ttahub.ohs.acf.hhs.gov'],
+    ['the production cloud.gov route', 'https://tta-smarthub-prod1.app.cloud.gov/'],
+    ['a malformed URI', 'not a url'],
+    ['a missing URI', undefined],
+  ])('refuses to run for %s', async (_label, uri) => {
+    if (uri === undefined) {
+      delete process.env.TTA_SMART_HUB_URI;
+    } else {
+      process.env.TTA_SMART_HUB_URI = uri;
+    }
 
     await expect(seedFeedbackSurveys({ months: 1, rowsPerMonth: 1 })).rejects.toThrow(
-      'Refusing to seed dummy feedback surveys in production.'
+      'Refusing to seed dummy feedback surveys outside a known non-production environment.'
     );
   });
 

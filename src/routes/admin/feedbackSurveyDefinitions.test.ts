@@ -1,20 +1,26 @@
 import httpCodes from 'http-codes';
-import { handleError } from '../../lib/apiErrorHandler';
+import handleErrors from '../../lib/apiErrorHandler';
 import {
   closeSurveyDefinition,
   createSurveyDefinition,
-  surveyRequestError,
   listSurveyDefinitions,
   reopenSurveyDefinition,
+  surveyRequestError,
 } from '../../services/feedbackSurveyDefinitions';
-import { closeDefinition, createDefinition, listDefinitions, reopenDefinition } from './feedbackSurveyDefinitions';
+import {
+  closeDefinition,
+  createDefinition,
+  listDefinitions,
+  reopenDefinition,
+} from './feedbackSurveyDefinitions';
 
 jest.mock('../../services/currentUser', () => ({
   currentUserId: jest.fn().mockResolvedValue(9),
 }));
 
 jest.mock('../../lib/apiErrorHandler', () => ({
-  handleError: jest.fn(),
+  __esModule: true,
+  default: jest.fn(),
 }));
 
 jest.mock('../../services/feedbackSurveyDefinitions', () => {
@@ -75,7 +81,10 @@ describe('admin/feedback-survey-definitions', () => {
     ['an unknown field', { status: 'closed' }],
     ['manualClose with dates', { manualClose: true }],
   ])('rejects a create body with %s', async (_label, override) => {
-    await createDefinition({ body: { ...validCreateBody, ...override }, session: { userId: 9 } } as never, res);
+    await createDefinition(
+      { body: { ...validCreateBody, ...override }, session: { userId: 9 } } as never,
+      res
+    );
 
     expect(createSurveyDefinition).not.toHaveBeenCalled();
     expect(status).toHaveBeenCalledWith(httpCodes.BAD_REQUEST);
@@ -85,11 +94,17 @@ describe('admin/feedback-survey-definitions', () => {
     (createSurveyDefinition as jest.Mock).mockResolvedValue({ id: 1 });
 
     await createDefinition(
-      { body: { pageId: 'qa-dashboard', question: 'Q?', manualClose: true }, session: { userId: 9 } } as never,
+      {
+        body: { pageId: 'qa-dashboard', question: 'Q?', manualClose: true },
+        session: { userId: 9 },
+      } as never,
       res
     );
 
-    expect(createSurveyDefinition).toHaveBeenCalledWith({ pageId: 'qa-dashboard', question: 'Q?', manualClose: true }, 9);
+    expect(createSurveyDefinition).toHaveBeenCalledWith(
+      { pageId: 'qa-dashboard', question: 'Q?', manualClose: true },
+      9
+    );
     expect(status).toHaveBeenCalledWith(httpCodes.CREATED);
   });
 
@@ -121,7 +136,9 @@ describe('admin/feedback-survey-definitions', () => {
   });
 
   it('returns 404 when closing a missing survey', async () => {
-    (closeSurveyDefinition as jest.Mock).mockRejectedValue(surveyRequestError('Survey not found', 404));
+    (closeSurveyDefinition as jest.Mock).mockRejectedValue(
+      surveyRequestError('Survey not found', 404)
+    );
 
     await closeDefinition({ params: { surveyId: '4' } } as never, res);
 
@@ -141,7 +158,10 @@ describe('admin/feedback-survey-definitions', () => {
   it('reopens a survey to close manually', async () => {
     (reopenSurveyDefinition as jest.Mock).mockResolvedValue({ id: 4, status: 'active' });
 
-    await reopenDefinition({ params: { surveyId: '4' }, body: { manualClose: true } } as never, res);
+    await reopenDefinition(
+      { params: { surveyId: '4' }, body: { manualClose: true } } as never,
+      res
+    );
 
     expect(reopenSurveyDefinition).toHaveBeenCalledWith(4, { manualClose: true });
     expect(status).toHaveBeenCalledWith(httpCodes.OK);
@@ -154,12 +174,37 @@ describe('admin/feedback-survey-definitions', () => {
     expect(status).toHaveBeenCalledWith(httpCodes.BAD_REQUEST);
   });
 
-  it('delegates unexpected errors to handleError', async () => {
+  // handleErrors rethrows inside transactionWrapper, so the wrapper rolls back the transaction
+  it.each([
+    ['list', listSurveyDefinitions, () => listDefinitions({} as never, res)],
+    [
+      'create',
+      createSurveyDefinition,
+      () =>
+        createDefinition(
+          { body: { pageId: 'qa-dashboard', question: 'Helpful?', manualClose: true } } as never,
+          res
+        ),
+    ],
+    [
+      'close',
+      closeSurveyDefinition,
+      () => closeDefinition({ params: { surveyId: '4' } } as never, res),
+    ],
+    [
+      'reopen',
+      reopenSurveyDefinition,
+      () =>
+        reopenDefinition({ params: { surveyId: '4' }, body: { manualClose: true } } as never, res),
+    ],
+  ])('delegates unexpected %s errors to handleErrors', async (_name, service, run) => {
     const error = new Error('boom');
-    (listSurveyDefinitions as jest.Mock).mockRejectedValue(error);
+    (service as jest.Mock).mockRejectedValue(error);
 
-    await listDefinitions({} as never, res);
+    await run();
 
-    expect(handleError).toHaveBeenCalledWith({}, res, error, { namespace: 'ADMIN:FEEDBACK-SURVEY-DEFINITIONS' });
+    expect(handleErrors).toHaveBeenCalledWith(expect.anything(), res, error, {
+      namespace: 'ADMIN:FEEDBACK-SURVEY-DEFINITIONS',
+    });
   });
 });

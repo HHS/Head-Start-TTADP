@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import fetchMock from 'fetch-mock';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
+import { withFeedbackSurveyAccess } from '../../../testHelpers';
 import UserContext from '../../../UserContext';
 import { CollabReportsLanding } from '../index';
 
@@ -172,7 +173,7 @@ describe('CollabReportsLanding', () => {
     expect(newReportText).toHaveTextContent('New Collaboration Report');
   });
 
-  test('does not render the feedback survey without the feedback_survey flag', () => {
+  test('does not render the feedback survey for non-admins', () => {
     renderComponent();
 
     expect(fetchMock.called('begin:/api/feedback/survey/active')).toBe(false);
@@ -181,7 +182,7 @@ describe('CollabReportsLanding', () => {
     ).not.toBeInTheDocument();
   });
 
-  test('renders the feedback survey with the feedback_survey flag', async () => {
+  test('renders the feedback survey for admins', async () => {
     fetchMock.get('/api/feedback/survey/active?pageId=collaboration-reports-landing', {
       pageId: 'collaboration-reports-landing',
       survey: {
@@ -192,7 +193,7 @@ describe('CollabReportsLanding', () => {
       },
       completed: false,
     });
-    renderComponent({ flags: ['feedback_survey'] });
+    renderComponent(withFeedbackSurveyAccess(mockUser));
 
     expect(
       await screen.findByRole('button', { name: /was this page helpful\?/i })

@@ -2,7 +2,7 @@ import handleErrors from '../../lib/apiErrorHandler';
 import SCOPES from '../../middleware/scopeConstants';
 import { currentUserId } from '../../services/currentUser';
 import { userById } from '../../services/users';
-import { checkFeedbackSurveyFlag, validateSubmitSurveyFeedbackBody } from './middleware';
+import { checkFeedbackSurveyAccess, validateSubmitSurveyFeedbackBody } from './middleware';
 
 jest.mock('../../lib/apiErrorHandler');
 jest.mock('../../services/currentUser');
@@ -25,15 +25,15 @@ describe('feedback middleware', () => {
     currentUserIdMock.mockResolvedValue(7);
   });
 
-  describe('checkFeedbackSurveyFlag', () => {
+  describe('checkFeedbackSurveyAccess', () => {
     const run = async () => {
       const { response, sendStatus } = mockResponse();
       const next = jest.fn();
-      await checkFeedbackSurveyFlag({} as never, response as never, next);
+      await checkFeedbackSurveyAccess({} as never, response as never, next);
       return { sendStatus, next };
     };
 
-    it('returns 403 when the user lacks the feedback_survey flag', async () => {
+    it('returns 403 for non-admins', async () => {
       userByIdMock.mockResolvedValue({ id: 7, flags: [], permissions: [] });
       const { sendStatus, next } = await run();
 
@@ -49,12 +49,12 @@ describe('feedback middleware', () => {
       expect(next).not.toHaveBeenCalled();
     });
 
-    it('calls next when the user has the feedback_survey flag', async () => {
+    it('returns 403 for non-admins with the feedback_survey flag during the admin-only pilot', async () => {
       userByIdMock.mockResolvedValue({ id: 7, flags: ['feedback_survey'], permissions: [] });
       const { sendStatus, next } = await run();
 
-      expect(next).toHaveBeenCalled();
-      expect(sendStatus).not.toHaveBeenCalled();
+      expect(sendStatus).toHaveBeenCalledWith(403);
+      expect(next).not.toHaveBeenCalled();
     });
 
     it('calls next for admins without the flag', async () => {
@@ -73,7 +73,12 @@ describe('feedback middleware', () => {
       userByIdMock.mockRejectedValue(error);
       const { next } = await run();
 
-      expect(handleErrorsMock).toHaveBeenCalledWith({}, expect.any(Object), error, expect.any(Object));
+      expect(handleErrorsMock).toHaveBeenCalledWith(
+        {},
+        expect.any(Object),
+        error,
+        expect.any(Object)
+      );
       expect(next).not.toHaveBeenCalled();
     });
   });
@@ -121,7 +126,9 @@ describe('feedback middleware', () => {
       });
 
       expect(status).toHaveBeenCalledWith(400);
-      expect(json).toHaveBeenCalledWith({ error: 'Response must be one of yes or no for yes/no surveys' });
+      expect(json).toHaveBeenCalledWith({
+        error: 'Response must be one of yes or no for yes/no surveys',
+      });
     });
 
     it('rejects duplicate answers to the same question', () => {
@@ -146,7 +153,10 @@ describe('feedback middleware', () => {
     });
 
     it('rejects client-supplied timestamps', () => {
-      const { status, json } = runValidation({ ...validBody, timestamp: '2020-01-01T00:00:00.000Z' });
+      const { status, json } = runValidation({
+        ...validBody,
+        timestamp: '2020-01-01T00:00:00.000Z',
+      });
 
       expect(status).toHaveBeenCalledWith(400);
       expect(json).toHaveBeenCalledWith({ error: '"timestamp" is not allowed' });

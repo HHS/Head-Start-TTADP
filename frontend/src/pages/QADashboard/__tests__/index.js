@@ -8,7 +8,7 @@ import { createMemoryHistory } from 'history';
 import React from 'react';
 import { Router } from 'react-router-dom';
 import AriaLiveContext from '../../../AriaLiveContext';
-import { mockRSSData } from '../../../testHelpers';
+import { mockRSSData, withFeedbackSurveyAccess } from '../../../testHelpers';
 import UserContext from '../../../UserContext';
 import { filtersToQueryString } from '../../../utils';
 import QADashboard from '../index';
@@ -232,7 +232,7 @@ describe('QA Dashboard page', () => {
     });
   });
 
-  it('hides the feedback survey without the feedback_survey flag', async () => {
+  it('hides the feedback survey for non-admins', async () => {
     renderQADashboard();
 
     expect(await screen.findByText('Quality assurance dashboard')).toBeVisible();
@@ -242,7 +242,7 @@ describe('QA Dashboard page', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('shows the feedback survey with the feedback_survey flag', async () => {
+  it('shows the feedback survey for admins', async () => {
     fetchMock.get('/api/feedback/survey/active?pageId=qa-dashboard', {
       pageId: 'qa-dashboard',
       survey: {
@@ -253,7 +253,7 @@ describe('QA Dashboard page', () => {
       },
       completed: false,
     });
-    renderQADashboard({ ...defaultUser, flags: ['feedback_survey'] });
+    renderQADashboard(withFeedbackSurveyAccess(defaultUser));
 
     expect(
       await screen.findByRole('button', { name: /was this page helpful\?/i })

@@ -4,8 +4,8 @@ import React, { useMemo, useRef } from 'react';
 import WidgetContainer from '../../../../components/WidgetContainer';
 import useMediaCapture from '../../../../hooks/useMediaCapture';
 import LineGraphWidget from '../../../../widgets/LineGraphWidget';
-import VBarGraph from '../../../../widgets/VBarGraph';
 import type { FeedbackResponseSummary } from '../types';
+import ResponsesTotalsGraph from './ResponsesTotalsGraph';
 
 interface ResponsesChartsProps {
   summary: FeedbackResponseSummary;
@@ -45,7 +45,10 @@ export default function ResponsesCharts({ summary }: ResponsesChartsProps) {
   }, [byMonth]);
 
   return (
-    <section aria-label="Feedback survey charts" className="margin-bottom-4 feedback-surveys__page-break feedback-surveys__charts">
+    <section
+      aria-label="Feedback survey charts"
+      className="margin-bottom-4 feedback-surveys__page-break feedback-surveys__charts"
+    >
       <h2 className="margin-top-0">Feedback trends</h2>
       <Grid row gap={2}>
         <Grid desktop={{ col: 6 }} col={12}>
@@ -58,13 +61,11 @@ export default function ResponsesCharts({ summary }: ResponsesChartsProps) {
             menuItems={[{ label: 'Save screenshot', onClick: captureTotals }]}
           >
             <div className="padding-3">
-              <VBarGraph
+              <ResponsesTotalsGraph
                 data={totalsData}
                 xAxisLabel="Response"
                 yAxisLabel="Count"
                 widgetRef={totalsRef}
-                widthOffset={0}
-                lineGraphStyle
                 yAxisTickStep={yAxisTickStep}
               />
             </div>

@@ -2,8 +2,8 @@ import handleErrors from '../../lib/apiErrorHandler';
 import { currentUserId } from '../../services/currentUser';
 import saveFeedbackSurveyService from '../../services/feedbackSurvey';
 import {
-  surveyRequestError,
   getActiveSurveyForPage,
+  surveyRequestError,
 } from '../../services/feedbackSurveyDefinitions';
 import { getActiveSurvey, submitSurveyFeedback } from './handlers';
 
@@ -70,13 +70,13 @@ describe('Feedback handlers', () => {
 
     it('returns the domain error status when the survey is not active', async () => {
       saveFeedbackSurveyServiceMock.mockRejectedValue(
-        surveyRequestError('Survey is not currently active')
+        surveyRequestError('Survey is not currently active', 410)
       );
 
       const { response, status, json } = mockResponse();
       await invokeSubmitSurveyFeedback({ body: validBody }, response);
 
-      expect(status).toHaveBeenCalledWith(400);
+      expect(status).toHaveBeenCalledWith(410);
       expect(json).toHaveBeenCalledWith({ error: 'Survey is not currently active' });
       expect(handleErrorsMock).not.toHaveBeenCalled();
     });

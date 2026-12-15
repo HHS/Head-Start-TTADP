@@ -7,7 +7,7 @@ import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import useFilters from '../../../hooks/useFilters';
 import { allRegionsUserHasTtaRequestPermissionTo } from '../../../permissions';
-import { mockActiveFeedbackSurvey } from '../../../testHelpers';
+import { mockActiveFeedbackSurvey, withFeedbackSurveyAccess } from '../../../testHelpers';
 import UserContext from '../../../UserContext';
 import TtaRequests from '../index';
 
@@ -231,9 +231,9 @@ describe('TTA Requests', () => {
     });
   });
 
-  it('shows the feedback survey with the feedback_survey flag', async () => {
+  it('shows the feedback survey for admins', async () => {
     mockActiveFeedbackSurvey('tta-requests');
-    renderTtaRequests(undefined, { ...user, flags: ['feedback_survey'] });
+    renderTtaRequests(undefined, withFeedbackSurveyAccess(user));
     expect(
       await screen.findByRole('button', { name: /was this page helpful\?/i })
     ).toBeInTheDocument();

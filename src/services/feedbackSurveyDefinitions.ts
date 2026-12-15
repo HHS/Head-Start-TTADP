@@ -5,7 +5,12 @@ import { serviceError } from '../lib/serviceError';
 import { auditLogger } from '../logger';
 import db from '../models';
 
-const { FeedbackSurveyDefinition, FeedbackSurveyQuestion, FeedbackSurveyCompletion } = db;
+const {
+  FeedbackSurvey,
+  FeedbackSurveyDefinition,
+  FeedbackSurveyQuestion,
+  FeedbackSurveyCompletion,
+} = db;
 
 const TIMEZONE = 'America/New_York';
 
@@ -43,7 +48,9 @@ function resolveWindow({ manualClose, startDate, endDate }: SurveyScheduleInput)
   }
 
   if (!startDate || !endDate) {
-    throw surveyRequestError('Start and end dates are required unless the survey is closed manually');
+    throw surveyRequestError(
+      'Start and end dates are required unless the survey is closed manually'
+    );
   }
 
   // A survey can't start in the past, e.g. when reopening with its original dates
@@ -63,7 +70,11 @@ const questionInclude = {
   attributes: ['id', 'questionText', 'order'],
 };
 
-async function assertNoOverlap(pageId: string, { startDate, endDate }: SurveyWindow, excludeId?: number) {
+async function assertNoOverlap(
+  pageId: string,
+  { startDate, endDate }: SurveyWindow,
+  excludeId?: number
+) {
   // Hold a per-page lock until the transaction ends, so two concurrent creates or reopens
   // can't both pass this check before either commits
   await db.sequelize.query('SELECT pg_advisory_xact_lock(hashtext(:lockKey))', {
@@ -84,7 +95,10 @@ async function assertNoOverlap(pageId: string, { startDate, endDate }: SurveyWin
     where.id = { [Op.ne]: excludeId };
   }
 
-  const overlapping = await FeedbackSurveyDefinition.findOne({ where, attributes: ['id', 'startDate', 'endDate'] });
+  const overlapping = await FeedbackSurveyDefinition.findOne({
+    where,
+    attributes: ['id', 'startDate', 'endDate'],
+  });
 
   if (overlapping) {
     throw surveyRequestError(
@@ -110,7 +124,7 @@ function assertValidDates({ startDate, endDate }: SurveyWindow) {
 }
 
 export async function listSurveyDefinitions() {
-  const [surveys, completionCounts] = await Promise.all([
+  const [surveys, answerCounts] = await Promise.all([
     FeedbackSurveyDefinition.findAll({
       attributes: ['id', 'pageId', 'startDate', 'endDate', 'status', 'closedAt', 'createdAt'],
       include: [questionInclude],
@@ -120,19 +134,26 @@ export async function listSurveyDefinitions() {
         [{ model: FeedbackSurveyQuestion, as: 'questions' }, 'order', 'ASC'],
       ],
     }),
-    // Each submission records one completion per user, so completions = submissions
-    FeedbackSurveyCompletion.findAll({
+    // Counted from the anonymous answers, not completions: completions are deleted with their
+    // user, but the answers stay
+    FeedbackSurvey.findAll({
       attributes: ['surveyId', [fn('COUNT', col('id')), 'count']],
       group: ['surveyId'],
       raw: true,
     }) as Promise<{ surveyId: number; count: string }[]>,
   ]);
 
-  const countsBySurvey = new Map(completionCounts.map(({ surveyId, count }) => [surveyId, Number(count)]));
-  const rows = surveys.map((survey) => ({
-    ...survey.toJSON(),
-    responseCount: countsBySurvey.get(survey.id) ?? 0,
-  }));
+  const answersBySurvey = new Map(
+    answerCounts.map(({ surveyId, count }) => [surveyId, Number(count)])
+  );
+  const rows = surveys.map((survey) => {
+    // Every submission answers each question exactly once, so answers / questions = submissions
+    const questionCount = survey.questions?.length || 1;
+    return {
+      ...survey.toJSON(),
+      responseCount: Math.round((answersBySurvey.get(survey.id) ?? 0) / questionCount),
+    };
+  });
 
   return {
     active: rows.filter((s) => s.status === FEEDBACK_SURVEY_STATUSES.ACTIVE),
@@ -218,7 +239,9 @@ export async function reopenSurveyDefinition(id: number, schedule: SurveySchedul
     closedAt: null,
   });
 
-  auditLogger.info(`Feedback survey ${id} reopened (${window.startDate} - ${window.endDate ?? 'manual close'})`);
+  auditLogger.info(
+    `Feedback survey ${id} reopened (${window.startDate} - ${window.endDate ?? 'manual close'})`
+  );
 
   return getSurveyDefinition(id);
 }

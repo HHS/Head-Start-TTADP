@@ -6,7 +6,7 @@ import { createMemoryHistory } from 'history';
 import React from 'react';
 import { Router } from 'react-router-dom';
 import { SUPPORT_LINK } from '../../../Constants';
-import { mockActiveFeedbackSurvey } from '../../../testHelpers';
+import { mockActiveFeedbackSurvey, withFeedbackSurveyAccess } from '../../../testHelpers';
 import UserContext from '../../../UserContext';
 import Home from '..';
 
@@ -177,9 +177,9 @@ describe('New Home page', () => {
   describe('feedback survey', () => {
     afterEach(() => fetchMock.restore());
 
-    test('shows the feedback survey with the feedback_survey flag', async () => {
+    test('shows the feedback survey for admins', async () => {
       mockActiveFeedbackSurvey('home');
-      renderHome({ name: 'Annika Lewis', flags: ['feedback_survey'] });
+      renderHome(withFeedbackSurveyAccess({ name: 'Annika Lewis' }));
 
       expect(
         await screen.findByRole('button', { name: /was this page helpful\?/i })

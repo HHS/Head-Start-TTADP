@@ -1,4 +1,4 @@
-import { handleError } from '../../lib/apiErrorHandler';
+import handleErrors from '../../lib/apiErrorHandler';
 import {
   getFeedbackSurveySummary,
   getFeedbackSurveys,
@@ -16,7 +16,7 @@ jest.mock('../../services/feedbackSurvey', () => ({
 const getFeedbackSurveysMock = getFeedbackSurveys as jest.Mock;
 const getFeedbackSurveySummaryMock = getFeedbackSurveySummary as jest.Mock;
 const getFeedbackSurveysCsvMock = getFeedbackSurveysCsv as jest.Mock;
-const handleErrorMock = handleError as jest.Mock;
+const handleErrorMock = handleErrors as jest.Mock;
 
 const mockResponse = () => {
   const json = jest.fn();
@@ -126,7 +126,7 @@ describe('admin/feedback-surveys', () => {
       expect(getFeedbackSurveysMock).not.toHaveBeenCalled();
     });
 
-    it('delegates unexpected errors to handleError', async () => {
+    it('delegates unexpected errors to handleErrors', async () => {
       const error = new Error('boom');
       getFeedbackSurveysMock.mockRejectedValue(error);
 
@@ -159,7 +159,7 @@ describe('admin/feedback-surveys', () => {
       expect(getFeedbackSurveySummaryMock).not.toHaveBeenCalled();
     });
 
-    it('delegates unexpected errors to handleError', async () => {
+    it('delegates unexpected errors to handleErrors', async () => {
       getFeedbackSurveySummaryMock.mockRejectedValue(new Error('boom'));
 
       await invokeSummary({});

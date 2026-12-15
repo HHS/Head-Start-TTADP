@@ -1,5 +1,6 @@
 import express from 'express';
 import request from 'supertest';
+import SCOPES from '../../middleware/scopeConstants';
 import db from '../../models';
 import { currentUserId } from '../../services/currentUser';
 import saveFeedbackSurveyService from '../../services/feedbackSurvey';
@@ -32,14 +33,18 @@ describe('feedback router error logging', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (currentUserId as jest.Mock).mockResolvedValue(7);
-    (userById as jest.Mock).mockResolvedValue({ id: 7, flags: ['feedback_survey'], permissions: [] });
+    (userById as jest.Mock).mockResolvedValue({
+      id: 7,
+      flags: [],
+      permissions: [{ regionId: 14, scopeId: SCOPES.ADMIN }],
+    });
   });
 
   afterAll(async () => {
     await db.sequelize.close();
   });
 
-  it('does not store answers when the feature flag lookup fails', async () => {
+  it('does not store answers when the access check fails', async () => {
     (userById as jest.Mock).mockRejectedValue(new Error('user lookup failed'));
 
     const res = await request(app).post('/api/feedback/survey').send(submission);

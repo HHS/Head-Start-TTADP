@@ -1,11 +1,11 @@
-import colors from '../colors';
-
-// Plotly layout values shared by LineGraph and charts that need to visually match it
+// Plotly layout values copied from LineGraph so the survey totals bar chart lines up with the
+// "by month" line graph next to it. Font colors are left to Plotly's default, as LineGraph's are.
 export const AXIS_TITLE_FONT = {
   family: 'Source Sans Pro Web, Helvetica Neue, Helvetica, Roboto, Arial, sans-serif',
   size: 18,
-  color: colors.textInk,
 };
+
+export const PLOT_HEIGHT = 320;
 
 export const PLOT_MARGIN = {
   l: 50,
@@ -22,5 +22,3 @@ export const X_AXIS_TICKS = {
   tickangle: 0,
   automargin: true,
 };
-
-export const PLOT_HEIGHT = 320;

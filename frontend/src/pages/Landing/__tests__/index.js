@@ -10,7 +10,11 @@ import { MemoryRouter } from 'react-router';
 import { v4 as uuidv4 } from 'uuid';
 import AriaLiveContext from '../../../AriaLiveContext';
 import { getAllAlertsDownloadURL } from '../../../fetchers/helpers';
-import { convertToResponse, mockWindowProperty } from '../../../testHelpers';
+import {
+  convertToResponse,
+  mockWindowProperty,
+  withFeedbackSurveyAccess,
+} from '../../../testHelpers';
 import UserContext from '../../../UserContext';
 import { filtersToQueryString } from '../../../utils';
 import Landing, { getAppliedRegion } from '../index';
@@ -82,7 +86,11 @@ describe('Landing Page', () => {
     fetchMock.get(defaultOverviewUrl, overviewRegionOne);
     fetchMock.get('/api/feedback/survey/active?pageId=activity-reports-landing', {
       pageId: 'activity-reports-landing',
-      survey: { id: 1, endDate: null, questions: [{ id: 1, questionText: 'Did you find this page helpful?', order: 1 }] },
+      survey: {
+        id: 1,
+        endDate: null,
+        questions: [{ id: 1, questionText: 'Did you find this page helpful?', order: 1 }],
+      },
       completed: false,
     });
     const user = {
@@ -147,23 +155,24 @@ describe('Landing Page', () => {
     expect(await screen.findByRole('heading', { name: /Activity reports - /i })).toBeVisible();
   });
 
-  test('hides the feedback survey without the feedback_survey flag', async () => {
+  test('hides the feedback survey for non-admins', async () => {
     await screen.findByRole('heading', { name: /Activity reports - /i });
     expect(
       screen.queryByRole('button', { name: /was this page helpful\?/i })
     ).not.toBeInTheDocument();
-    expect(
-      fetchMock.called('/api/feedback/survey/active?pageId=activity-reports-landing')
-    ).toBe(false);
+    expect(fetchMock.called('/api/feedback/survey/active?pageId=activity-reports-landing')).toBe(
+      false
+    );
   });
 
-  test('displays feedback survey on landing page with the feedback_survey flag', async () => {
+  test('displays feedback survey on landing page for admins', async () => {
     cleanup();
-    renderLanding({
-      name: 'test@test.com',
-      flags: ['feedback_survey'],
-      permissions: [{ scopeId: 3, regionId: 1 }],
-    });
+    renderLanding(
+      withFeedbackSurveyAccess({
+        name: 'test@test.com',
+        permissions: [{ scopeId: 3, regionId: 1 }],
+      })
+    );
     expect(await screen.findByRole('button', { name: /was this page helpful\?/i })).toBeVisible();
   });
 

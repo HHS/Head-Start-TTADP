@@ -1,8 +1,8 @@
-import { render as rtlRender, screen, waitFor, within } from '@testing-library/react';
+import { act, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import { getActiveFeedbackSurvey } from '../../fetchers/feedback';
 import FeedbackSurveyContext from '../../FeedbackSurveyContext';
+import { getActiveFeedbackSurvey } from '../../fetchers/feedback';
 import UserContext from '../../UserContext';
 import FeedbackSurvey from '../FeedbackSurvey';
 
@@ -10,9 +10,9 @@ jest.mock('../../fetchers/feedback', () => ({
   getActiveFeedbackSurvey: jest.fn(),
 }));
 
-const FLAGGED_USER = { id: 1, permissions: [], flags: ['feedback_survey'] };
+const ADMIN_USER = { id: 1, permissions: [{ regionId: 14, scopeId: 2 }], flags: [] };
 
-const render = (ui, user = FLAGGED_USER) =>
+const render = (ui, user = ADMIN_USER) =>
   rtlRender(<UserContext.Provider value={{ user }}>{ui}</UserContext.Provider>);
 
 const SURVEY = {
@@ -113,8 +113,12 @@ describe('FeedbackSurvey', () => {
     consoleErrorSpy.mockRestore();
   });
 
-  it('does not fetch or render without the feedback_survey flag', async () => {
-    render(<FeedbackSurvey {...defaultProps} />, { id: 2, permissions: [], flags: [] });
+  it('does not fetch or render for non-admins, even with the feedback_survey flag', async () => {
+    render(<FeedbackSurvey {...defaultProps} />, {
+      id: 2,
+      permissions: [{ regionId: 1, scopeId: 3 }],
+      flags: ['feedback_survey'],
+    });
 
     expect(getActiveFeedbackSurvey).not.toHaveBeenCalled();
     expect(
@@ -122,16 +126,114 @@ describe('FeedbackSurvey', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('renders for admins without the feedback_survey flag', async () => {
-    render(<FeedbackSurvey {...defaultProps} />, {
-      id: 3,
-      permissions: [{ regionId: 14, scopeId: 2 }],
-      flags: [],
+  describe('when the survey closes while the page is open', () => {
+    it('re-checks on window focus and hides a survey that has ended', async () => {
+      const setIsSurveyShowing = jest.fn();
+      render(
+        <FeedbackSurveyContext.Provider value={{ isSurveyShowing: false, setIsSurveyShowing }}>
+          <FeedbackSurvey {...defaultProps} />
+        </FeedbackSurveyContext.Provider>
+      );
+      await screen.findByRole('button', { name: /was this page helpful\?/i });
+
+      getActiveFeedbackSurvey.mockResolvedValue({ survey: null, completed: false });
+      act(() => {
+        window.dispatchEvent(new Event('focus'));
+      });
+
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('button', { name: /was this page helpful\?/i })
+        ).not.toBeInTheDocument()
+      );
+      expect(getActiveFeedbackSurvey).toHaveBeenCalledTimes(2);
+      expect(setIsSurveyShowing).toHaveBeenLastCalledWith(false);
     });
 
-    expect(
-      await screen.findByRole('button', { name: /was this page helpful\?/i })
-    ).toBeInTheDocument();
+    it('keeps the survey when a re-check fails', async () => {
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      render(<FeedbackSurvey {...defaultProps} />);
+      await screen.findByRole('button', { name: /was this page helpful\?/i });
+
+      getActiveFeedbackSurvey.mockRejectedValue(new Error('offline'));
+      act(() => {
+        window.dispatchEvent(new Event('focus'));
+      });
+
+      await waitFor(() => expect(consoleErrorSpy).toHaveBeenCalled());
+      expect(screen.getByRole('button', { name: /was this page helpful\?/i })).toBeInTheDocument();
+      consoleErrorSpy.mockRestore();
+    });
+
+    it('does not re-check while the survey is open, so answers are kept', async () => {
+      render(<FeedbackSurvey {...defaultProps} />);
+      await openSurvey();
+      await answerAll();
+
+      act(() => {
+        window.dispatchEvent(new Event('focus'));
+      });
+
+      expect(getActiveFeedbackSurvey).toHaveBeenCalledTimes(1);
+      expect(
+        within(questionGroup(/did you find this page helpful/i)).getByRole('radio', {
+          name: /yes/i,
+        })
+      ).toBeChecked();
+    });
+
+    it('re-checks once the end date has passed', async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-12-15T12:00:00-05:00'));
+      getActiveFeedbackSurvey.mockResolvedValue({
+        survey: { ...SURVEY, endDate: '2026-12-15' },
+        completed: false,
+      });
+      render(<FeedbackSurvey {...defaultProps} />);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(getActiveFeedbackSurvey).toHaveBeenCalledTimes(1);
+
+      getActiveFeedbackSurvey.mockResolvedValue({ survey: null, completed: false });
+      await act(async () => {
+        jest.advanceTimersByTime(12 * 60 * 60 * 1000 - 1000);
+      });
+      expect(getActiveFeedbackSurvey).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        // Midnight Eastern after the end date
+        jest.advanceTimersByTime(1000);
+      });
+      expect(getActiveFeedbackSurvey).toHaveBeenCalledTimes(2);
+      jest.useRealTimers();
+    });
+
+    it('dismisses the survey when submitting after it closed (410)', async () => {
+      const error = new Error('Gone');
+      error.status = 410;
+      const onSubmit = jest.fn().mockRejectedValue(error);
+      const setIsSurveyShowing = jest.fn();
+      render(
+        <FeedbackSurveyContext.Provider value={{ isSurveyShowing: false, setIsSurveyShowing }}>
+          <FeedbackSurvey pageId="test-dashboard" onSubmit={onSubmit} />
+        </FeedbackSurveyContext.Provider>
+      );
+
+      await openSurvey();
+      await answerAll();
+      await userEvent.click(screen.getByRole('button', { name: /^submit$/i }));
+
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('button', { name: /was this page helpful\?/i, hidden: true })
+        ).not.toBeInTheDocument()
+      );
+      expect(
+        screen.queryByText('Failed to submit survey, please try again later.')
+      ).not.toBeInTheDocument();
+      expect(setIsSurveyShowing).toHaveBeenLastCalledWith(false);
+    });
   });
 
   it('renders every question with yes/no and its own comment box', async () => {

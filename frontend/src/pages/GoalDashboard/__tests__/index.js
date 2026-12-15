@@ -5,7 +5,7 @@ import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import AriaLiveContext from '../../../AriaLiveContext';
 import { fetchGoalDashboardGoalsCsvByIds } from '../../../fetchers/goals';
-import { mockActiveFeedbackSurvey } from '../../../testHelpers';
+import { mockActiveFeedbackSurvey, withFeedbackSurveyAccess } from '../../../testHelpers';
 import UserContext from '../../../UserContext';
 import { blobToCsvDownload } from '../../../utils';
 import GoalDashboard from '../index';
@@ -697,11 +697,11 @@ describe('GoalDashboard page', () => {
     expect(alert).toHaveTextContent('Unable to fetch goal dashboard data');
   });
 
-  it('shows the feedback survey with the feedback_survey flag', async () => {
+  it('shows the feedback survey for admins', async () => {
     fetchMock.get('/api/widgets/goalDashboard', { goalStatusWithReasons: mockLiveResponse });
     mockGoalDashboardGoals();
     mockActiveFeedbackSurvey('goal-dashboard');
-    renderGoalDashboard(undefined, { ...mockUser, flags: ['feedback_survey'] });
+    renderGoalDashboard(undefined, withFeedbackSurveyAccess(mockUser));
 
     expect(
       await screen.findByRole('button', { name: /was this page helpful\?/i })

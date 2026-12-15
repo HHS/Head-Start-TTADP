@@ -6,15 +6,23 @@ import UserPolicy from '../../policies/user';
 import { currentUserId } from '../../services/currentUser';
 import { userById } from '../../services/users';
 
+// Not checked during the admin-only pilot; kept for the wider rollout
 export const FEEDBACK_SURVEY_FLAG = 'feedback_survey';
 
 const logContext = { namespace: 'MIDDLEWARE:FEEDBACK-SURVEY' };
 
-export async function checkFeedbackSurveyFlag(req: Request, res: Response, next: NextFunction) {
+/**
+ * Surveys are an admin-only pilot: users with the feedback_survey flag but no admin permission
+ * are refused. When the pilot widens, check policy.canSeeBehindFeatureFlag(FEEDBACK_SURVEY_FLAG).
+ */
+export async function checkFeedbackSurveyAccess(req: Request, res: Response, next: NextFunction) {
   try {
     const user = await userById(await currentUserId(req, res));
-    const policy = new UserPolicy({ permissions: user?.permissions ?? [], flags: user?.flags ?? [] });
-    if (!user || !policy.canSeeBehindFeatureFlag(FEEDBACK_SURVEY_FLAG)) {
+    const policy = new UserPolicy({
+      permissions: user?.permissions ?? [],
+      flags: user?.flags ?? [],
+    });
+    if (!user || !policy.isAdmin()) {
       return res.sendStatus(httpCodes.FORBIDDEN);
     }
   } catch (error) {

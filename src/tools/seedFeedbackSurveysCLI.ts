@@ -1,4 +1,5 @@
 import { FEEDBACK_SURVEY_PAGES, FEEDBACK_SURVEY_STATUSES } from '../constants';
+import { isNonProductionEnvironment } from '../envParser';
 import { auditLogger, logger } from '../logger';
 import db from '../models';
 
@@ -6,7 +7,6 @@ const DEFAULT_MONTHS = 6;
 const DEFAULT_ROWS_PER_MONTH = 120;
 
 const SEED_QUESTION = 'Did you find this page helpful?';
-const PRODUCTION_HOSTNAME = 'ttahub.ohs.acf.hhs.gov';
 
 const POSITIVE_COMMENTS = [
   'Very helpful page.',
@@ -51,18 +51,6 @@ function randomDateInMonth(year: number, monthIndex: number): Date {
   return new Date(start.getTime() + Math.floor(Math.random() * span));
 }
 
-// Demo data only: never write fake survey responses into production
-export function isProductionEnvironment(uri = process.env.TTA_SMART_HUB_URI): boolean {
-  if (!uri) {
-    return false;
-  }
-  try {
-    return new URL(uri).hostname.toLowerCase() === PRODUCTION_HOSTNAME;
-  } catch {
-    return uri.toLowerCase().includes(PRODUCTION_HOSTNAME);
-  }
-}
-
 export function getOptions(argv: string[] = process.argv): SeedOptions {
   const monthsArg = argv[2];
   const rowsPerMonthArg = argv[3];
@@ -82,8 +70,11 @@ export function getOptions(argv: string[] = process.argv): SeedOptions {
 }
 
 async function seedFeedbackSurveys({ months, rowsPerMonth }: SeedOptions = getOptions()) {
-  if (isProductionEnvironment()) {
-    throw new Error('Refusing to seed dummy feedback surveys in production.');
+  // Demo data only: fails closed unless TTA_SMART_HUB_URI is a known non-production host
+  if (!isNonProductionEnvironment()) {
+    throw new Error(
+      'Refusing to seed dummy feedback surveys outside a known non-production environment.'
+    );
   }
 
   const { sequelize } = db;

@@ -90,12 +90,16 @@ export default function Responses() {
     'There was an error fetching feedback survey responses.'
   ) as { data: FeedbackResponsePage; loading: boolean; error: string };
 
-  const { data: summary, error: summaryError } = useFetch(
+  const {
+    data: summary,
+    loading: summaryLoading,
+    error: summaryError,
+  } = useFetch(
     EMPTY_SUMMARY,
     () => getFeedbackSurveySummary(filters),
     [filters],
     'There was an error fetching the feedback survey summary.'
-  ) as { data: FeedbackResponseSummary; error: string };
+  ) as { data: FeedbackResponseSummary; loading: boolean; error: string };
 
   const surveyOptions = useMemo(
     () =>
@@ -152,8 +156,12 @@ export default function Responses() {
     }
   };
 
+  // useFetch keeps the last successful data when a request fails, so hide results (and block
+  // printing them under the newly selected filters) unless both requests succeeded
+  const resultsError = pageError || summaryError;
+  const resultsReady = !loading && !summaryLoading && !resultsError;
   const hasResponses = summary.totals.yes + summary.totals.no > 0;
-  const error = pageError || summaryError || (exportError && 'There was an error exporting responses.');
+  const error = resultsError || (exportError && 'There was an error exporting responses.');
 
   return (
     <>
@@ -204,7 +212,11 @@ export default function Responses() {
           <Button type="button" outline className="margin-bottom-0" onClick={exportCsv}>
             Export table
           </Button>
-          <PrintToPDF id="feedback-surveys-export" className="usa-button--outline margin-bottom-0" />
+          <PrintToPDF
+            id="feedback-surveys-export"
+            className="usa-button--outline margin-bottom-0"
+            disabled={!resultsReady}
+          />
         </div>
 
         {error && (
@@ -213,13 +225,15 @@ export default function Responses() {
           </Alert>
         )}
 
-        {hasResponses && <ResponsesCharts summary={summary} />}
+        {!resultsError && hasResponses && <ResponsesCharts summary={summary} />}
 
         {loading && <p>Loading feedback survey responses...</p>}
 
-        {!loading && page.total === 0 && <p>No feedback survey responses matched your filters.</p>}
+        {!loading && !resultsError && page.total === 0 && (
+          <p>No feedback survey responses matched your filters.</p>
+        )}
 
-        {page.total > 0 && (
+        {!resultsError && page.total > 0 && (
           <ResponsesTable
             rows={page.rows}
             total={page.total}
