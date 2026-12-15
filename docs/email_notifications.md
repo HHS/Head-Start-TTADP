@@ -220,6 +220,8 @@ Reminders are sent at day +20 (subject: "Reminder:"), day +40, and every 10 days
 
 They follow the same schedule: day +20 ("Reminder:"), day +40 and every 10 days after ("Past due:"). The daily job only runs on weekdays, so Monday's run also sends reminders that fell due on Saturday or Sunday. Complete and suspended events are skipped. These emails used to be automatic. They are now opt-in: the setting defaults to `never`, and only `immediately` sends an email.
 
+The same job creates the matching in-app reminders (`createTrainingReportReminderNotifications` in `src/services/notifications/trainingReport.ts`), whether or not the email switch is on.
+
 ### Special / always-send
 
 `sendEmailVerificationRequestWithToken` bypasses the `SEND_NOTIFICATIONS` guard, but it still respects the `send` flag (production or `SEND_NON_PRODUCTION_NOTIFICATIONS=true`) and `filterAndDeduplicateEmails`. It is used for account email verification flows.

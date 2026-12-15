@@ -21,7 +21,7 @@ import db from '../models';
 import EventReport from '../policies/event';
 import { getAddedUserIds, getNewPocIds } from './eventFlow';
 import {
-  archiveEventImportedNotifications,
+  archiveEventDetailsNotifications,
   archiveSessionNeedsActionNotifications,
   archiveSessionSubmittedNotifications,
   createEventImportedNotification,
@@ -233,7 +233,7 @@ export async function destroyEvent(id: number): Promise<void> {
       attributes: ['id'],
     });
     await Promise.all([
-      archiveEventImportedNotifications(id, { removeLink: true }),
+      archiveEventDetailsNotifications(id, { removeLink: true }),
       ...sessions.flatMap((session) => [
         archiveSessionNeedsActionNotifications(session.id, { removeLink: true }),
         archiveSessionSubmittedNotifications(session.id, { removeLink: true }),
@@ -628,16 +628,19 @@ export async function updateEvent(
     runAfterCommit
   );
 
-  // TR-28a: the Event Creator no longer needs to act once the event details are submitted, or
-  // once the event is suspended
+  // TR-28a, TR-7a and TR-29a: nobody needs to submit event details once they are submitted, or
+  // once the event is suspended or complete
   const wasEventSubmitted = Boolean((storedData as { eventSubmitted?: boolean }).eventSubmitted);
   const isEventSubmitted = Boolean((persistedData as { eventSubmitted?: boolean }).eventSubmitted);
-  const wasSuspended = (storedData as { status?: string }).status === TRS.SUSPENDED;
-  const isSuspended = (persistedData as { status?: string }).status === TRS.SUSPENDED;
-  if ((isEventSubmitted && !wasEventSubmitted) || (isSuspended && !wasSuspended)) {
+  const isClosed = ({ status: eventStatus }: { status?: string }) =>
+    eventStatus === TRS.SUSPENDED || eventStatus === TRS.COMPLETE;
+  if (
+    (isEventSubmitted && !wasEventSubmitted) ||
+    (isClosed(persistedData) && !isClosed(storedData))
+  ) {
     await runInSavepoint(
-      () => archiveEventImportedNotifications(evt.id),
-      `Error archiving event imported notifications for event ${evt.id}:`
+      () => archiveEventDetailsNotifications(evt.id),
+      `Error archiving event details notifications for event ${evt.id}:`
     );
   }
 

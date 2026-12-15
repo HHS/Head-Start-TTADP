@@ -1,9 +1,17 @@
+import moment from 'moment';
+import { Op } from 'sequelize';
 import { NOTIFICATION_TYPES } from '../../constants';
 import runInSavepoint from '../../lib/runInSavepoint';
 import db from '../../models';
 import Users from '../../policies/user';
 import { getAddedUserIds, getNewPocIds, getSessionNeedsActionPocIds } from '../eventFlow';
-import { archiveNotificationsByEntityAndType, createNotification } from './index';
+import { getEventDetailsReminders } from '../trainingReportReminders';
+import type { NotificationMetadata, NotificationType } from '../types/notifications';
+import {
+  archiveNotificationsByEntityAndType,
+  archiveNotificationsByUserEntityAndType,
+  createNotification,
+} from './index';
 
 const ACTIONABLE_NOTIFICATIONS_FLAG = 'actionable_notifications';
 
@@ -153,19 +161,23 @@ export async function createEventImportedNotification(event: {
 }
 
 /**
- * Archives the "Training Report available" in-app notification (TR-28a) for an event. Called
- * when the Event Creator submits the event details, and when the event is suspended or deleted.
+ * Archives the in-app notifications that ask for an event's details: "Training Report available"
+ * (TR-28a) and the reminders (TR-7a, TR-29a). Called when the event details are submitted, and
+ * when the event is suspended, completed or deleted.
  * Archiving points the link at the Training Report; pass `removeLink` when the Training Report
  * itself is being deleted.
  * @param eventId The Training Report (EventReportPilot) id.
  * @param options.removeLink Clear the link instead of pointing it at the Training Report.
  * @returns {Promise<void>} Resolves once archiving is complete.
  */
-export async function archiveEventImportedNotifications(
+export async function archiveEventDetailsNotifications(
   eventId: number,
   { removeLink = false }: { removeLink?: boolean } = {}
 ): Promise<void> {
-  const types = [NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_IMPORTED];
+  const types = [
+    NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_IMPORTED,
+    NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_INFO_MISSING,
+  ];
   await archiveNotificationsByEntityAndType(eventId, types);
 
   if (removeLink) {
@@ -490,5 +502,73 @@ export async function archiveSessionSubmittedNotifications(
     sessionId,
     [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED],
     removeLink
+  );
+}
+
+/**
+ * Creates one reminder notification per person, replacing the reminder from the previous cycle so
+ * each one shows as new. Skipped when the person already got this reminder today, so running the
+ * job twice doesn't repeat it, and for users without the `actionable_notifications` feature flag.
+ * The user's in-app setting is applied by `createNotification`.
+ * @param type The reminder's notification type.
+ * @param reminders Who to remind, and about what.
+ */
+async function createReminderNotifications(
+  type: NotificationType,
+  reminders: { userId: number; entityId: number; metadata: NotificationMetadata }[]
+): Promise<void> {
+  if (!reminders.length) {
+    return;
+  }
+
+  const users = await db.User.findAll({
+    where: { id: [...new Set(reminders.map(({ userId }) => userId))] },
+    attributes: ['id', 'flags'],
+    include: [{ model: db.Permission, as: 'permissions' }],
+  });
+  const recipientIds = new Set(
+    users
+      .filter((user) => new Users(user).canSeeBehindFeatureFlag(ACTIONABLE_NOTIFICATIONS_FLAG))
+      .map((user) => user.id)
+  );
+
+  // one transaction per reminder so a failure only skips that reminder, and never archives the
+  // previous one without creating its replacement
+  for (const { userId, entityId, metadata } of reminders) {
+    if (recipientIds.has(userId)) {
+      await runInSavepoint(async () => {
+        const createdToday = await db.Notification.count({
+          where: {
+            userId,
+            entityId,
+            type,
+            createdAt: { [Op.gte]: moment().startOf('day').toDate() },
+          },
+        });
+        if (createdToday) {
+          return;
+        }
+
+        await archiveNotificationsByUserEntityAndType(entityId, userId, type);
+        await createNotification(userId, entityId, type, { metadata, skipExisting: 'archived' });
+      }, `Error creating ${type} reminder for user ${userId} on entity ${entityId}:`);
+    }
+  }
+}
+
+/**
+ * Creates today's in-app "submit event details" reminders for Event Creators (TR-29a) and Event
+ * Collaborators (TR-7a). Called by the daily job. They can't be dismissed, and are archived by
+ * `archiveEventDetailsNotifications` once the event details no longer need to be submitted.
+ */
+export async function createTrainingReportReminderNotifications(): Promise<void> {
+  const eventReminders = await getEventDetailsReminders();
+  await createReminderNotifications(
+    NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_INFO_MISSING,
+    eventReminders.map(({ userId, event }) => ({
+      userId,
+      entityId: event.id,
+      metadata: { id: event.id, displayId: event.displayId, eventName: event.eventName },
+    }))
   );
 }

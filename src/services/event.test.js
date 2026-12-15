@@ -28,7 +28,7 @@ import {
   validateFields,
 } from './event';
 import {
-  archiveEventImportedNotifications,
+  archiveEventDetailsNotifications,
   archiveSessionNeedsActionNotifications,
   archiveSessionSubmittedNotifications,
   createEventImportedNotification,
@@ -37,7 +37,7 @@ import {
 } from './notifications/trainingReport';
 
 jest.mock('./notifications/trainingReport', () => ({
-  archiveEventImportedNotifications: jest.fn(),
+  archiveEventDetailsNotifications: jest.fn(),
   archiveSessionNeedsActionNotifications: jest.fn(),
   archiveSessionSubmittedNotifications: jest.fn(),
   createEventImportedNotification: jest.fn(),
@@ -456,7 +456,7 @@ describe('event service', () => {
       await destroyEvent(created.id);
     });
 
-    describe('archiving the event imported alert (TR-28a)', () => {
+    describe('archiving the event details alerts (TR-28a, TR-7a, TR-29a)', () => {
       const save = (id, data) =>
         updateEvent(id, {
           ownerId: 98_989,
@@ -467,28 +467,28 @@ describe('event service', () => {
         });
 
       beforeEach(() => {
-        archiveEventImportedNotifications.mockClear();
+        archiveEventDetailsNotifications.mockClear();
       });
 
       it('archives when the event details are submitted', async () => {
         const created = await createAnEvent(98_989);
 
         await save(created.id, { status: 'active', eventSubmitted: true });
-        expect(archiveEventImportedNotifications).toHaveBeenCalledWith(created.id);
+        expect(archiveEventDetailsNotifications).toHaveBeenCalledWith(created.id);
 
         // a later save of submitted details does not archive again
-        archiveEventImportedNotifications.mockClear();
+        archiveEventDetailsNotifications.mockClear();
         await save(created.id, { status: 'active', eventSubmitted: true });
-        expect(archiveEventImportedNotifications).not.toHaveBeenCalled();
+        expect(archiveEventDetailsNotifications).not.toHaveBeenCalled();
 
         await destroyEvent(created.id);
       });
 
-      it('archives when the event is suspended', async () => {
+      it.each([TRS.SUSPENDED, TRS.COMPLETE])('archives when the event is %s', async (status) => {
         const created = await createAnEvent(98_989);
 
-        await save(created.id, { status: TRS.SUSPENDED });
-        expect(archiveEventImportedNotifications).toHaveBeenCalledWith(created.id);
+        await save(created.id, { status });
+        expect(archiveEventDetailsNotifications).toHaveBeenCalledWith(created.id);
 
         await destroyEvent(created.id);
       });
@@ -497,7 +497,7 @@ describe('event service', () => {
         const created = await createAnEvent(98_989);
 
         await save(created.id, { status: TRS.IN_PROGRESS, eventSubmitted: false });
-        expect(archiveEventImportedNotifications).not.toHaveBeenCalled();
+        expect(archiveEventDetailsNotifications).not.toHaveBeenCalled();
 
         await destroyEvent(created.id);
       });
@@ -1785,13 +1785,13 @@ ${reportId},${eventTitle},${typeOfEvent},${ncTwo.name},${trainingType},${reasons
   });
 
   describe('destroyEvent', () => {
-    it('archives the event imported alert and clears its link (TR-28a)', async () => {
+    it('archives the event details alerts and clears their links', async () => {
       const created = await createAnEvent(98_989);
-      archiveEventImportedNotifications.mockClear();
+      archiveEventDetailsNotifications.mockClear();
 
       await destroyEvent(created.id);
 
-      expect(archiveEventImportedNotifications).toHaveBeenCalledWith(created.id, {
+      expect(archiveEventDetailsNotifications).toHaveBeenCalledWith(created.id, {
         removeLink: true,
       });
     });

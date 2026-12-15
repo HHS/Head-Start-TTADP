@@ -4,7 +4,7 @@ import db from '../../models';
 import Users from '../../policies/user';
 import { archiveNotificationsByEntityAndType, createNotification } from './index';
 import {
-  archiveEventImportedNotifications,
+  archiveEventDetailsNotifications,
   archiveSessionNeedsActionNotifications,
   archiveSessionSubmittedNotifications,
   createEventImportedNotification,
@@ -265,18 +265,19 @@ describe('createEventImportedNotification', () => {
   });
 });
 
-describe('archiveEventImportedNotifications', () => {
+describe('archiveEventDetailsNotifications', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it('archives the TR-28a type for the event', async () => {
+  it('archives the TR-28a, TR-7a and TR-29a types for the event', async () => {
     const updateSpy = jest.spyOn(db.Notification, 'update').mockResolvedValue([0]);
 
-    await archiveEventImportedNotifications(77);
+    await archiveEventDetailsNotifications(77);
 
     expect(archiveNotificationsByEntityAndType).toHaveBeenCalledWith(77, [
       NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_IMPORTED,
+      NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_INFO_MISSING,
     ]);
     expect(updateSpy).not.toHaveBeenCalled();
     updateSpy.mockRestore();
@@ -285,11 +286,19 @@ describe('archiveEventImportedNotifications', () => {
   it('clears the link when removeLink is set', async () => {
     const updateSpy = jest.spyOn(db.Notification, 'update').mockResolvedValue([1]);
 
-    await archiveEventImportedNotifications(77, { removeLink: true });
+    await archiveEventDetailsNotifications(77, { removeLink: true });
 
     expect(updateSpy).toHaveBeenCalledWith(
       { link: null },
-      { where: { entityId: 77, type: [NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_IMPORTED] } }
+      {
+        where: {
+          entityId: 77,
+          type: [
+            NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_IMPORTED,
+            NOTIFICATION_TYPES.TRAINING_REPORT_EVENT_INFO_MISSING,
+          ],
+        },
+      }
     );
     updateSpy.mockRestore();
   });
