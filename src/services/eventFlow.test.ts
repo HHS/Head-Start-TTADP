@@ -134,6 +134,22 @@ describe('eventFlow', () => {
       });
     });
 
+    it('skips an approver who is also a collaborator or POC', () => {
+      expect(getSessionResubmittedRecipientIds(event, 2, 3)).toEqual({
+        collaboratorIds: [],
+        creatorAndPocIds: [1, 4, 5],
+      });
+      expect(getSessionResubmittedRecipientIds(event, 2, 4)).toEqual({
+        collaboratorIds: [3],
+        creatorAndPocIds: [1, 5],
+      });
+      // still a collaborator's action when that collaborator is the approver
+      expect(getSessionResubmittedRecipientIds(event, 2, 2)).toEqual({
+        collaboratorIds: [3],
+        creatorAndPocIds: [1, 4, 5],
+      });
+    });
+
     it('skips stale POCs on events without National Centers', () => {
       expect(getSessionResubmittedRecipientIds({ ...event, data: null }, 2)).toEqual({
         collaboratorIds: [3],
