@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo } from 'react';
 import useSessionFiltersAndReflectInUrl from './useSessionFiltersAndReflectInUrl';
 
 /**
@@ -20,12 +20,11 @@ export default function useSanitizedFilters(
   validTopics,
   replaceInitialUrl = false
 ) {
-  const automaticFilters = useRef(null);
   const [filters, setFilters] = useSessionFiltersAndReflectInUrl(
     key,
     defaultFilters,
     replaceInitialUrl,
-    automaticFilters
+    validTopics
   );
 
   const sanitizedFilters = useMemo(() => {
@@ -38,7 +37,6 @@ export default function useSanitizedFilters(
 
   useEffect(() => {
     if (sanitizedFilters !== filters) {
-      automaticFilters.current = sanitizedFilters;
       setFilters(sanitizedFilters);
     }
   }, [filters, sanitizedFilters, setFilters]);

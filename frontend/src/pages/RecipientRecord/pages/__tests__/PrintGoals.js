@@ -164,6 +164,21 @@ describe('PrintGoals', () => {
     expect(fetchMock.called(filteredMockURL)).toBe(true);
   });
 
+  it('does not send filters that are no longer supported', async () => {
+    delete window.location;
+    window.location = {
+      search: `?${filtersToQueryString([
+        ...filters,
+        { topic: 'reason', condition: 'is', query: ['Monitoring | Deficiency'] },
+      ])}`,
+    };
+
+    act(renderPrintGoals);
+
+    expect(await screen.findByText('Something went wrong')).toBeVisible();
+    expect(fetchMock.calls().map(([url]) => url)).toEqual([filteredMockURL]);
+  });
+
   it('uses the sortConfig from the location prop if it exists', async () => {
     const loc = {
       state: {

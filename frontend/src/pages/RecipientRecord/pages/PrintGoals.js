@@ -4,7 +4,9 @@ import React, { useEffect, useState } from 'react';
 import ReactRouterPropTypes from 'react-router-prop-types';
 import PrintToPdf from '../../../components/PrintToPDF';
 import { getRecipientGoals } from '../../../fetchers/recipient';
+import { filtersToQueryString, queryStringToFilters } from '../../../utils';
 import PrintableGoal from './components/PrintableGoal';
+import { GOALS_OBJECTIVES_VALID_TOPICS } from './constants';
 import './PrintGoals.css';
 
 const OFFSET = 0;
@@ -49,8 +51,11 @@ export default function PrintGoals({ location, recipientId, regionId }) {
       setLoading(false);
     }
 
-    const filterQuery = window.location.search.replace(/^\?/, '');
-    fetchGoals(filterQuery);
+    // bookmarked links can contain filters that are no longer supported
+    const filters = queryStringToFilters(window.location.search.replace(/^\?/, '')).filter((f) =>
+      GOALS_OBJECTIVES_VALID_TOPICS.has(f.topic)
+    );
+    fetchGoals(filtersToQueryString(filters));
   }, [location.state, location.search, recipientId, regionId]);
 
   if (loading) {

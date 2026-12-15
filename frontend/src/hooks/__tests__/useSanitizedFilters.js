@@ -142,6 +142,8 @@ describe('useSanitizedFilters', () => {
   it.each([
     ['some filters are kept', '?endDate.aft=2026%2F07%2F02&role.in[]=Other'],
     ['every filter is removed', '?role.in[]=Other'],
+    ['the link has encoded brackets', '?endDate.aft=2026%2F07%2F02&role.in%5B%5D=Other'],
+    ['every filter is removed from an encoded link', '?role.in%5B%5D=Other'],
   ])('replaces the history entry so Back leaves the page when %s', (_, search) => {
     const history = createMemoryHistory({
       initialEntries: ['/previous', `/history${search}`],

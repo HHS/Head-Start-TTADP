@@ -10,15 +10,15 @@ import useUrlFilters from './useUrlFilters';
  * @param {String} key
  * @param {Object[]} defaultFilters
  * @param {Boolean} replaceInitialUrl
- * @param {{ current: Object[]|null }|null} automaticFilters optional ref to a filters array that
- * was set by code rather than the user; it replaces the history entry so Back isn't trapped
+ * @param {Set<string>|null} validTopics optional allowed filter topic ids; syncing or cleaning up
+ * filters with any other topic replaces the history entry so Back isn't trapped
  * @returns {[ Object[], Function ]}
  */
 export default function useSessionFiltersAndReflectInUrl(
   key,
   defaultFilters,
   replaceInitialUrl = false,
-  automaticFilters = null
+  validTopics = null
 ) {
   const [initialValue, updateUrl] = useUrlFilters(defaultFilters, key);
   const [filters, setFilters] = useSession(key, initialValue);
@@ -30,11 +30,15 @@ export default function useSessionFiltersAndReflectInUrl(
     const explicitlyCleared =
       !isInitialSync && previousFilters.current.length > 0 && filters.length === 0;
     const initiallyEmpty = replaceInitialUrl && isInitialSync && filters.length === 0;
-    const replace = (replaceInitialUrl && isInitialSync) || automaticFilters?.current === filters;
+    const hasInvalidTopic = (f) => !!validTopics && !validTopics.has(f.topic);
+    const replace =
+      (replaceInitialUrl && isInitialSync) ||
+      filters.some(hasInvalidTopic) ||
+      previousFilters.current.some(hasInvalidTopic);
     updateUrl(filters, replace, explicitlyCleared || initiallyEmpty);
     initialSync.current = false;
     previousFilters.current = filters;
-  }, [automaticFilters, filters, replaceInitialUrl, updateUrl]);
+  }, [filters, replaceInitialUrl, updateUrl, validTopics]);
 
   return [filters, setFilters];
 }
