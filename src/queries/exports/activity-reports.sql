@@ -3,7 +3,7 @@ JSON: {
   "name": "Activity Report Export (flat)",
   "description": {
     "standard": "One row per Activity Report, with associated goals, objectives, topics, resources, next steps, and recipients flattened into labeled columns.",
-    "technical": "One row per approved Activity Report, scoped to the passed-in ssdi.activityReportIds. Some columns contain large raw HTML fields, and some contain correlated data for multiple grants, goals, or objectives. All dates/times are US Eastern; approved_at_local is in the report's own approval timezone."
+    "technical": "One row per approved Activity Report, scoped to the passed-in ssdi.activityReportIds. Some columns contain large raw HTML fields, and some contain correlated data for multiple grants, goals, or objectives. All dates/times are US Eastern."
   },
   "output": {
     "defaultName": "activity_report_export",
@@ -68,10 +68,7 @@ JSON: {
       { "columnName": "legacy_non_eclkc_resources", "type": "string", "nullable": true, "description": "Legacy non-ECLKC resources used." },
       { "columnName": "goals", "type": "string", "nullable": true, "description": "gid: full goal name, per line (bulky; kept at the end of the row)." },
       { "columnName": "obj_titles", "type": "string", "nullable": true, "description": "goalId.objId: full objective title, per line (bulky; kept at the end of the row)." },
-      { "columnName": "objective_tta_provided", "type": "string", "nullable": true, "description": "goalId.objId: full TTA provided (raw HTML; strip at app layer)." },
-      { "columnName": "created_at_et", "type": "timestamp", "nullable": true, "description": "Full report creation timestamp, US Eastern, with UTC offset (e.g. 2026-03-09 14:05:12.123-04)." },
-      { "columnName": "approved_at_et", "type": "timestamp", "nullable": true, "description": "Full report approval timestamp, US Eastern, with UTC offset." },
-      { "columnName": "approved_at_local", "type": "timestamp", "nullable": true, "description": "Full report approval timestamp in the report's own approval timezone (approvedAtTimezone); blank when not recorded." }
+      { "columnName": "objective_tta_provided", "type": "string", "nullable": true, "description": "goalId.objId: full TTA provided (raw HTML; strip at app layer)." }
     ],
     "sorting": {
       "default": [ { "name": "region", "order": "ASC" } ],
@@ -106,9 +103,7 @@ JSON: {
 -- trailing partial-tag strip; objective_tta_provided and context are raw HTML, stripped at
 -- the app layer.
 -- Dates/timestamps are rendered in US Eastern (a reasonable default — there's no per-user
--- timezone). The session tz is set here so ::date and ::text casts come out Eastern.
--- Timestamp columns are emitted as text, not timestamp values: node-pg hands those
--- back as JS Dates, which the CSV writer serializes as epoch milliseconds.
+-- timezone). The session tz is set here so ::date / ::timestamp casts come out Eastern.
 SET LOCAL TIME ZONE 'America/New_York';
 
 -- @stream-final-select
@@ -163,13 +158,10 @@ SELECT
   ar."submittedDate" submitted_date,
   ar."approvedAt"::date approved_date,
   ar."updatedAt"::date last_saved,
-  ar."createdAt"::text created_at_et,
-  ar."approvedAt"::text approved_at_et,
-  (ar."approvedAt" AT TIME ZONE ar."approvedAtTimezone")::text approved_at_local,
-  -- precise timestamps, used only as sort keys (not output)
-  ar."createdAt" created_at_sort,
-  ar."approvedAt" approved_at_sort,
-  ar."updatedAt" updated_at_sort
+  -- precise timestamps, used only as sort keys for the date columns above (not output)
+  ar."createdAt"::timestamp created_at_et,
+  ar."approvedAt"::timestamp approved_at_et,
+  ar."updatedAt"::timestamp updated_at_et
 FROM "ActivityReports" ar
 LEFT JOIN "Users" u
   ON ar."userId" = u.id
@@ -513,11 +505,7 @@ SELECT
   -- Full free-text columns kept at the end; the short handles above cover common use
   goals,
   obj_titles,
-  objective_tta_provided,
-  -- Full timestamps for fine-grained comparison
-  created_at_et,
-  approved_at_et,
-  approved_at_local
+  objective_tta_provided
 FROM ars
 LEFT JOIN creators ON arid = cr_arid
 LEFT JOIN recipients ON arid = r_arid
@@ -531,7 +519,7 @@ LEFT JOIN objectives ON arid = o_arid
 -- app only passes a column + direction. Each sortable column gets an ASC and a DESC key;
 -- only the selected one is non-null, the rest are no-ops. Defaults to region ASC; arid is
 -- the stable tiebreaker. Keep this list in sync with the handler's allowed sort columns.
--- Date-labeled sorts key on the precise *_at_sort timestamps for reliable ordering.
+-- Date-labeled sorts key on the precise *_at_et timestamps for reliable ordering.
 CROSS JOIN (
   SELECT
     COALESCE(NULLIF(current_setting('ssdi.sortOrder.column', true), ''), '["region"]')::json ->> 0 AS col,
@@ -548,12 +536,12 @@ ORDER BY
   CASE WHEN sp.col = 'start_date'              AND sp.dir =  'DESC' THEN start_date              END DESC NULLS LAST,
   CASE WHEN sp.col = 'creator'                 AND sp.dir <> 'DESC' THEN creator                 END ASC  NULLS LAST,
   CASE WHEN sp.col = 'creator'                 AND sp.dir =  'DESC' THEN creator                 END DESC NULLS LAST,
-  CASE WHEN sp.col = 'create_date'             AND sp.dir <> 'DESC' THEN created_at_sort          END ASC  NULLS LAST,
-  CASE WHEN sp.col = 'create_date'             AND sp.dir =  'DESC' THEN created_at_sort          END DESC NULLS LAST,
+  CASE WHEN sp.col = 'create_date'             AND sp.dir <> 'DESC' THEN created_at_et            END ASC  NULLS LAST,
+  CASE WHEN sp.col = 'create_date'             AND sp.dir =  'DESC' THEN created_at_et            END DESC NULLS LAST,
   CASE WHEN sp.col = 'collaborators'           AND sp.dir <> 'DESC' THEN collaborators           END ASC  NULLS LAST,
   CASE WHEN sp.col = 'collaborators'           AND sp.dir =  'DESC' THEN collaborators           END DESC NULLS LAST,
-  CASE WHEN sp.col = 'last_saved'              AND sp.dir <> 'DESC' THEN updated_at_sort          END ASC  NULLS LAST,
-  CASE WHEN sp.col = 'last_saved'              AND sp.dir =  'DESC' THEN updated_at_sort          END DESC NULLS LAST,
-  CASE WHEN sp.col = 'approved_date'           AND sp.dir <> 'DESC' THEN approved_at_sort         END ASC  NULLS LAST,
-  CASE WHEN sp.col = 'approved_date'           AND sp.dir =  'DESC' THEN approved_at_sort         END DESC NULLS LAST,
+  CASE WHEN sp.col = 'last_saved'              AND sp.dir <> 'DESC' THEN updated_at_et            END ASC  NULLS LAST,
+  CASE WHEN sp.col = 'last_saved'              AND sp.dir =  'DESC' THEN updated_at_et            END DESC NULLS LAST,
+  CASE WHEN sp.col = 'approved_date'           AND sp.dir <> 'DESC' THEN approved_at_et           END ASC  NULLS LAST,
+  CASE WHEN sp.col = 'approved_date'           AND sp.dir =  'DESC' THEN approved_at_et           END DESC NULLS LAST,
   arid;
