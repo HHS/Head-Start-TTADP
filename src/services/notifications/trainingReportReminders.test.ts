@@ -20,6 +20,7 @@ const {
   EventReportPilot,
   Notification,
   NotificationUserState,
+  SessionReportPilot,
   User,
   UserSettings,
   UserSettingOverrides,
@@ -165,40 +166,71 @@ describe('createTrainingReportReminderNotifications', () => {
     await UserSettingOverrides.destroy({ where: { userId: creator.id } });
   });
 
-  it('waits for a save in progress, and does not remind if it submits the details', async () => {
-    const event = await EventReportPilot.create({
-      ownerId: creator.id,
-      pocIds: [],
-      collaboratorIds: [],
-      regionId: 1,
-      eventId: `R01-TR-${faker.string.numeric(8)}`,
-      data: { startDate: moment().subtract(20, 'days').format('MM/DD/YYYY') },
-    });
+  describe('when a save is in progress as the job runs', () => {
     const actual = jest.requireActual('../trainingReportReminders');
-    let onRecheck;
-    const rechecking = new Promise((resolve) => {
-      onRecheck = resolve;
-    });
-    (getEventDetailsReminders as jest.Mock).mockImplementation(async (today, lockedEventId) => {
-      const reminders = actual.getEventDetailsReminders(today, lockedEventId);
-      if (lockedEventId) onRecheck();
-      return (await reminders).filter((reminder) => reminder.event.id === event.id);
+    const startDate = moment().subtract(20, 'days').format('MM/DD/YYYY');
+    let event;
+    let session;
+
+    beforeEach(async () => {
+      event = await EventReportPilot.create({
+        ownerId: creator.id,
+        pocIds: [],
+        collaboratorIds: [],
+        regionId: 1,
+        eventId: `R01-TR-${faker.string.numeric(8)}`,
+        data: { startDate },
+      });
+      session = await SessionReportPilot.create({ eventId: event.id, data: { startDate } });
     });
 
-    try {
+    afterEach(async () => {
+      await SessionReportPilot.destroy({ where: { id: session.id } });
+      await EventReportPilot.destroy({ where: { id: event.id } });
+    });
+
+    // saves `data` to the record, and only commits once the job is checking that record again
+    const submitDuringJob = async (getReminders, getActualReminders, record, data) => {
+      let onRecheck;
+      const rechecking = new Promise((resolve) => {
+        onRecheck = resolve;
+      });
+      (getReminders as jest.Mock).mockImplementation(async (today, lockedId) => {
+        const reminders = getActualReminders(today, lockedId);
+        if (lockedId) onRecheck();
+        return (await reminders).filter((reminder) => reminder.event.id === event.id);
+      });
+
       const save = await sequelize.transaction();
-      await event.update({ data: { ...event.data, eventSubmitted: true } }, { transaction: save });
+      await record.update({ data: { ...record.data, ...data } }, { transaction: save });
       const job = createTrainingReportReminderNotifications();
       await rechecking;
       // long enough for a reminder to be created if the job didn't wait
       await new Promise((resolve) => setTimeout(resolve, 500));
       await save.commit();
       await job;
+    };
+
+    it('does not remind anyone if it submits the event details', async () => {
+      await submitDuringJob(getEventDetailsReminders, actual.getEventDetailsReminders, event, {
+        eventSubmitted: true,
+      });
 
       expect(await Notification.count({ where: { entityId: event.id, type: TYPE } })).toBe(0);
-    } finally {
-      await EventReportPilot.destroy({ where: { id: event.id } });
-    }
+    });
+
+    it('does not remind anyone if it submits the session details', async () => {
+      await submitDuringJob(
+        getSessionDetailsReminders,
+        actual.getSessionDetailsReminders,
+        session,
+        { collabComplete: true }
+      );
+
+      expect(
+        await Notification.count({ where: { entityId: session.id, type: SESSION_TYPE } })
+      ).toBe(0);
+    });
   });
 
   it('keeps going when one reminder fails', async () => {
