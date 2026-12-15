@@ -2,7 +2,12 @@ import { NOTIFICATION_TYPES } from '../../constants';
 import runInSavepoint from '../../lib/runInSavepoint';
 import db from '../../models';
 import Users from '../../policies/user';
-import { getAddedUserIds, getNewPocIds, getSessionNeedsActionPocIds } from '../eventFlow';
+import {
+  getAddedUserIds,
+  getNewPocIds,
+  getSessionNeedsActionPocIds,
+  getSessionResubmittedRecipientIds,
+} from '../eventFlow';
 import { archiveNotificationsByEntityAndType, createNotification } from './index';
 
 const ACTIONABLE_NOTIFICATIONS_FLAG = 'actionable_notifications';
@@ -434,17 +439,19 @@ export async function archiveSessionNeedsActionNotifications(
 }
 
 /**
- * Creates the "session submitted for approval" in-app notification (TR-3a) for the Session
- * Approver. Skipped when there is no approver or they lack the `actionable_notifications`
- * feature flag. The user's in-app setting is applied by `createNotification`. Callers are
- * responsible for only invoking this on a first submission; resubmissions are covered by TR-5a.
+ * Creates the "session submitted for approval" in-app notification for the Session Approver:
+ * TR-3a for a first submission or a reassigned session, TR-5a for a resubmission. Skipped when
+ * there is no approver or they lack the `actionable_notifications` feature flag. The user's
+ * in-app setting is applied by `createNotification`.
  * @param event The Training Report (EventReportPilot) the session belongs to.
  * @param session The submitted session.
+ * @param options.isResubmission Whether the session was submitted before.
  * @returns {Promise<void>} Resolves once the notification is created.
  */
 export async function createSessionSubmittedNotification(
   event: { eventId: string },
-  session: { id: number; approverId: number | null | undefined; data: { sessionName?: string } }
+  session: { id: number; approverId: number | null | undefined; data: { sessionName?: string } },
+  { isResubmission = false }: { isResubmission?: boolean } = {}
 ): Promise<void> {
   if (!session.approverId) {
     return;
@@ -463,7 +470,9 @@ export async function createSessionSubmittedNotification(
   await createNotification(
     approver.id,
     session.id,
-    NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED,
+    isResubmission
+      ? NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED
+      : NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED,
     {
       metadata: {
         sessionName: session.data?.sessionName,
@@ -476,7 +485,73 @@ export async function createSessionSubmittedNotification(
 }
 
 /**
- * Archives the "session submitted for approval" in-app notification (TR-3a) for a session.
+ * Creates the "revised session submitted for approval" in-app notifications for everyone but the
+ * approver: TR-5c for Event Collaborators, and TR-6c for the Event Creator and Regional points of
+ * contact when a collaborator resubmitted it (see `getSessionResubmittedRecipientIds`). Users
+ * without the `actionable_notifications` feature flag are skipped. The user's in-app setting is
+ * applied by `createNotification`. Notifications from an earlier resubmission are archived first,
+ * so each resubmission shows as new.
+ * @param event The Training Report (EventReportPilot) the session belongs to.
+ * @param session The resubmitted session.
+ * @param actorId The user who resubmitted the session, who isn't notified.
+ * @returns {Promise<void>} Resolves once notifications are created.
+ */
+export async function createSessionResubmittedNotifications(
+  event: {
+    eventId: string;
+    ownerId: number;
+    pocIds: number[] | null | undefined;
+    collaboratorIds: number[] | null | undefined;
+    data?: { eventOrganizer?: string } | null;
+  },
+  session: { id: number; data: { sessionName?: string } },
+  actorId?: number
+): Promise<void> {
+  const { collaboratorIds, creatorAndPocIds } = getSessionResubmittedRecipientIds(event, actorId);
+
+  await archiveNotificationsByEntityAndType(session.id, [
+    NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED_COLLABORATOR,
+    NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED_CREATOR_POC,
+  ]);
+
+  const userIds = [...collaboratorIds, ...creatorAndPocIds];
+  if (!userIds.length) {
+    return;
+  }
+
+  const users = await db.User.findAll({
+    where: { id: userIds },
+    attributes: ['id', 'flags'],
+    include: [{ model: db.Permission, as: 'permissions' }],
+  });
+
+  const recipients = users.filter((user) =>
+    new Users(user).canSeeBehindFeatureFlag(ACTIONABLE_NOTIFICATIONS_FLAG)
+  );
+
+  await Promise.all(
+    recipients.map((user) =>
+      createNotification(
+        user.id,
+        session.id,
+        collaboratorIds.includes(user.id)
+          ? NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED_COLLABORATOR
+          : NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED_CREATOR_POC,
+        {
+          metadata: {
+            sessionName: session.data?.sessionName,
+            displayId: event.eventId,
+            id: session.id,
+          },
+          skipExisting: 'archived',
+        }
+      )
+    )
+  );
+}
+
+/**
+ * Archives the "session submitted for approval" in-app notifications (TR-3a, TR-5a) for a session.
  * Called when the approver approves the session or requests changes, and when it is deleted.
  * @param sessionId The session whose submitted notifications to archive.
  * @param options.removeLink Clear the link instead of pointing it at the Training Report.
@@ -488,7 +563,10 @@ export async function archiveSessionSubmittedNotifications(
 ): Promise<void> {
   await archiveSessionNotifications(
     sessionId,
-    [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED],
+    [
+      NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED,
+      NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED,
+    ],
     removeLink
   );
 }
