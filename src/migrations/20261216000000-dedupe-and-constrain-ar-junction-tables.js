@@ -386,6 +386,56 @@ module.exports = {
         WHERE arorid != COALESCE(override_id, preferred_id)
         ;
 
+        -- Readers combine the sourceFields of every record for the same resource (see
+        -- services/dashboards/resource.js), so each survivor takes the union of its set's
+        -- sourceFields to keep that combined view the same after the losers are removed.
+        -- "updatedAt" is left alone because nothing about the link itself changed.
+
+        -- Every record in each duplicate set (survivor and losers), tagged with its survivor
+        DROP TABLE IF EXISTS aror_set_members;
+        CREATE TEMP TABLE aror_set_members
+        AS
+        SELECT DISTINCT
+          winner_id,
+          winner_id member_id
+        FROM aror_survivors
+        UNION
+        SELECT
+          winner_id,
+          loser_id
+        FROM aror_survivors
+        ;
+
+        DROP TABLE IF EXISTS merged_aror_source_fields;
+        CREATE TEMP TABLE merged_aror_source_fields
+        AS
+        WITH set_source_fields AS (
+          SELECT DISTINCT
+            asm.winner_id,
+            source_field
+          FROM aror_set_members asm
+          JOIN "ActivityReportObjectiveResources" aror
+            ON aror.id = asm.member_id
+          CROSS JOIN unnest(aror."sourceFields") source_field
+        ), merged AS (
+          SELECT
+            winner_id,
+            ARRAY_AGG(source_field ORDER BY source_field) source_fields
+          FROM set_source_fields
+          GROUP BY 1
+        ), updater AS (
+          UPDATE "ActivityReportObjectiveResources" aror
+          SET "sourceFields" = m.source_fields
+          FROM merged m
+          WHERE aror.id = m.winner_id
+            AND aror."sourceFields" IS DISTINCT FROM m.source_fields
+          RETURNING
+            aror.id arorid,
+            m.source_fields
+        )
+        SELECT * FROM updater
+        ;
+
         DROP TABLE IF EXISTS deleted_arors;
         CREATE TEMP TABLE deleted_arors
         AS
@@ -480,7 +530,14 @@ module.exports = {
         GROUP BY selection_basis
         UNION
         SELECT
-          13,
+          14,
+          'ActivityReportObjectiveResources',
+          'survivors with merged sourceFields',
+          COUNT(*)
+        FROM merged_aror_source_fields
+        UNION
+        SELECT
+          15,
           'ActivityReportObjectiveResources',
           'sets remaining',
           COUNT(*)
