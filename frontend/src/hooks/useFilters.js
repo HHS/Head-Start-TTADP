@@ -2,7 +2,7 @@ import { useCallback, useContext, useMemo } from 'react';
 import AriaLiveContext from '../AriaLiveContext';
 import { NOOP } from '../Constants';
 import { allRegionsUserHasPermissionTo } from '../permissions';
-import useSanitizedFilters from './useSanitizedFilters';
+import useSessionFiltersAndReflectInUrl from './useSessionFiltersAndReflectInUrl';
 import useUserDefaultRegionFilters from './useUserDefaultRegionFilters';
 
 export default function useFilters(
@@ -18,21 +18,16 @@ export default function useFilters(
   // with filter mutations. See TTAHUB-5283.
   onFiltersChange = NOOP,
   replaceInitialUrl = false,
-  getUserRegions = allRegionsUserHasPermissionTo,
-  // Optional Set of allowed filter topics. When provided, saved URL/session
-  // filters with any other topic (e.g. a retired filter) are removed. Pass a
-  // stable reference.
-  validTopics = null
+  getUserRegions = allRegionsUserHasPermissionTo
 ) {
   const ariaLiveContext = useContext(AriaLiveContext);
 
   const { regions, defaultRegion, hasMultipleRegions, allRegionsFilters, defaultFilters } =
     useUserDefaultRegionFilters(user, manageRegions, getUserRegions);
 
-  const [filters, setFiltersInHook] = useSanitizedFilters(
+  const [filters, setFiltersInHook] = useSessionFiltersAndReflectInUrl(
     filterKey,
     [...defaultFilters, ...additionalDefaultFilters],
-    validTopics,
     replaceInitialUrl
   );
 

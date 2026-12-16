@@ -1,7 +1,6 @@
 /* eslint-disable react/prop-types */
 import '@testing-library/jest-dom';
-import { act, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, render } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import React from 'react';
 import { Router } from 'react-router';
@@ -19,15 +18,8 @@ const defaultFilters = [
 ];
 
 const SanitizedFilters = ({ topics = VALID_TOPICS }) => {
-  const [filters, setFilters] = useSanitizedFilters('test-key', defaultFilters, topics);
-  return (
-    <>
-      <pre id="filters">{JSON.stringify(filters)}</pre>
-      <button type="button" onClick={() => setFilters(defaultFilters)}>
-        Change filters
-      </button>
-    </>
-  );
+  const [filters] = useSanitizedFilters('test-key', defaultFilters, topics);
+  return <pre id="filters">{JSON.stringify(filters)}</pre>;
 };
 
 const renderWithHistory = (history) =>
@@ -94,84 +86,5 @@ describe('useSanitizedFilters', () => {
     // are already valid.
     expect(history.location.search).toBe('?endDate.aft=2026%2F07%2F02');
     expect(history.length).toBe(1);
-  });
-
-  it('strips invalid filters restored from session storage', () => {
-    const history = createMemoryHistory({ initialEntries: ['/history'] });
-    const validFilter = {
-      id: '1',
-      topic: 'endDate',
-      condition: 'is on or after',
-      query: '2026/07/02',
-    };
-    window.sessionStorage.setItem(
-      'test-key',
-      JSON.stringify([validFilter, { id: '2', topic: 'role', condition: 'is', query: ['Other'] }])
-    );
-
-    renderWithHistory(history);
-
-    expect(readFilters()).toEqual([validFilter]);
-    expect(JSON.parse(window.sessionStorage.getItem('test-key'))).toEqual([validFilter]);
-    expect(history.location.search).toBe('?endDate.aft=2026%2F07%2F02');
-  });
-
-  it('leaves the filters empty when every saved filter is invalid', () => {
-    const history = createMemoryHistory({ initialEntries: ['/history?role.in[]=Other'] });
-
-    renderWithHistory(history);
-
-    expect(readFilters()).toEqual([]);
-    expect(JSON.parse(window.sessionStorage.getItem('test-key'))).toEqual([]);
-    expect(history.location.search).toBe('');
-  });
-
-  it('does not sanitize when no valid topics are provided', () => {
-    const history = createMemoryHistory({ initialEntries: ['/history?role.in[]=Other'] });
-
-    render(
-      <Router history={history}>
-        <SanitizedFilters topics={null} />
-      </Router>
-    );
-
-    expect(readFilters()).toEqual([expect.objectContaining({ topic: 'role' })]);
-    expect(history.location.search).toBe('?role.in[]=Other');
-  });
-
-  it.each([
-    ['some filters are kept', '?endDate.aft=2026%2F07%2F02&role.in[]=Other'],
-    ['every filter is removed', '?role.in[]=Other'],
-    ['the link has encoded brackets', '?endDate.aft=2026%2F07%2F02&role.in%5B%5D=Other'],
-    ['every filter is removed from an encoded link', '?role.in%5B%5D=Other'],
-  ])('replaces the history entry so Back leaves the page when %s', (_, search) => {
-    const history = createMemoryHistory({
-      initialEntries: ['/previous', `/history${search}`],
-      initialIndex: 1,
-    });
-
-    renderWithHistory(history);
-
-    expect(history.location.search).not.toContain('role');
-    expect(history.length).toBe(2);
-
-    act(() => {
-      history.goBack();
-    });
-
-    expect(history.location.pathname).toBe('/previous');
-  });
-
-  it('still pushes a history entry when the user changes filters after a cleanup', () => {
-    const history = createMemoryHistory({
-      initialEntries: ['/history?endDate.aft=2026%2F07%2F02&role.in[]=Other'],
-    });
-
-    renderWithHistory(history);
-    userEvent.click(screen.getByRole('button', { name: 'Change filters' }));
-
-    expect(history.location.search).toContain('startDate.win');
-    expect(history.length).toBe(2);
-    expect(history.entries[0].search).toBe('?endDate.aft=2026%2F07%2F02');
   });
 });

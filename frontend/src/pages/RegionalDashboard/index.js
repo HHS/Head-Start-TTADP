@@ -22,11 +22,6 @@ import {
 import { formatMonitoringFiltersForQuery } from './monitoringFilters';
 import './index.css';
 
-// specialistNameFilter is added to the config at render time, based on permissions
-const DASHBOARD_VALID_TOPICS = new Set(
-  [...DASHBOARD_FILTER_CONFIG, specialistNameFilter].map((f) => f.id)
-);
-
 const filterConfiguration = {
   'recipient-spotlight': {
     config: RECIPIENT_SPOTLIGHT_FILTER_CONFIG,
@@ -56,7 +51,6 @@ const filterConfiguration = {
   },
   default: {
     config: DASHBOARD_FILTER_CONFIG,
-    validTopics: DASHBOARD_VALID_TOPICS,
     defaultFilters: () => [],
     allowSpecialistNameFilter: true,
   },
@@ -117,7 +111,7 @@ function RegionalDashboardContent({ match }) {
 
   // Determine which filter config to use based on report type
   const filterConfigToUse = filterConfiguration[reportType] || filterConfiguration.default;
-  const { config, validTopics, defaultFilters, allowSpecialistNameFilter } = filterConfigToUse;
+  const { config, defaultFilters, allowSpecialistNameFilter } = filterConfigToUse;
 
   const defaultFiltersTouse = useMemo(() => defaultFilters(), [defaultFilters]);
 
@@ -143,17 +137,7 @@ function RegionalDashboardContent({ match }) {
     onApplyFilters,
     onRemoveFilter,
     filterConfig,
-  } = useFilters(
-    user,
-    filterKey,
-    true,
-    defaultFiltersTouse,
-    config,
-    onFiltersChange,
-    undefined,
-    undefined,
-    validTopics
-  );
+  } = useFilters(user, filterKey, true, defaultFiltersTouse, config, onFiltersChange);
 
   const filtersForQuery = useMemo(() => {
     if (reportType !== 'monitoring') {

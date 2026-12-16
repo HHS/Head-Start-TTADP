@@ -1,4 +1,5 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
+import useDeepCompareEffect from 'use-deep-compare-effect';
 import useSessionFiltersAndReflectInUrl from './useSessionFiltersAndReflectInUrl';
 
 /**
@@ -10,36 +11,19 @@ import useSessionFiltersAndReflectInUrl from './useSessionFiltersAndReflectInUrl
  *
  * @param {String} key session storage key
  * @param {Object[]} defaultFilters
- * @param {Set<string>|null} validTopics allowed filter topic ids, null skips sanitizing
- * @param {Boolean} replaceInitialUrl
+ * @param {Set<string>|string[]} validTopics allowed filter topic ids
  * @returns {[ Object[], Function ]}
  */
-export default function useSanitizedFilters(
-  key,
-  defaultFilters,
-  validTopics,
-  replaceInitialUrl = false
-) {
-  const [filters, setFilters] = useSessionFiltersAndReflectInUrl(
-    key,
-    defaultFilters,
-    replaceInitialUrl,
-    validTopics
-  );
+export default function useSanitizedFilters(key, defaultFilters, validTopics) {
+  const [filters, setFilters] = useSessionFiltersAndReflectInUrl(key, defaultFilters);
 
   const sanitizedFilters = useMemo(() => {
-    if (!validTopics || filters.every((f) => validTopics.has(f.topic))) {
-      // keep the same reference so consumers don't refetch when nothing was removed
-      return filters;
-    }
     return filters.filter((f) => validTopics.has(f.topic));
   }, [filters, validTopics]);
 
-  useEffect(() => {
-    if (sanitizedFilters !== filters) {
-      setFilters(sanitizedFilters);
-    }
-  }, [filters, sanitizedFilters, setFilters]);
+  useDeepCompareEffect(() => {
+    setFilters(sanitizedFilters);
+  }, [sanitizedFilters, setFilters]);
 
   return [sanitizedFilters, setFilters];
 }

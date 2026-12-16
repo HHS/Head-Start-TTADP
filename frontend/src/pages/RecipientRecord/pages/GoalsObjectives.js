@@ -4,25 +4,20 @@ import { Helmet } from 'react-helmet';
 import ReactRouterPropTypes from 'react-router-prop-types';
 import FilterPanel from '../../../components/filter/FilterPanel';
 import GoalDataController from '../../../components/GoalCards/GoalDataController';
-import useSanitizedFilters from '../../../hooks/useSanitizedFilters';
+import useSessionFiltersAndReflectInUrl from '../../../hooks/useSessionFiltersAndReflectInUrl';
 import { getUserRegions } from '../../../permissions';
 import UserContext from '../../../UserContext';
 import { expandFilters } from '../../../utils';
-import {
-  GOALS_OBJECTIVES_FILTER_KEY,
-  GOALS_OBJECTIVES_VALID_TOPICS,
-  getGoalsAndObjectivesFilterConfig,
-} from './constants';
+import { GOALS_OBJECTIVES_FILTER_KEY, getGoalsAndObjectivesFilterConfig } from './constants';
 
 export default function GoalsObjectives({ recipientId, regionId, recipient, location }) {
   const { user } = useContext(UserContext);
   const regions = useMemo(() => getUserRegions(user), [user]);
   const showNewGoals = location.state && location.state.ids && location.state.ids.length > 0;
 
-  const [filters, setFilters] = useSanitizedFilters(
+  const [filters, setFilters] = useSessionFiltersAndReflectInUrl(
     GOALS_OBJECTIVES_FILTER_KEY(recipientId),
-    [],
-    GOALS_OBJECTIVES_VALID_TOPICS
+    []
   );
 
   const possibleGrants = recipient.grants;

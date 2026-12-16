@@ -23,7 +23,7 @@ import ResourcesAssociatedWithTopics from '../../widgets/ResourcesAssociatedWith
 import ResourcesDashboardOverview from '../../widgets/ResourcesDashboardOverview';
 import ResourceUse from '../../widgets/ResourceUse';
 import { showFilterWithMyRegions } from '../regionHelpers';
-import { RESOURCES_DASHBOARD_FILTER_CONFIG, RESOURCES_DASHBOARD_VALID_TOPICS } from './constants';
+import { RESOURCES_DASHBOARD_FILTER_CONFIG } from './constants';
 import './index.scss';
 
 const defaultDate = formatDateRange({
@@ -84,11 +84,7 @@ function ResourcesDashboardContent() {
     REGIONAL_RESOURCE_DASHBOARD_FILTER_KEY,
     true,
     additionalDefaultFilters,
-    RESOURCES_DASHBOARD_FILTER_CONFIG,
-    undefined,
-    undefined,
-    undefined,
-    RESOURCES_DASHBOARD_VALID_TOPICS
+    RESOURCES_DASHBOARD_FILTER_CONFIG
   );
 
   const { reportIds } = resourcesData;
