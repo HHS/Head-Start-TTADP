@@ -2,15 +2,17 @@
 
 // Fails when `yarn npm audit` reports an advisory that is not listed in the package's
 // `yarn-audit-known-issues` file. Run from the package root (repository root or `frontend/`).
+// Audits production dependencies by default; pass `--environment all` to include devDependencies
+// (the backend deploys them).
 
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  YARN_NPM_AUDIT_ARGS,
-  YARN_NPM_AUDIT_COMMAND,
   advisoryKey,
+  buildYarnNpmAuditArgs,
   parseYarnNpmAudit,
+  yarnNpmAuditCommand,
 } = require('./security-findings/yarn-npm-audit');
 
 /* eslint-disable no-console */
@@ -40,17 +42,19 @@ function readKnownIssues(issuesFile = ISSUES_FILE) {
 
 // Yarn exits 1 both when it finds advisories and when the audit itself fails (registry outage,
 // auth error). Only trust a non-zero exit when the output contains advisory rows.
-function runAudit(spawn = spawnSync) {
-  const result = spawn('yarn', YARN_NPM_AUDIT_ARGS, {
+function runAudit(spawn = spawnSync, { environment } = {}) {
+  const auditArgs = buildYarnNpmAuditArgs({ environment });
+  const auditCommand = yarnNpmAuditCommand({ environment });
+  const result = spawn('yarn', auditArgs, {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });
   if (result.error) {
-    throw new Error(`Unable to run "${YARN_NPM_AUDIT_COMMAND}": ${result.error.message}`);
+    throw new Error(`Unable to run "${auditCommand}": ${result.error.message}`);
   }
   if (result.signal || (result.status !== 0 && result.status !== 1)) {
     throw new Error(
-      `"${YARN_NPM_AUDIT_COMMAND}" did not complete (signal: ${result.signal || 'none'}, status: ${result.status}):\n${result.stdout || ''}${result.stderr || ''}`
+      `"${auditCommand}" did not complete (signal: ${result.signal || 'none'}, status: ${result.status}):\n${result.stdout || ''}${result.stderr || ''}`
     );
   }
 
@@ -63,7 +67,7 @@ function runAudit(spawn = spawnSync) {
 
   if (result.status !== 0 && advisories.length === 0) {
     throw new Error(
-      `"${YARN_NPM_AUDIT_COMMAND}" exited with status ${result.status} without reporting advisories:\n${result.stdout || ''}${result.stderr || ''}`
+      `"${auditCommand}" exited with status ${result.status} without reporting advisories:\n${result.stdout || ''}${result.stderr || ''}`
     );
   }
 
@@ -83,9 +87,22 @@ function formatIssue({ advisory, version }) {
   return `${subject} vulnerable: ${advisory.vulnerableVersions}${via}\n    ${advisory.title} ${advisory.url || ''}`.trimEnd();
 }
 
-function main({ spawn = spawnSync, issuesFile = ISSUES_FILE } = {}) {
+// Reads `--environment <value>` from the command line; returns undefined when it is absent.
+function parseEnvironmentArg(argv) {
+  const index = argv.indexOf('--environment');
+  if (index === -1) {
+    return undefined;
+  }
+  const value = argv[index + 1];
+  if (!value || value.startsWith('--')) {
+    throw new Error('--environment requires a value');
+  }
+  return value;
+}
+
+function main({ spawn = spawnSync, issuesFile = ISSUES_FILE, environment } = {}) {
   console.log(`Checking for issues in "${path.basename(process.cwd())}/"`);
-  const currentIssues = runAudit(spawn);
+  const currentIssues = runAudit(spawn, { environment });
   const knownIssues = readKnownIssues(issuesFile);
 
   if (currentIssues.size === 0) {
@@ -96,7 +113,9 @@ function main({ spawn = spawnSync, issuesFile = ISSUES_FILE } = {}) {
   console.log(`Found ${currentIssues.size} current issues.`);
   console.info(`Skipping ${knownIssues.size} known issues (${[...knownIssues.keys()].join(', ')})`);
   const unknownIssues = findUnknownIssues(knownIssues, currentIssues);
-  console.info(`To update the ignore list, run '${YARN_NPM_AUDIT_COMMAND} > ${issuesFile}'`);
+  console.info(
+    `To update the ignore list, run '${yarnNpmAuditCommand({ environment })} > ${issuesFile}'`
+  );
   console.info('---------------------');
   console.error(`Found ${unknownIssues.length} issues\n`);
   unknownIssues.forEach((issue) => {
@@ -107,7 +126,7 @@ function main({ spawn = spawnSync, issuesFile = ISSUES_FILE } = {}) {
 
 if (require.main === module) {
   try {
-    process.exitCode = main();
+    process.exitCode = main({ environment: parseEnvironmentArg(process.argv.slice(2)) });
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
@@ -120,6 +139,7 @@ module.exports = {
   formatIssue,
   indexAdvisories,
   main,
+  parseEnvironmentArg,
   readKnownIssues,
   runAudit,
 };

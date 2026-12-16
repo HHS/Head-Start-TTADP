@@ -9,4 +9,12 @@ applications:
   buildpacks:
     - ((buildpack))
   command: ((command))
+  # The process config pushes the repository root, so the nodejs-buildpack installs the root
+  # package.json with Yarn 4, devDependencies included. Skip the browser downloads that test-only
+  # packages (puppeteer, chromedriver) run at install time.
+  env:
+    PUPPETEER_SKIP_DOWNLOAD: "true"
+    CHROMEDRIVER_SKIP_DOWNLOAD: "true"
+    # Limit Yarn's parallel unpacking so staging stays within memory (see manifest.yml).
+    YARN_TASK_POOL_CONCURRENCY: "2"
   services: ((bound_services))

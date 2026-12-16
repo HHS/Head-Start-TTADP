@@ -22,7 +22,6 @@ import FilterParticipantsSelect from './FilterParticipantsSelect';
 import FilterPopulationSelect from './FilterPopulationSelect';
 import FilterPriorityIndicator from './FilterPriorityIndicator';
 import FilterProgramType from './FilterProgramType';
-import FilterReasonSelect from './FilterReasonSelect';
 import FilterRegionalSelect from './FilterRegionSelect';
 import FilterSingleOrMultiRecipientsSelect, {
   mapDisplayValue,
@@ -254,21 +253,6 @@ export const deliveryMethodFilter = {
   renderInput: (id, condition, query, onApplyQuery) => (
     <FilterDeliveryMethod
       inputId={`deliveryMethod-${condition}-${id}`}
-      onApply={onApplyQuery}
-      query={query}
-    />
-  ),
-};
-
-export const reasonsFilter = {
-  id: 'reason',
-  display: 'Reasons',
-  conditions: FILTER_CONDITIONS,
-  defaultValues: EMPTY_MULTI_SELECT,
-  displayQuery: handleArrayQuery,
-  renderInput: (id, condition, query, onApplyQuery) => (
-    <FilterReasonSelect
-      inputId={`reason-${condition}-${id}`}
       onApply={onApplyQuery}
       query={query}
     />

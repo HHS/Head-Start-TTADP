@@ -6,19 +6,37 @@
 //
 // Yarn prints the registry response as-is, so this module is the single place that knows its shape.
 
-const YARN_NPM_AUDIT_ARGS = [
-  'npm',
-  'audit',
-  '--recursive',
-  '--environment',
-  'production',
-  '--no-deprecations',
-  '--severity',
-  'low',
-  '--json',
-];
+// `environment` is a `yarn npm audit --environment` value: `production` (the default) or `all`.
+// The backend deploys its devDependencies (Yarn 4 has no production-only install), so it audits
+// `all`; the frontend ships only its built bundle and audits `production`.
+const AUDIT_ENVIRONMENTS = ['production', 'all'];
 
-const YARN_NPM_AUDIT_COMMAND = `yarn ${YARN_NPM_AUDIT_ARGS.join(' ')}`;
+function buildYarnNpmAuditArgs({ environment = 'production' } = {}) {
+  if (!AUDIT_ENVIRONMENTS.includes(environment)) {
+    throw new Error(
+      `Unsupported audit environment "${environment}"; use one of: ${AUDIT_ENVIRONMENTS.join(', ')}`
+    );
+  }
+  return [
+    'npm',
+    'audit',
+    '--recursive',
+    '--environment',
+    environment,
+    '--no-deprecations',
+    '--severity',
+    'low',
+    '--json',
+  ];
+}
+
+function yarnNpmAuditCommand(options) {
+  return `yarn ${buildYarnNpmAuditArgs(options).join(' ')}`;
+}
+
+const YARN_NPM_AUDIT_ARGS = buildYarnNpmAuditArgs();
+
+const YARN_NPM_AUDIT_COMMAND = yarnNpmAuditCommand();
 
 // GitHub advisory IDs look like GHSA-xxxx-xxxx-xxxx; match loosely so a format tweak doesn't drop IDs.
 const GHSA_PATTERN = /GHSA(?:-[0-9a-z]+)+/i;
@@ -129,11 +147,14 @@ function advisoryKey(advisory, version) {
 }
 
 module.exports = {
+  AUDIT_ENVIRONMENTS,
   YARN_NPM_AUDIT_ARGS,
   YARN_NPM_AUDIT_COMMAND,
   advisoryKey,
+  buildYarnNpmAuditArgs,
   extractGhsa,
   formatDependent,
   normalizeAuditRow,
   parseYarnNpmAudit,
+  yarnNpmAuditCommand,
 };
