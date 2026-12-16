@@ -10,6 +10,14 @@ describe('RichTextContent', () => {
     expect(container.querySelector('.ttahub-rich-text')).not.toBeInTheDocument();
   });
 
+  it('keeps line breaks in plain text', () => {
+    const value = 'Line one\nLine two\n\nLine three';
+    const { container } = render(<RichTextContent value={value} />);
+    const span = container.querySelector('span');
+    expect(span.textContent).toBe(value);
+    expect(span).toHaveClass('text-pre-wrap');
+  });
+
   it('renders saved HTML with lists, labeled', () => {
     render(
       <RichTextContent

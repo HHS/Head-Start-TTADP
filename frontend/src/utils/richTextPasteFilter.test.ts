@@ -1,4 +1,5 @@
-import { convertFromRaw, convertToRaw, EditorState } from 'draft-js';
+import { convertFromRaw, convertToRaw, EditorState, Modifier } from 'draft-js';
+import draftToHtml from 'draftjs-to-html';
 import { filterPastedContent } from './richTextPasteFilter';
 
 const contentFrom = (lines: string[], styles: string[] = []) =>
@@ -30,7 +31,7 @@ const blocksOf = (state: EditorState) =>
 
 describe('filterPastedContent', () => {
   it.each([
-    ['Word "Symbol" bullet (U+F0B7)', '\tFirst item'],
+    ['Word "Symbol" bullet (U+F0B7)', '\uF0B7\tFirst item'],
     ['middle dot', '· First item'],
     ['bullet', '•First item'],
     ['dash from a text file', '- First item'],
@@ -83,6 +84,62 @@ describe('filterPastedContent', () => {
       { text: 'Parent', type: 'unordered-list-item', depth: 0 },
       { text: 'Child', type: 'unordered-list-item', depth: 1 },
     ]);
+  });
+
+  it('turns Word level-3 bullets (U+F0A7) into third-level list items', () => {
+    const { previous, next } = paste(['· Parent', 'o Child', '\uF0A7\tGrandchild']);
+    expect(blocksOf(filterPastedContent(previous, next))).toEqual([
+      { text: 'Parent', type: 'unordered-list-item', depth: 0 },
+      { text: 'Child', type: 'unordered-list-item', depth: 1 },
+      { text: 'Grandchild', type: 'unordered-list-item', depth: 2 },
+    ]);
+  });
+
+  it('nests lettered items under numbers and roman numerals under letters', () => {
+    const { previous, next } = paste(['1. Goal', 'a. Sub-step', 'i. Detail']);
+    const filtered = filterPastedContent(previous, next);
+    expect(blocksOf(filtered)).toEqual([
+      { text: 'Goal', type: 'ordered-list-item', depth: 0 },
+      { text: 'Sub-step', type: 'ordered-list-item', depth: 1 },
+      { text: 'Detail', type: 'ordered-list-item', depth: 2 },
+    ]);
+    const html = draftToHtml(convertToRaw(filtered.getCurrentContent()));
+    expect(html.match(/<ol>/g)).toHaveLength(3);
+  });
+
+  describe('cursor position', () => {
+    // pastes into "Hello world" the way Draft does, with the cursor at the given offset
+    const pasteAt = (offset: number, lines: string[]) => {
+      const start = EditorState.createWithContent(contentFrom(['Hello world']));
+      const cursor = start.getSelection().merge({ anchorOffset: offset, focusOffset: offset });
+      const previous = EditorState.acceptSelection(start, cursor);
+      const content = Modifier.replaceWithFragment(
+        previous.getCurrentContent(),
+        cursor,
+        contentFrom(lines).getBlockMap()
+      );
+      const next = EditorState.push(previous, content, 'insert-fragment');
+      const filtered = filterPastedContent(previous, next);
+      const selection = filtered.getSelection();
+      const block = filtered.getCurrentContent().getBlockForKey(selection.getAnchorKey());
+      return { selection, text: block.getText() };
+    };
+
+    it.each([
+      ['at the end of a line', 11, 'two'],
+      ['in the middle of a line', 5, 'two world'],
+    ])('stays right after the pasted text when pasting %s', (_label, offset, text) => {
+      const result = pasteAt(offset, [' one', '2. two']);
+      expect(result.text).toBe(text);
+      expect(result.selection.getAnchorOffset()).toBe(3);
+      expect(result.selection.getFocusOffset()).toBe(3);
+    });
+
+    it('does not move when no prefix was removed', () => {
+      const result = pasteAt(5, [' one', 'two']);
+      expect(result.text).toBe('two world');
+      expect(result.selection.getAnchorOffset()).toBe(3);
+    });
   });
 
   it('leaves ordinary pasted text alone', () => {

@@ -40,7 +40,12 @@ export default function RichTextContent({
   }
 
   if (typeof value === 'number' || isPlainText(value)) {
-    return <span data-text="true">{value}</span>;
+    // older plain-text values use newlines for line breaks; keep them visible
+    return (
+      <span className="text-pre-wrap" data-text="true">
+        {value}
+      </span>
+    );
   }
 
   const classes = ['ttahub-rich-text', className].filter(Boolean).join(' ');

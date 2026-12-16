@@ -15,20 +15,23 @@ import { filterEditorState } from 'draftjs-filters';
 export const PASTE_BLOCK_TEXT_RULES = [
   // Not covered by the library defaults: Word's private-use "Symbol" bullet
   // (U+F0B7), small squares, and markdown-ish "- "/"* " from text files.
-  { test: '^(|▪)\\s*', type: 'unordered-list-item', depth: 0 },
+  // Private-use characters are invisible in most editors, so write them as escapes.
+  { test: '^(\uF0B7|▪)\\s*', type: 'unordered-list-item', depth: 0 },
   { test: '^[-*][ \t]', type: 'unordered-list-item', depth: 0 },
   // Copied from draftjs-filters' built-in BLOCK_PREFIX_RULES, which aren't exported
   // and are replaced as soon as custom rules are passed.
   { test: '^(· |•\t|•|📷 |\t| \t)', type: 'unordered-list-item', depth: 0 },
   { test: '^(◦|o |o\t)', type: 'unordered-list-item', depth: 1 },
-  { test: '^(§ |\t|◾)', type: 'unordered-list-item', depth: 2 },
+  { test: '^(§ |\uF0A7\t|◾)', type: 'unordered-list-item', depth: 2 },
   // the library's default only matches 0-19; match any number so long lists convert fully
   { test: '^\\d+\\.[ \t]', type: 'ordered-list-item', depth: 0 },
   {
     test: '^x{0,1}(i|ii|iii|iv|v|vi|vii|viii|ix|x)\\.[ \t]',
     type: 'ordered-list-item',
-    depth: 1,
+    depth: 2,
   },
+  // after the roman numerals, so "i.", "v." and "x." are read as numerals
+  { test: '^[a-z]\\.[ \t]', type: 'ordered-list-item', depth: 1 },
 ];
 
 // Matches the editor toolbar in RichEditor.js.
@@ -69,23 +72,32 @@ export const filterPastedContent = (
   }
 
   const filteredState = filterEditorState(PASTE_FILTER_CONFIG, nextState);
-  if (!previousState) {
-    return filteredState;
-  }
-
-  const previousContent = previousState.getCurrentContent();
+  const previousContent = previousState?.getCurrentContent();
+  const nextContent = nextState.getCurrentContent();
   const filteredContent = filteredState.getCurrentContent();
   // Draft keeps the same block object for every block the paste didn't touch
   const isUntouched = (key: string) =>
-    previousContent.getBlockForKey(key) === nextState.getCurrentContent().getBlockForKey(key);
+    previousContent?.getBlockForKey(key) === nextContent.getBlockForKey(key);
 
-  const blockMap = nextState
-    .getCurrentContent()
+  const blockMap = nextContent
     .getBlockMap()
     .filter((_block, key) => isUntouched(key) || filteredContent.getBlockMap().has(key))
     .map((block, key) => (isUntouched(key) ? block : filteredContent.getBlockForKey(key)));
 
+  // The library only moves the cursor when its block was removed. When a list prefix
+  // was stripped from the cursor's block, move the cursor back by the same amount.
+  let selection = filteredState.getSelection();
+  const cursorKey = selection.getAnchorKey();
+  const pastedBlock = nextContent.getBlockForKey(cursorKey);
+  const filteredBlock = blockMap.get(cursorKey);
+  if (selection === nextState.getSelection() && pastedBlock && filteredBlock) {
+    const removed = pastedBlock.getLength() - filteredBlock.getLength();
+    const offset = Math.max(0, selection.getAnchorOffset() - removed);
+    selection = selection.merge({ anchorOffset: offset, focusOffset: offset });
+  }
+
   return EditorState.set(filteredState, {
     currentContent: filteredContent.merge({ blockMap }),
+    selection,
   });
 };
