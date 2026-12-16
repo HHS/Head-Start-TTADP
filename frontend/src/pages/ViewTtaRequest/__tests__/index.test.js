@@ -1013,6 +1013,8 @@ describe('ViewTtaRequest', () => {
       status: 'awaiting_approval',
       reviewer: { ...REVIEWER, name: 'Monica Geller' },
       assignedStaff: [STAFF[1]],
+      // the COR the reviewer sent it to, who is the only one who can approve it
+      approvers: [{ id: 1, userId: COR.id, status: null, user: COR }],
       notes: [
         creatorSubmission(1, null),
         {
@@ -1047,6 +1049,15 @@ describe('ViewTtaRequest', () => {
     });
 
     it('shows the approval as pending from the COR it was sent to', async () => {
+      fetchMock.get(URL, AWAITING_REQUEST);
+      renderView({}, COR);
+
+      expect(await screen.findByText('Approval status')).toBeVisible();
+      expect(screen.getByText('Pending approval')).toBeVisible();
+      expect(screen.getByText(/from Chandler Bing, COR/)).toBeVisible();
+    });
+
+    it('does not let a COR in the region approve a request sent to another COR', async () => {
       fetchMock.get(URL, {
         ...AWAITING_REQUEST,
         approvers: [
@@ -1060,9 +1071,11 @@ describe('ViewTtaRequest', () => {
       });
       renderView({}, COR);
 
-      expect(await screen.findByText('Approval status')).toBeVisible();
-      expect(screen.getByText('Pending approval')).toBeVisible();
-      expect(screen.getByText(/from Joey Tribiano, COR/)).toBeVisible();
+      expect(await screen.findByRole('heading', { name: 'Goal and context' })).toBeVisible();
+      expect(screen.queryByLabelText('Choose approval status')).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/is asking for a review of this TTA request/)
+      ).not.toBeInTheDocument();
     });
 
     it('shows everything on the request read only, with its notes', async () => {

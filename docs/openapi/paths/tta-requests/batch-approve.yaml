@@ -1,0 +1,41 @@
+put:
+  tags:
+    - tta request
+  summary: Approve several TTA requests at once
+  description: >-
+    The COR's batch approval from the active TTA requests table. Every request
+    must be awaiting approval with the user as its assigned primary or backup
+    COR, who can still approve in its region; if any one is not, or cannot be
+    approved, none of them are. Each request is approved as a single approval
+    would approve it, without a note.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          type: object
+          required:
+            - ids
+          properties:
+            ids:
+              type: array
+              minItems: 1
+              uniqueItems: true
+              items:
+                type: integer
+              description: IDs of the TTA requests to approve
+  responses:
+    '200':
+      description: The approved TTA requests, in ID order
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: '../../index.yaml#/components/schemas/ttaRequest'
+    '400':
+      description: Malformed body, or a request has no grants to approve, or its goal template is not a curated one for the request's region
+    '403':
+      description: A request is not awaiting approval, the user is not its assigned approver, or they have no primary or backup COR permission in its region
+    '404':
+      description: A TTA request was not found

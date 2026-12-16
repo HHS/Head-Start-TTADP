@@ -277,14 +277,36 @@ describe('TtaRequest policy', () => {
       ...draft,
       reviewerId: 2,
       status: TTA_REQUEST_STATUSES.AWAITING_APPROVAL,
+      approvers: [{ userId: 4 }],
     };
 
     it.each([
       ['primary', SCOPES.APPROVE_TTA_REQUESTS],
       ['backup', SCOPES.BACKUP_APPROVE_TTA_REQUESTS],
-    ])('is true for a %s COR in the region', (_label, scopeId) => {
+    ])('is true for the assigned %s COR in the region', (_label, scopeId) => {
       const policy = new TtaRequest(createUser({ id: 4, scopeIds: [scopeId] }), 1, awaiting);
       expect(policy.canApprove()).toBe(true);
+    });
+
+    it.each([
+      ['primary', SCOPES.APPROVE_TTA_REQUESTS],
+      ['backup', SCOPES.BACKUP_APPROVE_TTA_REQUESTS],
+    ])(
+      'is false for a %s COR in the region who is not assigned, and logs the attempt',
+      (_label, scopeId) => {
+        const policy = new TtaRequest(createUser({ id: 5, scopeIds: [scopeId] }), 1, awaiting);
+        expect(policy.canApprove()).toBe(false);
+        expect(auditLogger.warn).toHaveBeenCalled();
+      }
+    );
+
+    it('is false when the request has no approver', () => {
+      const policy = new TtaRequest(
+        createUser({ id: 4, scopeIds: [SCOPES.APPROVE_TTA_REQUESTS] }),
+        1,
+        { ...awaiting, approvers: [] }
+      );
+      expect(policy.canApprove()).toBe(false);
     });
 
     it('is false for a COR in another region, and logs the attempt', () => {

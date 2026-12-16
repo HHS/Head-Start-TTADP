@@ -15,6 +15,7 @@ import getSafeReferrerPath from './lib/safeReferrerPath';
 import { auditLogger, logger, requestLogger } from './logger';
 import { getAccessToken, getMissingLoginState, getUserInfo } from './middleware/authMiddleware';
 import { getPublicJwk } from './middleware/jwkKeyManager';
+import rejectSmugglingVectors from './middleware/rejectSmugglingVectors';
 import sanitizeUrlParams from './middleware/sanitizeUrlParams';
 import sessionMiddleware from './middleware/sessionMiddleware';
 import { registerEventListener } from './processHandler';
@@ -67,6 +68,11 @@ const serveIndex = (req, res) => {
 };
 
 app.use(requestLogger);
+
+// Defense in depth against HTTP request smuggling (CWE-444). Runs before body
+// parsing so a malformed shape is rejected before anything reads the body.
+app.use(rejectSmugglingVectors);
+
 app.use(express.json({ limit: '2MB' }));
 app.use(express.urlencoded({ extended: true }));
 

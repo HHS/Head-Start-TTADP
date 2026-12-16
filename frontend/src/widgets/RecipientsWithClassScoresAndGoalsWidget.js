@@ -264,7 +264,7 @@ function RecipientsWithClassScoresAndGoalsWidget({ data, parentLoading }) {
             </Dropdown>
           </div>
         </div>
-        <div className="ttahub-recipients-with-ohs-standard-fei-goal---recipient-cards padding-top-3">
+        <div className="ttahub-recipients-with-ohs-standard-fei-goal---recipient-cards padding-top-3 position-relative z-0">
           <div className="display-flex flex-align-center margin-bottom-3 margin-left-3">
             <Checkbox
               label="Select all"
