@@ -26,8 +26,16 @@ export type SaveFeedbackSurveyInput = {
   responses: SurveyAnswerInput[];
   userId: number;
   regionId?: number | null;
-  userRoles?: string[];
   timestamp?: string;
+};
+
+// A claimed submission's answers, waiting to be saved; holds nothing that identifies the user
+export type FeedbackSurveyAnswersToSave = {
+  surveyId: number;
+  pageId: string;
+  regionId: number | null;
+  submittedAt: string;
+  responses: SurveyAnswerInput[];
 };
 
 type SortBy = 'submittedAt' | 'pageId' | 'regionId' | 'response';
@@ -39,7 +47,6 @@ export type FeedbackSurveyFilters = {
   response?: ResponseValue;
   q?: string;
   regionId?: number;
-  userRole?: string;
   submittedFrom?: string;
   submittedTo?: string;
 };
@@ -57,7 +64,6 @@ export type FeedbackSurveySummary = {
   byMonth: { month: string; yes: number; no: number }[];
   filterOptions: {
     regionIds: number[];
-    userRoles: string[];
   };
 };
 
@@ -69,9 +75,10 @@ export type GetFeedbackSurveysResult = {
 /**
  * Loads the survey a submission is for and confirms it is currently showing,
  * and that the answers cover exactly the survey's questions.
- * Holds a shared lock on the survey until the submission's transaction ends, so an admin
- * closing or reopening it (FOR UPDATE), or the nightly expiry, waits for the answers to commit
- * instead of answers being saved after the survey closed.
+ * Holds a shared lock on the survey until the claim's transaction ends, so an admin closing or
+ * reopening it (FOR UPDATE), or the nightly expiry, waits for the completion to commit. The
+ * answers follow in their own transaction, so they can land just after a close; they were
+ * accepted while the survey was open.
  */
 async function getSurveyForSubmission(surveyId: number, responses: SurveyAnswerInput[]) {
   const today = todayDateOnly();
@@ -108,8 +115,15 @@ async function getSurveyForSubmission(surveyId: number, responses: SurveyAnswerI
   return survey;
 }
 
-export async function saveFeedbackSurvey(feedbackData: SaveFeedbackSurveyInput) {
-  const { surveyId, responses, timestamp, userId, regionId, userRoles } = feedbackData;
+/**
+ * First step of a submission, run in the request's transaction: confirms the survey is open and
+ * the answers fit it, and claims the user's one completion. Rejects a second submission with a
+ * 409. Returns the answers for saveFeedbackSurveyAnswers to save once this transaction commits.
+ */
+export async function claimFeedbackSurveyCompletion(
+  feedbackData: SaveFeedbackSurveyInput
+): Promise<FeedbackSurveyAnswersToSave> {
+  const { surveyId, responses, timestamp, userId, regionId } = feedbackData;
 
   const survey = await getSurveyForSubmission(surveyId, responses);
   const completedAt = timestamp ? new Date(timestamp) : new Date();
@@ -118,8 +132,9 @@ export async function saveFeedbackSurvey(feedbackData: SaveFeedbackSurveyInput) 
     ? moment(timestamp).tz('America/New_York').format('YYYY-MM-DD')
     : todayDateOnly();
 
-  // Claim the user's one completion before writing answers, so a retry or a second tab can't
-  // record the survey twice. The unique (userId, surveyId) index makes this safe under concurrency.
+  // Claim the user's one completion before the answers are saved, so a retry or a second tab
+  // can't record the survey twice. The unique (userId, surveyId) index makes this safe under
+  // concurrency.
   const [, claimed] = await FeedbackSurveyCompletion.findOrCreate({
     where: { surveyId: survey.id, userId },
     defaults: { surveyId: survey.id, pageId: survey.pageId, userId, completedAt },
@@ -129,48 +144,68 @@ export async function saveFeedbackSurvey(feedbackData: SaveFeedbackSurveyInput) 
   }
 
   let normalizedRegionId = regionId ?? null;
-  let normalizedUserRoles = Array.isArray(userRoles) ? userRoles.filter(Boolean) : [];
-
-  if (normalizedRegionId === null || normalizedUserRoles.length === 0) {
-    const user = await db.User.findByPk(userId, {
-      attributes: ['homeRegionId'],
-      include: [
-        {
-          model: db.Role,
-          as: 'roles',
-          attributes: ['name', 'fullName'],
-          through: { attributes: [] },
-        },
-      ],
-    });
-
-    normalizedRegionId = normalizedRegionId ?? user?.homeRegionId ?? null;
-    if (normalizedUserRoles.length === 0) {
-      normalizedUserRoles = (user?.roles || [])
-        .map((role) => role.fullName || role.name)
-        .filter(Boolean);
-    }
+  if (normalizedRegionId === null) {
+    const user = await db.User.findByPk(userId, { attributes: ['homeRegionId'] });
+    normalizedRegionId = user?.homeRegionId ?? null;
   }
 
-  const feedback = await FeedbackSurvey.bulkCreate(
-    responses.map(({ questionId, response, comment }) => ({
-      pageId: survey.pageId,
-      surveyId: survey.id,
-      questionId,
-      response,
-      regionId: normalizedRegionId,
-      userRoles: normalizedUserRoles,
-      comment: comment || '',
-      submittedAt,
-    })),
-    // With LOG_QUERIES on, this insert would be logged next to the completion's insert
-    { logging: false }
-  );
+  return {
+    surveyId: survey.id,
+    pageId: survey.pageId,
+    regionId: normalizedRegionId,
+    submittedAt,
+    responses,
+  };
+}
 
-  // No answer ids, region, or roles here: logged next to the request, they would identify the user
-  logger.info('Survey feedback submitted', { surveyId: survey.id, answerCount: feedback.length });
+/**
+ * Second step of a submission, run once the completion's transaction has committed: saves the
+ * anonymous answers in a transaction of their own, so no database data (such as a shared
+ * Postgres xmin) ties them to the user's completion. Must not be called inside another
+ * transaction. If the answers can't be saved, the user's completion is removed so they can
+ * answer again, and the error is rethrown.
+ */
+export async function saveFeedbackSurveyAnswers(
+  answers: FeedbackSurveyAnswersToSave,
+  userId: number
+) {
+  const { surveyId, pageId, regionId, submittedAt, responses } = answers;
 
-  return { survey, feedback };
+  let feedback;
+  try {
+    // An explicit transaction, so these queries never join a transaction still set in CLS
+    feedback = await db.sequelize.transaction((transaction) =>
+      FeedbackSurvey.bulkCreate(
+        responses.map(({ questionId, response, comment }) => ({
+          pageId,
+          surveyId,
+          questionId,
+          response,
+          regionId,
+          comment: comment || '',
+          submittedAt,
+        })),
+        // With LOG_QUERIES on, this insert would be logged next to the completion's insert
+        { transaction, logging: false }
+      )
+    );
+  } catch (error) {
+    try {
+      await db.sequelize.transaction((transaction) =>
+        FeedbackSurveyCompletion.destroy({ where: { surveyId, userId }, transaction })
+      );
+    } catch {
+      logger.error('Unable to release feedback survey completion after a failed save', {
+        surveyId,
+      });
+    }
+    throw error;
+  }
+
+  // No answer ids or region here: logged next to the request, they would identify the user
+  logger.info('Survey feedback submitted', { surveyId, answerCount: feedback.length });
+
+  return feedback;
 }
 
 type FeedbackSurveyWhere = WhereOptions & Record<string | symbol, unknown>;
@@ -179,7 +214,7 @@ type FeedbackSurveyWhere = WhereOptions & Record<string | symbol, unknown>;
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (match) => `\\${match}`);
 
 function buildFeedbackSurveyWhere(filters: FeedbackSurveyFilters): FeedbackSurveyWhere {
-  const { pageId, surveyId, response, q, regionId, userRole, submittedFrom, submittedTo } = filters;
+  const { pageId, surveyId, response, q, regionId, submittedFrom, submittedTo } = filters;
   const where: FeedbackSurveyWhere = {};
 
   if (pageId) {
@@ -196,10 +231,6 @@ function buildFeedbackSurveyWhere(filters: FeedbackSurveyFilters): FeedbackSurve
 
   if (regionId !== undefined) {
     where.regionId = regionId;
-  }
-
-  if (userRole) {
-    where.userRoles = { [Op.contains]: [userRole] };
   }
 
   if (q) {
@@ -248,7 +279,7 @@ export async function getFeedbackSurveys(
 
 /**
  * Aggregates for the admin responses page: yes/no totals and monthly counts for the
- * current filters, plus the region and role values that can be filtered on.
+ * current filters, plus the region values that can be filtered on.
  */
 export async function getFeedbackSurveySummary(
   filters: FeedbackSurveyFilters = {}
@@ -256,7 +287,7 @@ export async function getFeedbackSurveySummary(
   const where = buildFeedbackSurveyWhere(filters);
   const month = fn('to_char', col('submittedAt'), 'YYYY-MM');
 
-  const [byMonthRows, regionRows, roleRows] = await Promise.all([
+  const [byMonthRows, regionRows] = await Promise.all([
     FeedbackSurvey.findAll({
       attributes: [[month, 'month'], 'response', [fn('COUNT', col('id')), 'count']],
       where,
@@ -270,10 +301,6 @@ export async function getFeedbackSurveySummary(
       order: [[col('regionId'), 'ASC']],
       raw: true,
     }) as Promise<{ regionId: number }[]>,
-    FeedbackSurvey.findAll({
-      attributes: [[fn('unnest', col('userRoles')), 'role']],
-      raw: true,
-    }) as Promise<{ role: string }[]>,
   ]);
 
   const totals = { yes: 0, no: 0 };
@@ -292,9 +319,6 @@ export async function getFeedbackSurveySummary(
     byMonth: [...months.values()],
     filterOptions: {
       regionIds: regionRows.map(({ regionId }) => regionId),
-      userRoles: [...new Set(roleRows.map(({ role }) => role).filter(Boolean))].sort((a, b) =>
-        a.localeCompare(b)
-      ),
     },
   };
 }
@@ -332,7 +356,6 @@ export async function getFeedbackSurveysCsv(
     sanitizeCsvRecord({
       Submitted: row.submittedAt,
       Region: row.regionId ? `Region ${row.regionId}` : '',
-      'User roles': (row.userRoles || []).join(', '),
       'Page ID': row.pageId,
       Question: row.question?.questionText || '',
       Response: row.response === 'yes' ? 'Yes' : 'No',
@@ -344,8 +367,6 @@ export async function getFeedbackSurveysCsv(
     header: true,
     quoted: true,
     quoted_empty: true,
-    columns: ['Submitted', 'Region', 'User roles', 'Page ID', 'Question', 'Response', 'Comment'],
+    columns: ['Submitted', 'Region', 'Page ID', 'Question', 'Response', 'Comment'],
   });
 }
-
-export default saveFeedbackSurvey;

@@ -12,7 +12,6 @@ get:
     - $ref: './responses-filters.yaml#/response'
     - $ref: './responses-filters.yaml#/q'
     - $ref: './responses-filters.yaml#/regionId'
-    - $ref: './responses-filters.yaml#/userRole'
     - $ref: './responses-filters.yaml#/submittedFrom'
     - $ref: './responses-filters.yaml#/submittedTo'
     - in: query
@@ -73,10 +72,6 @@ get:
                     regionId:
                       type: integer
                       nullable: true
-                    userRoles:
-                      type: array
-                      items:
-                        type: string
                     response:
                       type: string
                       enum: [yes, no]

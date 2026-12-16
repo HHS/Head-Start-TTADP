@@ -35,7 +35,6 @@ const DEFAULT_FILTERS: FeedbackResponseFilters = {
   pageId: '',
   response: '',
   regionId: '',
-  userRole: '',
   submittedFrom: '',
   submittedTo: '',
 };
@@ -46,7 +45,7 @@ const EMPTY_PAGE: FeedbackResponsePage = { rows: [], total: 0 };
 const EMPTY_SUMMARY: FeedbackResponseSummary = {
   totals: { yes: 0, no: 0 },
   byMonth: [],
-  filterOptions: { regionIds: [], userRoles: [] },
+  filterOptions: { regionIds: [] },
 };
 const EMPTY_DEFINITIONS: SurveyDefinitionList = { active: [], closed: [], pages: {} };
 
@@ -121,7 +120,6 @@ export default function Responses() {
     { label: 'Page', value: filters.pageId && pageLabel(definitions.pages, filters.pageId) },
     { label: 'Response', value: filters.response && formatResponse(filters.response) },
     { label: 'Region', value: filters.regionId && `Region ${filters.regionId}` },
-    { label: 'User role', value: filters.userRole },
     { label: 'Submitted (from)', value: filters.submittedFrom },
     { label: 'Submitted (to)', value: filters.submittedTo },
     { label: 'Result count', value: String(page.total) },
@@ -201,7 +199,6 @@ export default function Responses() {
           surveyOptions={surveyOptions}
           pageOptions={pageOptions}
           regionIds={summary.filterOptions.regionIds}
-          userRoles={summary.filterOptions.userRoles}
           onChange={onFilterChange}
         />
 

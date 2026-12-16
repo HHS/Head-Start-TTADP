@@ -42,7 +42,6 @@ export interface FeedbackResponseFilters {
   pageId: string;
   response: '' | SurveyResponseValue;
   regionId: string;
-  userRole: string;
   submittedFrom: string;
   submittedTo: string;
 }
@@ -54,12 +53,11 @@ export interface FeedbackResponseSort {
   sortDir: 'asc' | 'desc';
 }
 
-// Answers are anonymous: a random id and only the submission date (YYYY-MM-DD)
+// Answers are anonymous: a random id, no user or roles, and only the submission date (YYYY-MM-DD)
 export interface FeedbackResponseRow {
   id: string;
   submittedAt: string;
   regionId: number | null;
-  userRoles: string[];
   pageId: string;
   response: SurveyResponseValue;
   comment: string | null;
@@ -77,6 +75,5 @@ export interface FeedbackResponseSummary {
   byMonth: { month: string; yes: number; no: number }[];
   filterOptions: {
     regionIds: number[];
-    userRoles: string[];
   };
 }

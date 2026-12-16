@@ -10,7 +10,6 @@ get:
     - $ref: './responses-filters.yaml#/response'
     - $ref: './responses-filters.yaml#/q'
     - $ref: './responses-filters.yaml#/regionId'
-    - $ref: './responses-filters.yaml#/userRole'
     - $ref: './responses-filters.yaml#/submittedFrom'
     - $ref: './responses-filters.yaml#/submittedTo'
   responses:
@@ -47,10 +46,6 @@ get:
                     type: array
                     items:
                       type: integer
-                  userRoles:
-                    type: array
-                    items:
-                      type: string
     400:
       description: Invalid query parameter
     403:

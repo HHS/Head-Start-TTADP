@@ -62,7 +62,6 @@ export default function ResponsesTable({
         <thead>
           <tr>
             {SORTABLE_COLUMNS.map(({ name, displayName }) => header(name, displayName))}
-            <th scope="col">User roles</th>
             {header('pageId', 'Page')}
             <th scope="col">Question</th>
             {header('response', 'Response')}
@@ -74,7 +73,6 @@ export default function ResponsesTable({
             <tr key={row.id}>
               <td data-label="Submitted">{formatSubmittedDate(row.submittedAt)}</td>
               <td data-label="Region">{formatRegion(row.regionId)}</td>
-              <td data-label="User roles">{row.userRoles?.length ? row.userRoles.join(', ') : '--'}</td>
               <td data-label="Page">{row.pageId}</td>
               <td data-label="Question">{row.question?.questionText || '--'}</td>
               <td data-label="Response">{formatResponse(row.response)}</td>

@@ -64,7 +64,9 @@ describe('seedFeedbackSurveysCLI', () => {
       expect(rowsInserted).toBe(3);
       const surveys = await FeedbackSurveyDefinition.findAll({ where: { id: surveyIds } });
       expect(surveys.length).toBe(surveyIds.length);
-      surveys.forEach((survey) => expect(survey.status).toBe('closed'));
+      for (const survey of surveys) {
+        expect(survey.status).toBe('closed');
+      }
       expect(await FeedbackSurvey.count({ where: { surveyId: surveyIds } })).toBe(3);
     } finally {
       // Cascades to questions and responses

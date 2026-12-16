@@ -515,7 +515,6 @@ class FeedbackSurveys{
  * pageId : varchar(255)
  * response : enum
  * submittedAt : date
- * userRoles : varchar(255)[] : (ARRAY[]::character varying[])::character varying(255)[]
  comment : text
  regionId : integer
 }

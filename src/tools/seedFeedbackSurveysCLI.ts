@@ -29,15 +29,9 @@ type SeedOptions = {
   rowsPerMonth: number;
 };
 
-type RoleRow = {
-  name?: string;
-  fullName?: string;
-};
-
 type UserSeedRow = {
   id: number;
   homeRegionId?: number | null;
-  roles?: RoleRow[];
 };
 
 function randomItem<T>(items: T[]): T {
@@ -78,24 +72,15 @@ async function seedFeedbackSurveys({ months, rowsPerMonth }: SeedOptions = getOp
   }
 
   const { sequelize } = db;
-  const { User, FeedbackSurvey, FeedbackSurveyDefinition, FeedbackSurveyQuestion, Role } =
+  const { User, FeedbackSurvey, FeedbackSurveyDefinition, FeedbackSurveyQuestion } =
     sequelize.models;
 
-  if (!User || !FeedbackSurvey || !FeedbackSurveyDefinition || !FeedbackSurveyQuestion || !Role) {
+  if (!User || !FeedbackSurvey || !FeedbackSurveyDefinition || !FeedbackSurveyQuestion) {
     throw new Error('Cannot seed feedback surveys: required models are not loaded.');
   }
 
   const users = (await User.findAll({
     attributes: ['id', 'homeRegionId'],
-    include: [
-      {
-        model: Role,
-        as: 'roles',
-        attributes: ['name', 'fullName'],
-        through: { attributes: [] },
-        required: false,
-      },
-    ],
     limit: 200,
     order: [['id', 'ASC']],
   })) as UserSeedRow[];
@@ -143,13 +128,9 @@ async function seedFeedbackSurveys({ months, rowsPerMonth }: SeedOptions = getOp
         const user = randomItem(users);
         const survey = randomItem(surveys);
         const response = Math.random() < 0.7 ? 'yes' : 'no';
-        const roleNames = (user.roles || [])
-          .map((role) => role.fullName || role.name)
-          .filter(Boolean) as string[];
 
         return {
           regionId: user.homeRegionId || null,
-          userRoles: roleNames,
           pageId: survey.pageId,
           surveyId: survey.id,
           questionId: survey.questionId,

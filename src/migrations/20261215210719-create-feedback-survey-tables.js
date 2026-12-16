@@ -71,8 +71,9 @@ module.exports = {
         transaction,
       });
 
-      // One row per answered question. Answers are anonymous: they carry no user, no sequential
-      // id, and only the submission date, so they can't be lined up with FeedbackSurveyCompletions.
+      // One row per answered question. Answers are anonymous: they carry no user, no roles, no
+      // sequential id, and only the submission date, and are saved in a different transaction
+      // from the user's FeedbackSurveyCompletion, so the two can't be lined up.
       await queryInterface.createTable(
         'FeedbackSurveys',
         {
@@ -97,11 +98,6 @@ module.exports = {
             onDelete: 'CASCADE',
           },
           regionId: { type: Sequelize.INTEGER, allowNull: true },
-          userRoles: {
-            type: Sequelize.ARRAY(Sequelize.STRING),
-            allowNull: false,
-            defaultValue: [],
-          },
           pageId: { type: Sequelize.STRING, allowNull: false },
           response: { type: Sequelize.ENUM('yes', 'no'), allowNull: false },
           comment: { type: Sequelize.TEXT, allowNull: true },

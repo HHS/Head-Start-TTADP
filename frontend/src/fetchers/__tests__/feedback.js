@@ -10,7 +10,7 @@ describe('feedback fetchers', () => {
 
   describe('submitSurveyFeedback', () => {
     it('posts feedback to the survey endpoint', async () => {
-      const payload = { success: true, feedbackIds: [101] };
+      const payload = { success: true };
       fetchMock.post(join('/', 'api', 'feedback', 'survey'), payload);
 
       const response = await submitSurveyFeedback({

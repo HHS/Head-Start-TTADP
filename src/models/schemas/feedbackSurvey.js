@@ -60,7 +60,6 @@ const feedbackSurveyResponsesQuerySchema = Joi.object({
   response: Joi.string().valid('yes', 'no'),
   q: Joi.string().trim().max(200),
   regionId: Joi.number().integer().positive(),
-  userRole: Joi.string().trim().max(200),
   submittedFrom: calendarDate.label('submittedFrom'),
   submittedTo: calendarDate.label('submittedTo'),
   sortBy: Joi.string()

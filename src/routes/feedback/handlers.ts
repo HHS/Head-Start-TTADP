@@ -3,7 +3,11 @@ import httpCodes from 'http-codes';
 import handleErrors from '../../lib/apiErrorHandler';
 import { respondWithServiceError } from '../../lib/serviceError';
 import { currentUserId } from '../../services/currentUser';
-import saveFeedbackSurveyService, { type SurveyAnswerInput } from '../../services/feedbackSurvey';
+import {
+  claimFeedbackSurveyCompletion,
+  type SurveyAnswerInput,
+  saveFeedbackSurveyAnswers,
+} from '../../services/feedbackSurvey';
 import { getActiveSurveyForPage } from '../../services/feedbackSurveyDefinitions';
 import { respondOnceCommitted } from '../transactionWrapper';
 
@@ -23,15 +27,21 @@ export async function submitSurveyFeedback(req: Request, res: Response) {
     // Submission time is always set server-side so clients cannot skew survey analytics
     const submittedAt = new Date().toISOString();
 
-    // Also records the user's completion; rejects a second submission with a 409
-    await saveFeedbackSurveyService({
+    // Records the user's completion; rejects a second submission with a 409
+    const answers = await claimFeedbackSurveyCompletion({
       surveyId,
       responses,
       timestamp: submittedAt,
       userId,
     });
 
-    return respondOnceCommitted(req, () => res.status(httpCodes.CREATED).json({ success: true }));
+    // The answers are saved in their own transaction once the completion has committed, so
+    // nothing in the database ties them to the user. A failure there is handled by
+    // transactionWrapper, after saveFeedbackSurveyAnswers has released the completion.
+    return await respondOnceCommitted(req, async () => {
+      await saveFeedbackSurveyAnswers(answers, userId);
+      res.status(httpCodes.CREATED).json({ success: true });
+    });
   } catch (error) {
     if (respondWithServiceError(res, error)) {
       return;

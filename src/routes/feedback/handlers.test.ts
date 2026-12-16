@@ -1,6 +1,9 @@
 import handleErrors from '../../lib/apiErrorHandler';
 import { currentUserId } from '../../services/currentUser';
-import saveFeedbackSurveyService from '../../services/feedbackSurvey';
+import {
+  claimFeedbackSurveyCompletion,
+  saveFeedbackSurveyAnswers,
+} from '../../services/feedbackSurvey';
 import {
   getActiveSurveyForPage,
   surveyRequestError,
@@ -18,7 +21,8 @@ jest.mock('../../services/feedbackSurveyDefinitions', () => {
   };
 });
 
-const saveFeedbackSurveyServiceMock = saveFeedbackSurveyService as jest.Mock;
+const claimMock = claimFeedbackSurveyCompletion as jest.Mock;
+const saveAnswersMock = saveFeedbackSurveyAnswers as jest.Mock;
 const getActiveSurveyForPageMock = getActiveSurveyForPage as jest.Mock;
 const currentUserIdMock = currentUserId as jest.Mock;
 const handleErrorsMock = handleErrors as jest.Mock;
@@ -43,35 +47,39 @@ describe('Feedback handlers', () => {
     ],
   };
 
+  const claimedAnswers = {
+    surveyId: 3,
+    pageId: 'qa-dashboard',
+    regionId: 1,
+    submittedAt: '2026-12-16',
+    responses: validBody.responses,
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
     currentUserIdMock.mockResolvedValue(7);
+    claimMock.mockResolvedValue(claimedAnswers);
+    saveAnswersMock.mockResolvedValue([]);
   });
 
   describe('submitSurveyFeedback', () => {
-    it('saves answers, marks the survey complete, and returns 201', async () => {
-      saveFeedbackSurveyServiceMock.mockResolvedValue({
-        survey: { id: 3, pageId: 'qa-dashboard' },
-        feedback: [{ id: 100 }, { id: 101 }],
-      });
-
+    it('claims the completion, saves the answers, and returns 201', async () => {
       const { response, status, json } = mockResponse();
       await invokeSubmitSurveyFeedback({ body: validBody }, response);
 
-      expect(saveFeedbackSurveyServiceMock).toHaveBeenCalledWith({
+      expect(claimMock).toHaveBeenCalledWith({
         surveyId: 3,
         responses: validBody.responses,
         timestamp: expect.any(String),
         userId: 7,
       });
+      expect(saveAnswersMock).toHaveBeenCalledWith(claimedAnswers, 7);
       expect(status).toHaveBeenCalledWith(201);
       expect(json).toHaveBeenCalledWith({ success: true });
     });
 
     it('returns the domain error status when the survey is not active', async () => {
-      saveFeedbackSurveyServiceMock.mockRejectedValue(
-        surveyRequestError('Survey is not currently active', 410)
-      );
+      claimMock.mockRejectedValue(surveyRequestError('Survey is not currently active', 410));
 
       const { response, status, json } = mockResponse();
       await invokeSubmitSurveyFeedback({ body: validBody }, response);
@@ -82,7 +90,7 @@ describe('Feedback handlers', () => {
     });
 
     it('returns 409 when the user already answered the survey', async () => {
-      saveFeedbackSurveyServiceMock.mockRejectedValue(
+      claimMock.mockRejectedValue(
         surveyRequestError('You have already answered this survey', 409)
       );
 
@@ -91,11 +99,12 @@ describe('Feedback handlers', () => {
 
       expect(status).toHaveBeenCalledWith(409);
       expect(json).toHaveBeenCalledWith({ error: 'You have already answered this survey' });
+      expect(saveAnswersMock).not.toHaveBeenCalled();
     });
 
     it('delegates unexpected errors to handleErrors', async () => {
       const error = new Error('db down');
-      saveFeedbackSurveyServiceMock.mockRejectedValue(error);
+      claimMock.mockRejectedValue(error);
 
       const request = { body: validBody };
       const { response } = mockResponse();
@@ -104,18 +113,30 @@ describe('Feedback handlers', () => {
       expect(handleErrorsMock).toHaveBeenCalledWith(request, response, error, expect.any(Object));
     });
 
-    it('responds only once the transaction has committed', async () => {
-      saveFeedbackSurveyServiceMock.mockResolvedValue({ survey: { id: 3 }, feedback: [] });
+    it('delegates a failed answer save to handleErrors', async () => {
+      const error = new Error('insert failed');
+      saveAnswersMock.mockRejectedValue(error);
 
+      const request = { body: validBody };
+      const { response, status } = mockResponse();
+      await invokeSubmitSurveyFeedback(request, response);
+
+      expect(status).not.toHaveBeenCalledWith(201);
+      expect(handleErrorsMock).toHaveBeenCalledWith(request, response, error, expect.any(Object));
+    });
+
+    it('saves the answers and responds only once the completion has committed', async () => {
       const request: Record<string, unknown> = { body: validBody, inTransactionWrapper: true };
       const { response, status, json } = mockResponse();
       await invokeSubmitSurveyFeedback(request, response);
 
+      expect(saveAnswersMock).not.toHaveBeenCalled();
       expect(status).not.toHaveBeenCalled();
-      const callbacks = request.transactionCommittedCallbacks as (() => void)[];
+      const callbacks = request.transactionCommittedCallbacks as (() => Promise<void>)[];
       expect(callbacks).toHaveLength(1);
 
-      callbacks[0]();
+      await callbacks[0]();
+      expect(saveAnswersMock).toHaveBeenCalledWith(claimedAnswers, 7);
       expect(status).toHaveBeenCalledWith(201);
       expect(json).toHaveBeenCalledWith({ success: true });
     });

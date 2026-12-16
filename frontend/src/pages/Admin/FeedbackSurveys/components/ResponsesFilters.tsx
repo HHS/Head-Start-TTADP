@@ -12,7 +12,6 @@ interface ResponsesFiltersProps {
   surveyOptions: Option[];
   pageOptions: Option[];
   regionIds: number[];
-  userRoles: string[];
   onChange: (name: keyof FeedbackResponseFilters, value: string) => void;
 }
 
@@ -23,7 +22,6 @@ export default function ResponsesFilters({
   surveyOptions,
   pageOptions,
   regionIds,
-  userRoles,
   onChange,
 }: ResponsesFiltersProps) {
   const handleChange = (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -73,17 +71,6 @@ export default function ResponsesFilters({
           <option value="">All</option>
           {regionIds.map((regionId) => (
             <option key={regionId} value={String(regionId)}>{`Region ${regionId}`}</option>
-          ))}
-        </Select>
-      </Grid>
-      <Grid {...COLUMN}>
-        <Label htmlFor="feedback-user-role">User role</Label>
-        <Select id="feedback-user-role" name="userRole" value={filters.userRole} onChange={handleChange}>
-          <option value="">All</option>
-          {userRoles.map((role) => (
-            <option key={role} value={role}>
-              {role}
-            </option>
           ))}
         </Select>
       </Grid>

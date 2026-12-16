@@ -39,11 +39,6 @@ regionId:
   name: regionId
   schema:
     type: integer
-userRole:
-  in: query
-  name: userRole
-  schema:
-    type: string
 submittedFrom:
   in: query
   name: submittedFrom

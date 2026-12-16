@@ -32,16 +32,17 @@ export function onTransactionCommitted(req, callback) {
 /**
  * Sends a write's response only once the request's transaction has committed, so a client
  * that reads again right away sees the write, and never gets a success for a write that
- * then failed to commit. Responds immediately when called outside transactionWrapper.
+ * then failed to commit. Responds immediately when called outside transactionWrapper, and
+ * returns what respond returns so the caller can await it.
  * @param {object} req
- * @param {() => void} respond
+ * @param {() => (void | Promise<void>)} respond
  */
 export function respondOnceCommitted(req, respond) {
   if (req?.inTransactionWrapper) {
     onTransactionCommitted(req, respond);
-    return;
+    return undefined;
   }
-  respond();
+  return respond();
 }
 
 export default function transactionWrapper(

@@ -30,11 +30,6 @@ export default (sequelize, DataTypes) => {
         type: DataTypes.INTEGER,
         allowNull: true,
       },
-      userRoles: {
-        type: DataTypes.ARRAY(DataTypes.STRING),
-        allowNull: false,
-        defaultValue: sequelize.literal('(ARRAY[]::character varying[])::character varying(255)[]'),
-      },
       pageId: {
         type: DataTypes.STRING,
         allowNull: false,

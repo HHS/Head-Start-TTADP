@@ -3,10 +3,12 @@ import { Op } from 'sequelize';
 import db from '../models';
 import { createUser } from '../testUtils';
 import {
+  claimFeedbackSurveyCompletion,
   getFeedbackSurveySummary,
   getFeedbackSurveys,
   getFeedbackSurveysCsv,
-  saveFeedbackSurvey,
+  type SaveFeedbackSurveyInput,
+  saveFeedbackSurveyAnswers,
 } from './feedbackSurvey';
 
 const {
@@ -18,6 +20,12 @@ const {
 } = db;
 
 const today = moment().tz('America/New_York');
+
+// A full submission as the route makes it: claim the completion, then save the answers
+const saveFeedbackSurvey = async (input: SaveFeedbackSurveyInput) => {
+  const answers = await claimFeedbackSurveyCompletion(input);
+  return { feedback: await saveFeedbackSurveyAnswers(answers, input.userId) };
+};
 const dateOnly = (m: moment.Moment) => m.format('YYYY-MM-DD');
 
 describe('Survey feedback service', () => {
@@ -112,7 +120,7 @@ describe('Survey feedback service', () => {
       expect(s.pageId).toBe(pageId);
       expect(s.surveyId).toBe(survey.id);
       expect(s.regionId).toBe(user.homeRegionId);
-      expect(s.userRoles).toEqual([]);
+      expect(s.get('userRoles')).toBeUndefined();
       // Date only (Eastern), and no user link, so answers stay anonymous
       expect(s.submittedAt).toBe('2026-03-12');
       expect(s.id).toMatch(/^[0-9a-f-]{36}$/);
@@ -264,32 +272,26 @@ describe('Survey feedback service', () => {
     expect(filtered.rows[0].id).toBe(feedback[1].id);
   });
 
-  it('filters feedback by regionId and userRole', async () => {
+  it('filters feedback by regionId', async () => {
     await saveFeedbackSurvey({
       surveyId: survey.id,
       responses: answers('yes', 'yes'),
       userId: user.id,
       regionId: 4,
-      userRoles: ['Grants Specialist'],
     });
     await saveFeedbackSurvey({
       surveyId: survey.id,
       responses: answers('no', 'no'),
       userId: secondUser.id,
-      regionId: 4,
-      userRoles: ['Program Specialist'],
+      regionId: 5,
     });
 
-    const filtered = await getFeedbackSurveys({
-      surveyId: survey.id,
-      regionId: 4,
-      userRole: 'Grants Specialist',
-    });
+    const filtered = await getFeedbackSurveys({ surveyId: survey.id, regionId: 4 });
 
     expect(filtered.count).toBe(2);
-    filtered.rows.forEach((row) => {
-      expect(row.userRoles).toEqual(['Grants Specialist']);
-    });
+    for (const row of filtered.rows) {
+      expect(row.regionId).toBe(4);
+    }
   });
 
   it('matches search text literally, including LIKE wildcards', async () => {
@@ -315,14 +317,12 @@ describe('Survey feedback service', () => {
       responses: answers('yes', 'no'),
       userId: user.id,
       regionId: 6,
-      userRoles: ['Summary Test Role'],
     });
     await saveFeedbackSurvey({
       surveyId: survey.id,
       responses: answers('yes', 'yes'),
       userId: secondUser.id,
       regionId: 6,
-      userRoles: ['Summary Test Role'],
     });
     await FeedbackSurvey.update(
       { submittedAt: '2026-01-15' },
@@ -336,7 +336,7 @@ describe('Survey feedback service', () => {
     expect(january).toEqual({ month: '2026-01', yes: 1, no: 1 });
     expect(summary.byMonth.reduce((sum, m) => sum + m.yes + m.no, 0)).toBe(4);
     expect(summary.filterOptions.regionIds).toContain(6);
-    expect(summary.filterOptions.userRoles).toContain('Summary Test Role');
+    expect(summary.filterOptions).not.toHaveProperty('userRoles');
 
     const noOnly = await getFeedbackSurveySummary({ surveyId: survey.id, response: 'no' });
     expect(noOnly.totals).toEqual({ yes: 0, no: 1 });
@@ -348,7 +348,6 @@ describe('Survey feedback service', () => {
       responses: answers('yes', 'no', 'Has "quotes", and commas'),
       userId: user.id,
       regionId: 3,
-      userRoles: ['Grants Specialist'],
     });
 
     const csv = await getFeedbackSurveysCsv({
@@ -359,10 +358,10 @@ describe('Survey feedback service', () => {
     const lines = csv.trim().split('\n');
 
     expect(lines[0]).toBe(
-      '"Submitted","Region","User roles","Page ID","Question","Response","Comment"'
+      '"Submitted","Region","Page ID","Question","Response","Comment"'
     );
     expect(lines).toHaveLength(3);
-    expect(lines[1]).toContain('"Region 3","Grants Specialist"');
+    expect(lines[1]).toContain(`"Region 3","${pageId}"`);
     expect(lines[1]).toContain('"First question?","Yes","Has ""quotes"", and commas"');
     expect(lines[2]).toContain('"Second question?","No",""');
   });
@@ -416,10 +415,70 @@ describe('Survey feedback service', () => {
         responses: answers('yes', 'yes'),
         userId: user.id,
       });
-      expect(bulkCreate).toHaveBeenCalledWith(expect.any(Array), { logging: false });
+      expect(bulkCreate).toHaveBeenCalledWith(
+        expect.any(Array),
+        expect.objectContaining({ logging: false })
+      );
     } finally {
       bulkCreate.mockRestore();
     }
+  });
+
+  it('saves the answers in a different transaction from the completion', async () => {
+    const { feedback } = await saveFeedbackSurvey({
+      surveyId: survey.id,
+      responses: answers('yes', 'no'),
+      userId: user.id,
+    });
+
+    // xmin is the id of the transaction that inserted a row; a shared one would link them
+    const [completionRows, answerRows] = await Promise.all([
+      FeedbackSurveyCompletion.findAll({
+        attributes: [[db.sequelize.literal('xmin::text'), 'xmin']],
+        where: { surveyId: survey.id, userId: user.id },
+        raw: true,
+      }),
+      FeedbackSurvey.findAll({
+        attributes: [[db.sequelize.literal('xmin::text'), 'xmin']],
+        where: { id: feedback.map((f) => f.id) },
+        raw: true,
+      }),
+    ]);
+
+    expect(completionRows).toHaveLength(1);
+    expect(answerRows).toHaveLength(2);
+    for (const answer of answerRows) {
+      expect(answer.xmin).not.toBe(completionRows[0].xmin);
+    }
+  });
+
+  it('releases the completion when the answers fail to save', async () => {
+    const bulkCreate = jest
+      .spyOn(FeedbackSurvey, 'bulkCreate')
+      .mockRejectedValueOnce(new Error('insert failed') as never);
+    try {
+      await expect(
+        saveFeedbackSurvey({
+          surveyId: survey.id,
+          responses: answers('yes', 'yes'),
+          userId: user.id,
+        })
+      ).rejects.toThrow('insert failed');
+    } finally {
+      bulkCreate.mockRestore();
+    }
+
+    expect(
+      await FeedbackSurveyCompletion.count({ where: { surveyId: survey.id, userId: user.id } })
+    ).toBe(0);
+
+    // So the user can answer again
+    const { feedback } = await saveFeedbackSurvey({
+      surveyId: survey.id,
+      responses: answers('no', 'no'),
+      userId: user.id,
+    });
+    expect(feedback).toHaveLength(2);
   });
 
   it('saves only one of two concurrent submissions from the same user', async () => {

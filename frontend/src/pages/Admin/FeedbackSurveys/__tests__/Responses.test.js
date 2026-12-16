@@ -40,7 +40,6 @@ const ROWS = [
   {
     id: 'a1b2c3d4-0000-4000-8000-000000000001',
     regionId: 1,
-    userRoles: ['Grants Specialist'],
     pageId: 'qa-dashboard',
     response: 'yes',
     comment: 'Great',
@@ -50,7 +49,6 @@ const ROWS = [
   {
     id: 'a1b2c3d4-0000-4000-8000-000000000002',
     regionId: null,
-    userRoles: [],
     pageId: 'activity-reports-landing',
     response: 'no',
     comment: null,
@@ -62,13 +60,13 @@ const ROWS = [
 const SUMMARY = {
   totals: { yes: 1, no: 1 },
   byMonth: [{ month: '2026-03', yes: 1, no: 1 }],
-  filterOptions: { regionIds: [1, 4], userRoles: ['Grants Specialist', 'Program Specialist'] },
+  filterOptions: { regionIds: [1, 4] },
 };
 
 const EMPTY_SUMMARY = {
   totals: { yes: 0, no: 0 },
   byMonth: [],
-  filterOptions: { regionIds: [], userRoles: [] },
+  filterOptions: { regionIds: [] },
 };
 
 const LIST_DEFAULTS = 'sortBy=submittedAt&sortDir=desc&limit=100&offset=0';
@@ -102,12 +100,12 @@ describe('Feedback survey Responses', () => {
     renderResponses();
 
     expect(await screen.findByRole('cell', { name: 'Region 1' })).toBeVisible();
-    expect(screen.getByRole('cell', { name: 'Grants Specialist' })).toBeVisible();
+    expect(screen.queryByRole('columnheader', { name: /user roles/i })).not.toBeInTheDocument();
     expect(screen.getByRole('cell', { name: 'Did you find this page helpful?' })).toBeVisible();
     expect(screen.getByText('Great')).toBeVisible();
 
     const secondRow = screen.getByRole('cell', { name: 'activity-reports-landing' }).closest('tr');
-    expect(within(secondRow).getAllByText('--')).toHaveLength(4);
+    expect(within(secondRow).getAllByText('--')).toHaveLength(3);
     expect(within(secondRow).getByText('No')).toBeVisible();
 
     expect(screen.getByRole('heading', { name: /yes and no responses$/i })).toBeVisible();
@@ -115,8 +113,7 @@ describe('Feedback survey Responses', () => {
 
     const region = screen.getByLabelText('Region');
     expect(within(region).getByRole('option', { name: 'Region 4' })).toBeInTheDocument();
-    const role = screen.getByLabelText('User role');
-    expect(within(role).getByRole('option', { name: 'Program Specialist' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('User role')).not.toBeInTheDocument();
     const pageSelect = screen.getByLabelText('Page');
     expect(within(pageSelect).getByRole('option', { name: 'QA dashboard' })).toBeInTheDocument();
     const survey = screen.getByLabelText('Survey');
