@@ -288,7 +288,9 @@
     "test-exclude/glob": "^14.0.6",
     "nyc/glob": "^14.0.6",
     "rimraf/glob": "^14.0.6",
-    "@cucumber/cucumber/glob": "^14.0.6"
+    "@cucumber/cucumber/glob": "^14.0.6",
+    "@cucumber/cucumber/semver": "^7.8.6",
+    "@rushstack/node-core-library/semver": "^7.8.6"
   },
   "jest": {
     "modulePathIgnorePatterns": [
