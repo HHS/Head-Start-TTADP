@@ -115,6 +115,8 @@ describe('ViewCommunicationForm', () => {
       'href',
       `/recipient-tta-records/${RECIPIENT_ID}/region/${REGION_ID}/communication/1/log`
     );
+    expect(screen.getByText('Supporting goals')).toBeInTheDocument();
+    expect(screen.getByText('Goal')).toBeInTheDocument();
   });
 
   it('should render the view & edit button for regional logs', async () => {
@@ -236,6 +238,7 @@ describe('ViewCommunicationForm', () => {
 
     expect(await screen.findByText('Little Lord Wigglytoes')).toBeInTheDocument();
     expect(screen.queryByText('Notes')).toBeNull();
+    expect(screen.queryByText('Supporting goals')).toBeNull();
   });
 
   it('shows error message', async () => {

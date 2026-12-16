@@ -87,6 +87,9 @@ export default function ViewRegionalCommunicationLog({ match }) {
             {log.recipients && log.recipients.map((r) => <div key={r.id}>{r.name}</div>)}
           </ReadOnlyField>
           <ReadOnlyField label="Purpose">{log.data.purpose}</ReadOnlyField>
+          <ReadOnlyField label="Supporting goals">
+            {log.data.goals && log.data.goals.map((goal) => goal.label).join(', ')}
+          </ReadOnlyField>
           {hasRichTextContent(log.data.notes) && (
             <ReadOnlyField label="Notes">{parse(log.data.notes)}</ReadOnlyField>
           )}
