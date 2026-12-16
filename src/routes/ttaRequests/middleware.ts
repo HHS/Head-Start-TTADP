@@ -120,6 +120,13 @@ export const approveTtaRequestBodySchema = Joi.object({
 });
 
 /**
+ * The approving COR approves the requests they selected at once, without a note
+ */
+export const batchApproveTtaRequestsBodySchema = Joi.object({
+  ids: Joi.array().items(Joi.number().integer().positive()).unique().min(1).required(),
+});
+
+/**
  * The list endpoints' filters come from the URL, so the regions are checked to be ids before
  * they reach a query. A query string's values arrive as strings, so these are converted, and a
  * single region is read as a list of one. Topics the lists don't filter on are dropped.
@@ -208,6 +215,19 @@ export function checkReviewTtaRequestBody(req: Request, res: Response, next: Nex
 
 export function checkApproveTtaRequestBody(req: Request, res: Response, next: NextFunction) {
   const { error, value } = approveTtaRequestBodySchema.validate(req.body, validationOptions);
+
+  if (error) {
+    const msg = `${errorMessage}: ${error.message}`;
+    auditLogger.error(msg);
+    return res.status(httpCodes.BAD_REQUEST).send(msg);
+  }
+
+  req.body = value;
+  return next();
+}
+
+export function checkBatchApproveTtaRequestsBody(req: Request, res: Response, next: NextFunction) {
+  const { error, value } = batchApproveTtaRequestsBodySchema.validate(req.body, validationOptions);
 
   if (error) {
     const msg = `${errorMessage}: ${error.message}`;

@@ -1,5 +1,5 @@
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
-import { query } from '../utils/common';
+import { actAs, api, sql } from '../utils/common';
 
 /**
  * What approving a TTA request does to its goal, scenario by scenario, as the product spec sets
@@ -54,34 +54,6 @@ let recipientId: number;
 let monitoringTemplateId: number;
 
 type Row = Record<string, unknown>;
-
-const rowsOf = async (response: Awaited<ReturnType<typeof query>>) => {
-  const [rows] = await response.json();
-  return rows as Row[];
-};
-
-const sql = async (request: APIRequestContext, command: string) =>
-  rowsOf(await query(request, command));
-
-const actAs = (page: Page, userId: number) =>
-  page.setExtraHTTPHeaders({ 'playwright-user-id': String(userId) });
-
-/** calls the API as this user, failing the test on anything but a success */
-async function api(
-  request: APIRequestContext,
-  userId: number,
-  method: 'POST' | 'PUT' | 'DELETE',
-  path: string,
-  data?: unknown
-) {
-  const response = await request.fetch(`/api/${path}`, {
-    method,
-    headers: { 'playwright-user-id': String(userId) },
-    data,
-  });
-  expect(response.ok(), `${method} ${path}: ${await response.text()}`).toBe(true);
-  return response.status() === 204 ? null : response.json();
-}
 
 /** a curated goal template of the scenario's own, so no scenario sees another's goals */
 async function createTemplate(request: APIRequestContext, scenario: string) {

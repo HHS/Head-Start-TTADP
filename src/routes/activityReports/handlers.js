@@ -20,6 +20,7 @@ import {
   programSpecialistRecipientReportApprovedNotification,
   reportApprovedNotification,
 } from '../../lib/mailer';
+import parsePositiveInteger from '../../lib/parsePositiveInteger';
 import { activityReportToCsvRecord, extractListOfGoalsAndObjectives } from '../../lib/transform';
 import validateOtherEntityObjectives from '../../lib/validateOtherEntityObjectives';
 import { auditLogger, logger } from '../../logger';
@@ -55,6 +56,7 @@ import {
   setStatus,
 } from '../../services/activityReports';
 import { currentUserId } from '../../services/currentUser';
+import { grantRegionsById } from '../../services/grant';
 import { groupsByRegion } from '../../services/groups';
 import {
   archiveApproverApprovedNotificationForUser,
@@ -317,7 +319,8 @@ export async function getLegacyReport(req, res) {
 }
 
 /**
- * Gets all goals for any number of grants for use in an activity report
+ * Gets all goals for any number of grants for use in an activity report.
+ * The caller must be able to read every region the requested grants belong to.
  *
  * @param {*} req - request
  * @param {*} res - response
@@ -325,7 +328,40 @@ export async function getLegacyReport(req, res) {
 export async function getGoals(req, res) {
   try {
     const { grantIds } = req.query;
-    const goals = await goalsForGrants(grantIds);
+
+    // Reject missing or malformed ids up front so none can slip past the region check.
+    const parsedGrantIds =
+      grantIds === undefined ? [] : [grantIds].flat().map(parsePositiveInteger);
+    if (!parsedGrantIds.length || parsedGrantIds.includes(null)) {
+      res.sendStatus(400);
+      return;
+    }
+    const uniqueGrantIds = uniq(parsedGrantIds);
+
+    // Administrators can read goals in every region (the admin Close Goals page uses this route).
+    const userId = await currentUserId(req, res);
+    if (res.headersSent) return;
+    if (!userId) {
+      res.sendStatus(401);
+      return;
+    }
+    const user = await userById(userId);
+    let readRegions = null;
+    if (!new User(user).isAdmin()) {
+      // Authorize against the regions of the grants actually requested. An unknown id is
+      // denied rather than dropped, so a mixed list never returns partial results.
+      const grants = await grantRegionsById(uniqueGrantIds);
+      readRegions = await getUserReadRegions(userId);
+      if (
+        grants.length !== uniqueGrantIds.length ||
+        !grants.every(({ regionId }) => readRegions.includes(regionId))
+      ) {
+        res.sendStatus(403);
+        return;
+      }
+    }
+
+    const goals = await goalsForGrants(uniqueGrantIds, readRegions);
     res.json(goals);
   } catch (error) {
     await handleErrors(req, res, error, logContext);

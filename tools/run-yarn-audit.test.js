@@ -2,9 +2,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { indexAdvisories, main, runAudit } = require('./run-yarn-audit');
+const { indexAdvisories, main, parseEnvironmentArg, runAudit } = require('./run-yarn-audit');
 const {
   advisoryKey,
+  buildYarnNpmAuditArgs,
   extractGhsa,
   formatDependent,
   parseYarnNpmAudit,
@@ -151,6 +152,26 @@ describe('run-yarn-audit', () => {
     fs.writeFileSync(issuesFile, `${auditLine()}\n`);
     const spawn = () => ({ ...result, stdout: auditLine(), stderr: '' });
     expect(() => main({ spawn, issuesFile })).toThrow(/did not complete/);
+  });
+
+  it('audits production dependencies unless another environment is requested', () => {
+    const spawn = jest.fn(spawnWith(''));
+
+    main({ spawn, issuesFile });
+    main({ spawn, issuesFile, environment: 'all' });
+
+    expect(spawn.mock.calls[0][1]).toEqual(expect.arrayContaining(['--environment', 'production']));
+    expect(spawn.mock.calls[1][1]).toEqual(expect.arrayContaining(['--environment', 'all']));
+  });
+
+  it('rejects unsupported audit environments', () => {
+    expect(() => buildYarnNpmAuditArgs({ environment: 'staging' })).toThrow(/Unsupported/);
+  });
+
+  it('reads --environment from the command line', () => {
+    expect(parseEnvironmentArg([])).toBeUndefined();
+    expect(parseEnvironmentArg(['--environment', 'all'])).toBe('all');
+    expect(() => parseEnvironmentArg(['--environment'])).toThrow(/requires a value/);
   });
 
   it('indexes one entry per advisory and installed version', () => {

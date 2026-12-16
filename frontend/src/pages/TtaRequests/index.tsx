@@ -1,5 +1,5 @@
 import { Grid } from '@trussworks/react-uswds';
-import React, { useContext } from 'react';
+import React, { useCallback, useContext, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import AddTtaRequestButton from '../../components/AddTtaRequestButton';
 import FilterPanel from '../../components/filter/FilterPanel';
@@ -45,6 +45,10 @@ export default function TtaRequests(): React.ReactElement {
   // like the activity reports landing page, a request can be started by anyone who can
   // write one in some region
   const canCreate = hasTtaRequestReadWrite(user);
+
+  // a COR's batch approval moves requests from the active table to the approved one
+  const [refreshKey, setRefreshKey] = useState(0);
+  const onBatchApproved = useCallback(() => setRefreshKey((key) => key + 1), []);
 
   const regionLabel = () => {
     if (defaultRegion === ADMIN_REGION || hasMultipleRegions) {
@@ -93,9 +97,19 @@ export default function TtaRequests(): React.ReactElement {
               />
             </div>
             {/* these tables span every recipient the user can see, so they name each one */}
-            <ActiveTtaRequestsTable showRecipientColumns filters={filters} canCreate={canCreate} />
+            <ActiveTtaRequestsTable
+              showRecipientColumns
+              filters={filters}
+              canCreate={canCreate}
+              refreshKey={refreshKey}
+              onBatchApproved={onBatchApproved}
+            />
             <div className="margin-top-3">
-              <ApprovedTtaRequestsTable showRecipientColumns filters={filters} />
+              <ApprovedTtaRequestsTable
+                showRecipientColumns
+                filters={filters}
+                refreshKey={refreshKey}
+              />
             </div>
           </div>
         </Grid>

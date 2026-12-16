@@ -8,6 +8,7 @@ import { nameTransactionByBase } from '../../middleware/newRelicMiddleware';
 import transactionWrapper from '../transactionWrapper';
 import {
   approveTtaRequest,
+  batchApproveTtaRequests,
   createTtaRequest,
   getApprovedTtaRequests,
   getApprovedTtaRequestsByRecipient,
@@ -23,6 +24,7 @@ import {
 } from './handlers';
 import {
   checkApproveTtaRequestBody,
+  checkBatchApproveTtaRequestsBody,
   checkCreateTtaRequestBody,
   checkReviewTtaRequestBody,
   checkSubmitTtaRequestBody,
@@ -113,6 +115,13 @@ router.put(
   checkTtaRequestIdParam,
   checkApproveTtaRequestBody,
   transactionWrapper(approveTtaRequest)
+);
+
+// batchApproveTtaRequests; before saveTtaRequest, which would take "approve" for a request id
+router.put(
+  '/approve',
+  checkBatchApproveTtaRequestsBody,
+  transactionWrapper(batchApproveTtaRequests)
 );
 
 // saveTtaRequest

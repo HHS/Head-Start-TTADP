@@ -3,8 +3,9 @@ put:
     - tta request
   summary: Approve a TTA request, or send it back to its reviewer
   description: >-
-    Available to any primary or backup COR in the request's region while the
-    request is awaiting approval. Needs action sends the request back to its
+    Available only to the primary or backup COR the reviewer sent the request
+    to, while the request is awaiting approval and they can still approve in
+    its region. Needs action sends the request back to its
     reviewer, whose review is pending again, and sets the status to submitted.
     Approved sets the status to approved and creates a goal from the request's
     goal template on each of its grants, reusing a grant's open goal from the
@@ -12,8 +13,8 @@ put:
     A reused goal that is only on Activity Reports not yet approved is taken
     over by the request, and a suspended one goes back to the status it had
     before it was suspended. The monitoring goal is never created, only linked
-    on the grants that have one. Either way the COR becomes the request's approver and their decision and
-    note are added to its notes.
+    on the grants that have one. Either way the COR's decision and note are
+    added to the request's notes.
   parameters:
     - name: ttaRequestId
       in: path
@@ -49,6 +50,6 @@ put:
     '400':
       description: Malformed ID or body, the request has no grants to approve, or its goal template is not a curated one for the request's region
     '403':
-      description: Not awaiting approval, or no primary or backup COR permission in the region
+      description: Not awaiting approval, the user is not its assigned approver, or they have no primary or backup COR permission in the region
     '404':
       description: TTA request not found

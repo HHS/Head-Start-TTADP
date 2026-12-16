@@ -76,15 +76,15 @@ Keep editing skills in `.github/skills`; the symlink exposes the same files to C
 
 ## Dependency Security
 
-CI runs `yarn deps:audit` against backend and frontend production dependencies.
+CI runs `yarn deps:audit` against all backend dependencies and the frontend's production dependencies. The backend audit includes devDependencies because cloud.gov installs them with Yarn 4, which has no production-only install, so they ship in the deployed app. The frontend ships only its built bundle.
 
 Dependabot checks the root and frontend packages each Monday. Production and development minor or patch updates are combined into one grouped pull request per package location when updates are available. Scheduled major version updates are ignored to limit pull request volume. Major security findings remain visible through GitHub alerts and the Slack digest and are handled as planned engineering work with broader regression testing.
 
 When a vulnerability can be resolved with a minor or patch update, review the Dependabot pull request and verify the normal CI suite. If remediation requires a major update, create planned engineering work, review the migration guidance, and run tests for the affected behavior before merging. Continue tracking the finding through the GitHub alert and Slack digest until it is resolved.
 
-`yarn deps:audit` runs `tools/run-yarn-audit.js` in the repository root and in `frontend/`. The script runs `yarn npm audit --recursive --environment production --no-deprecations --severity low --json` and fails on any advisory that is not listed in that package's `yarn-audit-known-issues` file. Entries are matched by advisory (GHSA ID), package, and installed version, so a new advisory for an already-listed package version still fails. The script also fails when the audit itself fails (for example, a registry or network error) instead of treating empty output as a clean result.
+`yarn deps:audit` runs `tools/run-yarn-audit.js --environment all` in the repository root and `tools/run-yarn-audit.js` in `frontend/`. The script runs `yarn npm audit --recursive --environment <all|production> --no-deprecations --severity low --json` (production when `--environment` is not given) and fails on any advisory that is not listed in that package's `yarn-audit-known-issues` file. Entries are matched by advisory (GHSA ID), package, and installed version, so a new advisory for an already-listed package version still fails. The script also fails when the audit itself fails (for example, a registry or network error) instead of treating empty output as a clean result.
 
-If a production finding cannot be fixed immediately, assess whether it is reachable and document the temporary exception in the applicable `yarn-audit-known-issues` file by adding that advisory's line from the `yarn npm audit` output above. Then run `yarn security:sca:baseline` and `yarn security:sca:pending` so the SCA baselines and `security/dependencies/pending-observations.json` record it (see [security/README.md](../../security/README.md)). Do not baseline a finding solely to make CI pass; remove the exception after remediation.
+If a finding cannot be fixed immediately, assess whether it is reachable and document the temporary exception in the applicable `yarn-audit-known-issues` file by adding that advisory's line from the `yarn npm audit` output above. Then run `yarn security:sca:baseline` and `yarn security:sca:pending` so the SCA baselines and `security/dependencies/pending-observations.json` record it (see [security/README.md](../../security/README.md)). Do not baseline a finding solely to make CI pass; remove the exception after remediation.
 
 ## Precommit hooks
 

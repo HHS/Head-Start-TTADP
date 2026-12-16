@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { auditLogger } from '../../logger';
 import {
   checkApproveTtaRequestBody,
+  checkBatchApproveTtaRequestsBody,
   checkCreateTtaRequestBody,
   checkReviewTtaRequestBody,
   checkSubmitTtaRequestBody,
@@ -266,6 +267,32 @@ describe('TTA request body middleware', () => {
 
     it.each([{}, { status: 'rejected' }, { status: 'approved', note: 5 }])('rejects %j', (body) => {
       const { status, next } = run(checkApproveTtaRequestBody, body);
+      expect(status).toHaveBeenCalledWith(400);
+      expect(next).not.toHaveBeenCalled();
+      expect(auditLogger.error).toHaveBeenCalled();
+    });
+  });
+
+  describe('checkBatchApproveTtaRequestsBody', () => {
+    it('accepts the selected ids, dropping a note, which batch approval has none of', () => {
+      const { req, next } = run(checkBatchApproveTtaRequestsBody, {
+        ids: [1, 2],
+        note: 'ignored',
+      });
+      expect(next).toHaveBeenCalled();
+      expect(req.body).toEqual({ ids: [1, 2] });
+    });
+
+    it.each([
+      {},
+      { ids: [] },
+      { ids: [1, 1] },
+      { ids: ['1'] },
+      { ids: [0] },
+      { ids: [1.5] },
+      { ids: 1 },
+    ])('rejects %j', (body) => {
+      const { status, next } = run(checkBatchApproveTtaRequestsBody, body);
       expect(status).toHaveBeenCalledWith(400);
       expect(next).not.toHaveBeenCalled();
       expect(auditLogger.error).toHaveBeenCalled();

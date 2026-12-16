@@ -25,6 +25,7 @@ import {
   createTtaRequest,
   getTtaRequests,
   lockTtaRequest,
+  lockTtaRequestGrants,
   reviewTtaRequest,
   submitTtaRequest,
   ttaRequestApprovingCors,
@@ -1867,6 +1868,42 @@ describe('ttaRequests service', () => {
       expect(found.creator.fullName).toBe(`${creator.name}, GS`);
       // the reviewer has no role, so it is just their name
       expect(found.reviewer.fullName).toBe(reviewer.name);
+    });
+  });
+
+  describe('lockTtaRequestGrants', () => {
+    it("holds every request's grants until the transaction ends", async () => {
+      const [first, second] = await Promise.all([
+        createTtaRequest(
+          { regionId: 1, recipientId: recipient.id, grantIds: [grantTwo.id] },
+          creator.id
+        ),
+        createTtaRequest(
+          { regionId: 1, recipientId: recipient.id, grantIds: [grantOne.id, grantTwo.id] },
+          creator.id
+        ),
+      ]);
+
+      await db.sequelize.transaction(async () => {
+        await lockTtaRequestGrants([first.id, second.id]);
+
+        // another transaction can't take either grant's lock while this one holds them
+        const lockedElsewhere = await db.sequelize.transaction(async (other) =>
+          Grant.unscoped().findAll({
+            attributes: ['id'],
+            where: { id: [grantOne.id, grantTwo.id] },
+            lock: other.LOCK.NO_KEY_UPDATE,
+            skipLocked: true,
+            transaction: other,
+          })
+        );
+        expect(lockedElsewhere).toEqual([]);
+      });
+    });
+
+    it('locks nothing when the requests have no grants', async () => {
+      const created = await createTtaRequest({ regionId: 1 }, creator.id);
+      await expect(lockTtaRequestGrants([created.id])).resolves.toBeUndefined();
     });
   });
 
