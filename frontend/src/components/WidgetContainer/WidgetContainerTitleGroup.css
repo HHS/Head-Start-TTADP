@@ -2,13 +2,65 @@
   container: ttahub-widget-title-group / inline-size;
 }
 
+.smart-hub--table-widget-title-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "title actions"
+    "slot slot"
+    "pagination pagination";
+  align-items: start;
+  column-gap: 0.5rem;
+  width: 100%;
+}
+
 .smart-hub--table-widget-heading-titles {
-  /* magic number, arrived at by trial and error */
-  width: 80%;
+  grid-area: title;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.smart-hub--table-widget-actions {
+  grid-area: actions;
+}
+
+.smart-hub--table-widget-title-slot {
+  grid-area: slot;
+  min-width: 0;
+  margin-top: 0.5rem;
+}
+
+.smart-hub--table-widget-pagination {
+  grid-area: pagination;
+  min-width: 0;
+  margin-top: 0.5rem;
 }
 
 @container ttahub-widget-title-group (min-width: 560px) {
-  .smart-hub--table-widget-heading-titles {
-    width: 100%;
+  .smart-hub--table-widget-title-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
+    grid-template-areas:
+      "title slot actions"
+      "pagination pagination pagination";
+    align-items: center;
+  }
+
+  .smart-hub--table-widget-actions {
+    align-self: start;
+  }
+
+  .smart-hub--table-widget-title-slot {
+    margin-top: 0;
+  }
+
+  .smart-hub--table-widget-pagination {
+    justify-self: end;
+    max-width: 100%;
+  }
+}
+
+@container ttahub-widget-title-group (min-width: 940px) {
+  .smart-hub--table-widget-title-layout:not(.smart-hub--table-widget-title-layout-with-menu) {
+    grid-template-areas: "title slot pagination";
   }
 }
