@@ -328,7 +328,7 @@ describe('Resource Dashboard page', () => {
   };
 
   it('restores the saved activity report page when returning', async () => {
-    const filterKey = 'regional-resources-dashboard-filters';
+    const filterKey = 'regional-resources-dashboard-filters-v2';
     const sortingKey = `${filterKey}-resource-dashboard-activity-report-sort-sorting`;
     sessionStorage.setItem(
       filterKey,
