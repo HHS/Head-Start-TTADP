@@ -22,6 +22,17 @@ Note: On Windows you will need to use `yarn add @ttahub/common@1.x.0` to update 
 
 ## Versions
 
+## 2.4.30
+
+For the Training Report resubmission and 20-day reminder notifications:
+
+- Adds `NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED_COLLABORATOR` (TR-5c) and
+  `NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED_CREATOR_POC` (TR-6c).
+- Adds `IMMEDIATE_ONLY_EMAIL_SETTING_KEYS`, the email settings that have no digest option.
+- Adds `eventName` to `NotificationMetadata`.
+- Removes `emailWhenSessionDetails20DaysPoc` and `inAppWhenSessionDetails20DaysPoc`. Regional
+  points of contact now share the `WhenSessionDetails20DaysCreatorCollaborator` settings.
+
 ## 2.4.29
 
 Adds the Training Report notification keys for TR-28 (a Training Report imported where the user is

@@ -87,8 +87,6 @@ export const DEFAULT_SETTINGS: SettingFormData = {
   inAppWhenEventDetails20DaysCreatorCollaborator: true,
   emailWhenSessionDetails20DaysCreatorCollaborator: 'never',
   inAppWhenSessionDetails20DaysCreatorCollaborator: true,
-  emailWhenSessionDetails20DaysPoc: 'never',
-  inAppWhenSessionDetails20DaysPoc: true,
   emailWhenNoSessionsCreatorCollaborator: 'never',
   inAppWhenNoSessionsCreatorCollaborator: true,
   emailWhenEventNotCompleted: 'never',

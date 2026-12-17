@@ -108,11 +108,11 @@ export const NOTIFICATION_GROUPS: { title: string; items: { id: string; label: s
       {
         id: 'WhenSessionSubmittedCollaboratorTrainingReport',
         label:
-          'Someone submits a Training Report session for approval that I am a collaborator on.',
+          "Someone submits a Training Report session for approval where I'm the creator, collaborator, or Regional point of contact.",
       },
       {
         id: 'WhenSessionReviewRequestedTrainingReport',
-        label: 'Someone submits an event session for my review.',
+        label: 'Someone submits a Training Report session for my approval.',
       },
       {
         id: 'WhenSessionChangesRequestedTrainingReport',
@@ -121,17 +121,12 @@ export const NOTIFICATION_GROUPS: { title: string; items: { id: string; label: s
       {
         id: 'WhenEventDetails20DaysCreatorCollaborator',
         label:
-          "Event details are not completed within 20 days of the event start date where I'm the Creator or Collaborator.",
+          "Event details are not completed within 20 days of the event start date where I'm the creator or collaborator.",
       },
       {
         id: 'WhenSessionDetails20DaysCreatorCollaborator',
         label:
-          "Session details are not completed within 20 days of the session start date where I'm the Creator or Collaborator.",
-      },
-      {
-        id: 'WhenSessionDetails20DaysPoc',
-        label:
-          "Session details are not completed within 20 days of the session start date where I'm the Regional point of contact.",
+          "Session details are not completed within 20 days of the session start date where I'm the creator, collaborator or Regional point of contact.",
       },
       {
         id: 'WhenNoSessionsCreatorCollaborator',
