@@ -1,3 +1,4 @@
+import { Alert } from '@trussworks/react-uswds';
 import parse from 'html-react-parser';
 import moment from 'moment';
 import PropTypes from 'prop-types';
@@ -59,10 +60,11 @@ export default function ViewCommunicationLog({ match, recipientName }) {
     return null;
   }
 
-  const editLink =
-    log.recipients.length > 1
-      ? `/communication-log/region/${regionId}/log/${log.id}/log`
-      : `/recipient-tta-records/${recipientId}/region/${regionId}/communication/${log.id}/log`;
+  const isMultiRecipient = log.recipients.length > 1;
+
+  const editLink = isMultiRecipient
+    ? `/communication-log/region/${regionId}/log/${log.id}/log`
+    : `/recipient-tta-records/${recipientId}/region/${regionId}/communication/${log.id}/log`;
 
   return (
     <>
@@ -73,7 +75,16 @@ export default function ViewCommunicationLog({ match, recipientName }) {
         <BackLink to={`/recipient-tta-records/${recipientId}/region/${regionId}/communication`}>
           Back to communication log
         </BackLink>
-        <h1 className="landing">{recipientName}</h1>
+        {isMultiRecipient && isAuthor && (
+          <Alert type="info" headingLevel="h2" className="margin-top-3">
+            You are viewing a Communication log for multiple recipients. This log can be removed or
+            edited from the <Link to="/communication-log">Regional communication log</Link> and any
+            changes made will apply to all recipients on the log.
+          </Alert>
+        )}
+        <h1 className="landing">
+          {isMultiRecipient ? `Communication log ${log.displayId}` : recipientName}
+        </h1>
         <LogLine
           authorName={log.author.name}
           communicationDate={log.data.communicationDate}
@@ -90,8 +101,17 @@ export default function ViewCommunicationLog({ match, recipientName }) {
             </Link>
           )}
           <ReadOnlyField label="Other TTA staff">
-            {log.otherStaff && log.otherStaff.map((u) => <div key={u.value}>{u.label}</div>)}
+            {log.otherStaff &&
+              log.otherStaff.length > 0 &&
+              log.otherStaff.map((u) => <div key={u.value}>{u.label}</div>)}
           </ReadOnlyField>
+          {isMultiRecipient && (
+            <ReadOnlyField label="Recipients">
+              {log.recipients.map((r) => (
+                <div key={r.id}>{r.name}</div>
+              ))}
+            </ReadOnlyField>
+          )}
           <ReadOnlyField label="Purpose">{log.data.purpose}</ReadOnlyField>
           <ReadOnlyField label="Supporting goals">
             {log.data.goals && log.data.goals.map((goal) => goal.label).join(', ')}
@@ -100,12 +120,16 @@ export default function ViewCommunicationLog({ match, recipientName }) {
             <ReadOnlyField label="Notes">{parse(log.data.notes)}</ReadOnlyField>
           )}
           <ReadOnlyField label="Result">{log.data.result}</ReadOnlyField>
-          <p className="usa-prose margin-bottom-0 text-bold">Supporting attachments</p>
-          {log.files.map((file) => (
-            <p className="usa-prose margin-top-0 margin-bottom-0">
-              <a href={file.url.url}>{file.originalFileName}</a>
-            </p>
-          ))}
+          {log.files && log.files.length > 0 && (
+            <>
+              <p className="usa-prose margin-bottom-0 text-bold">Supporting attachments</p>
+              {log.files.map((file) => (
+                <p className="usa-prose margin-top-0 margin-bottom-0" key={file.id}>
+                  <a href={file.url.url}>{file.originalFileName}</a>
+                </p>
+              ))}
+            </>
+          )}
 
           <DisplayNextSteps title="Specialist's next steps" steps={log.data.specialistNextSteps} />
 

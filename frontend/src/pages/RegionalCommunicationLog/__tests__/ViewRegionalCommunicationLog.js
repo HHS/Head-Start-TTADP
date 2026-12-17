@@ -177,6 +177,7 @@ describe('ViewRegionalCommunicationLog', () => {
         recipientNextSteps: [],
         otherStaff: [],
       },
+      otherStaff: [],
     };
 
     const url = `${communicationLogUrl}/region/${REGION_ID}/log/${LOG_ID}`;
@@ -189,5 +190,6 @@ describe('ViewRegionalCommunicationLog', () => {
     expect(await screen.findByText('Ted User')).toBeInTheDocument();
     expect(screen.queryByText('Notes')).toBeNull();
     expect(screen.queryByText('Supporting goals')).toBeNull();
+    expect(screen.queryByText('Other TTA staff')).toBeNull();
   });
 });

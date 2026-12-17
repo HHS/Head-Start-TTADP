@@ -117,11 +117,19 @@ describe('ViewCommunicationForm', () => {
     );
     expect(screen.getByText('Supporting goals')).toBeInTheDocument();
     expect(screen.getByText('Goal')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Little Lord Wigglytoes' })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/You are viewing a Communication log for multiple recipients/i)
+    ).toBeNull();
+    expect(screen.queryByText('Recipients')).toBeNull();
   });
 
   it('should render the view & edit button for regional logs', async () => {
     const formData = {
       id: 1,
+      displayId: 'R01-CL-00001',
       recipients: [
         {
           id: 1,
@@ -192,6 +200,100 @@ describe('ViewCommunicationForm', () => {
     expect(edit).toHaveAttribute('href', '/communication-log/region/1/log/1/log');
   });
 
+  it('shows the multi-recipient banner, heading, and recipients to the author', async () => {
+    const formData = {
+      id: 1,
+      displayId: 'R01-CL-00001',
+      recipients: [
+        { id: 1, name: 'Little Lord Wigglytoes' },
+        { id: 2, name: 'Recipient Two' },
+      ],
+      userId: '1',
+      updatedAt: new Date(),
+      author: { id: 1, name: 'Ted User' },
+      data: {
+        communicationDate: '11/01/2023',
+        method: 'Phone',
+        purpose: 'Monitoring',
+        duration: '1',
+        notes: '',
+        specialistNextSteps: [],
+        recipientNextSteps: [],
+        goals: [],
+      },
+      otherStaff: [],
+      files: [],
+    };
+
+    const url = `${communicationLogUrl}/region/${REGION_ID}/log/1`;
+    fetchMock.get(url, formData);
+
+    await act(() =>
+      waitFor(() => {
+        renderTest();
+      })
+    );
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Communication log R01-CL-00001' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/You are viewing a Communication log for multiple recipients/i)
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Regional communication log' })).toHaveAttribute(
+      'href',
+      '/communication-log'
+    );
+    expect(screen.getByText('Recipients')).toBeInTheDocument();
+    expect(screen.getByText('Little Lord Wigglytoes')).toBeInTheDocument();
+    expect(screen.getByText('Recipient Two')).toBeInTheDocument();
+  });
+
+  it('shows the heading and recipients but no banner to non-authors of multi-recipient logs', async () => {
+    const formData = {
+      id: 1,
+      displayId: 'R01-CL-00001',
+      recipients: [
+        { id: 1, name: 'Little Lord Wigglytoes' },
+        { id: 2, name: 'Recipient Two' },
+      ],
+      userId: '1',
+      updatedAt: new Date(),
+      author: { id: 2, name: 'Tedwina User' },
+      data: {
+        communicationDate: '11/01/2023',
+        method: 'Phone',
+        purpose: 'Monitoring',
+        duration: '1',
+        notes: '',
+        specialistNextSteps: [],
+        recipientNextSteps: [],
+        goals: [],
+      },
+      otherStaff: [],
+      files: [],
+    };
+
+    const url = `${communicationLogUrl}/region/${REGION_ID}/log/1`;
+    fetchMock.get(url, formData);
+
+    await act(() =>
+      waitFor(() => {
+        renderTest();
+      })
+    );
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Communication log R01-CL-00001' })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/You are viewing a Communication log for multiple recipients/i)
+    ).toBeNull();
+    expect(screen.getByText('Recipients')).toBeInTheDocument();
+    expect(screen.getByText('Little Lord Wigglytoes')).toBeInTheDocument();
+    expect(screen.getByText('Recipient Two')).toBeInTheDocument();
+  });
+
   it('hides notes section when empty', async () => {
     const formData = {
       id: 1,
@@ -224,6 +326,7 @@ describe('ViewCommunicationForm', () => {
         otherStaff: [],
         goals: [],
       },
+      otherStaff: [],
       files: [],
     };
 
@@ -239,6 +342,8 @@ describe('ViewCommunicationForm', () => {
     expect(await screen.findByText('Little Lord Wigglytoes')).toBeInTheDocument();
     expect(screen.queryByText('Notes')).toBeNull();
     expect(screen.queryByText('Supporting goals')).toBeNull();
+    expect(screen.queryByText('Other TTA staff')).toBeNull();
+    expect(screen.queryByText('Supporting attachments')).toBeNull();
   });
 
   it('shows error message', async () => {
