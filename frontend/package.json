@@ -57,7 +57,7 @@
     "plotly.js": "^2.34.0",
     "plotly.js-basic-dist": "^2.34.0",
     "prop-types": "^15.7.2",
-    "query-string": "^7.0.0",
+    "query-string": "^10.0.1",
     "react": "^17.0.1",
     "react-admin": "^3.19.12",
     "react-app-polyfill": "^3.0.0",
@@ -139,7 +139,8 @@
     "@figma/code-connect/glob": "^14.0.6",
     "@ts-morph/common/minimatch": "^11.0.10",
     "test-exclude/minimatch": "^11.0.10",
-    "test-exclude/glob": "^14.0.6"
+    "test-exclude/glob": "^14.0.6",
+    "query-string": "patch:query-string@npm%3A10.0.1#~/.yarn/patches/query-string-npm-10.0.1-20fae117a4.patch"
   },
   "browserslist": {
     "production": [
@@ -178,7 +179,7 @@
     ],
     "testEnvironment": "jsdom",
     "transformIgnorePatterns": [
-      "/node_modules/(?!(?:@react-hook|@juggle|csv-parse|uuid)/)"
+      "/node_modules/(?!(?:@react-hook|@juggle|csv-parse|uuid|query-string|filter-obj|split-on-first)/)"
     ],
     "transform": {
       "^.+\\.[jt]sx?$": [
