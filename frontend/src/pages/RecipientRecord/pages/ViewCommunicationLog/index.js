@@ -76,7 +76,13 @@ export default function ViewCommunicationLog({ match, recipientName }) {
           Back to communication log
         </BackLink>
         {isMultiRecipient && isAuthor && (
-          <Alert type="info" headingLevel="h2" className="margin-top-3">
+          <Alert
+            type="info"
+            headingLevel="h2"
+            className="margin-top-3"
+            // Matches the design's line break; no USWDS max-width utility sits at this width.
+            style={{ maxWidth: '47.5rem' }}
+          >
             You are viewing a Communication log for multiple recipients. This log can be removed or
             edited from the <Link to="/communication-log">Regional communication log</Link> and any
             changes made will apply to all recipients on the log.
@@ -107,9 +113,11 @@ export default function ViewCommunicationLog({ match, recipientName }) {
           </ReadOnlyField>
           {isMultiRecipient && (
             <ReadOnlyField label="Recipients">
-              {log.recipients.map((r) => (
-                <div key={r.id}>{r.name}</div>
-              ))}
+              <div>
+                {log.recipients.map((r) => (
+                  <div key={r.id}>{r.name}</div>
+                ))}
+              </div>
             </ReadOnlyField>
           )}
           <ReadOnlyField label="Purpose">{log.data.purpose}</ReadOnlyField>
