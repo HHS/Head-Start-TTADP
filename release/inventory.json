@@ -623,7 +623,7 @@
         "type": "repositoryFile",
         "value": "deployment_config/dev_vars.yml"
       },
-      "sha256": "4638294bced9297ab15cfbf9054509e40426c5dc361d8fd3142a88dac6bf1871",
+      "sha256": "04d2d9c27512dad39596b217d0eccb190d38e8686e0d896e50cbbcd8eb8a8ef4",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0003-configuration-by-environment-variable.md"
