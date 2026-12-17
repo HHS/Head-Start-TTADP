@@ -59,9 +59,10 @@ for all list button clicks. These are separate totals, not a sequence of steps.
 The 142 users who viewed logs didn't necessarily start on the list. Don't
 divide these user counts to estimate task completion.
 
-On the QA dashboard itself, excluding subpages, GA4 showed 221 page views and
-312 button clicks. The standard report didn't reliably distinguish opening
-Filters, choosing Apply, or opening filter help. In a separate 30-minute,
+On the QA dashboard (`/dashboards/qa-dashboard`, excluding subpages), GA4
+showed 221 page views and 312 button clicks for the same period. The generic
+`button_click` event didn't reliably distinguish opening Filters, choosing
+Apply, or opening filter help. In a separate 30-minute,
 property-wide sample, all 26 scroll events reported 90% depth. That sample
 doesn't establish how often people reached individual controls.
 
@@ -72,10 +73,12 @@ doesn't establish how often people reached individual controls.
   (`ohs_user_role`, `ohs_region`), but the GA4 custom dimensions are registered
   as **User**-scoped. User-scoped dimensions only read user properties, so the
   values never reach reports. TTAHUB-6217 tracks the fix.
-- **Filter.** No event recorded filter usage. TTAHUB-6030 adds `filter_*`
-  events (open, apply, cancel, clear all, remove) with the page and filter
-  types, never the values. The GA4 event-scoped dimensions exist. The GTM tag
-  is published to Staging only until that work is released.
+- **Filter.** No event recorded which filters were used; filter buttons only
+  produced generic `button_click` events. TTAHUB-6030 adds `filter_*` events
+  (open, apply, cancel, clear all, remove) with the page and filter types,
+  never the values. The GA4 event-scoped dimensions for these events already
+  exist. The GTM tag is published to the Staging environment only until that
+  work is released.
 
 ### GA4 property settings
 
@@ -97,7 +100,7 @@ needed for explorations.
 | Option | What it adds | Limitation for the Hub |
 | --- | --- | --- |
 | **GA4 explorations on existing tracking** | Explorations by role, page and filter, compared before and after a change. No new data flow. | Needs TTAHUB-6217 and TTAHUB-6030 first. Shows counts and funnels, not a visual overlay. |
-| [New Relic Browser](https://docs.newrelic.com/docs/browser/browser-monitoring/browser-pro-features/user-actions/) | Can report clicks and scrolling separately from replay. | [Backend monitoring](../guides/observability.md#new-relic) doesn't establish that Browser is enabled or approved. Its session trace heatmap shows timing, not clicks over a page. |
+| [New Relic Browser](https://docs.newrelic.com/docs/browser/browser-monitoring/browser-pro-features/user-actions/) | Can report user actions such as clicks, without session replay. | [Backend monitoring](../guides/observability.md#new-relic) doesn't establish that Browser is enabled or approved. Its session trace heatmap shows timing, not clicks over a page. |
 | [Microsoft Clarity](https://clarity.microsoft.com/) | Visual click and scroll maps. | A new third-party service would require agency review for signed-in pages containing recipient and grant data. Masking alone doesn't remove that requirement. |
 | Self-hosted [Supermetry](https://github.com/velixio/supermetry) or [PostHog](https://posthog.com/docs/toolbar/heatmaps) | Ready-made visual reports. | Supermetry's [tracker](https://github.com/velixio/supermetry/blob/main/internal/tracker/tracker.heatmap.js) sends page URLs and click coordinates. PostHog's click map requires autocapture. Hosting also adds maintenance work. |
 | First-party aggregate counters | Shade a simplified layout using counts for a fixed set of controls, with an accessible table. | Requires implementation and review. Counts alone don't reveal paths or task success. |
@@ -110,13 +113,17 @@ Use GA4 explorations built on existing tracking, in this order:
    properties so the existing User-scoped dimensions fill in. Decide how to
    report users with more than one role.
 2. **Release filter usage events (TTAHUB-6030).** Ship the frontend change and
-   publish the GTM version with the filter tag to Live.
+   publish the GTM version with the filter tag to Live. The same GTM version
+   strips the query string from page URLs sent to GA4, because filter values
+   are stored in the URL. Also turn off "Page changes based on browser history
+   events" on the TTAHUB data stream, which otherwise sends the full URL.
 3. **Build explorations.** Once data with role and filter is collected, build GA4
    explorations for page visits by role and filter usage by page.
    Start with one Communication Logs task: opening the list, applying a filter
    and viewing a log, broken down by role. Allow for people who find a log
    without filtering. Opening a log is only a proxy for finding the intended
-   information.
+   information. Share the explorations with Design and Data Engineering;
+   explorations are private to their creator until shared.
 
 Don't add a click or scroll heatmap tool now. Revisit only if the explorations
 leave a specific, confirmed gap. Any new collection then should prefer fixed
@@ -126,13 +133,17 @@ interaction logs.
 
 ## Consequences
 
-- No new third-party service, data flow or ATO review is needed. Both
-  prerequisites use the existing GA4 and GTM setup.
+- No new third-party service or data flow is added. Both prerequisites use the
+  existing GA4 and GTM setup, so this shouldn't need a new ATO review. Confirm
+  with the ATO lead if unsure.
 - Explorations only cover data collected after TTAHUB-6217 and TTAHUB-6030 are
   live. Historical role and filter data can't be recovered. With 14-month
   retention, explorations can compare up to about 14 months of that data.
-- Keep Google signals off. Turning it on would make GA4 hide more small-group
+- Google signals stays off. Turning it on would make GA4 hide more small-group
   rows and would need its own privacy review.
+- Explorations can be exported (CSV, Google Sheets) for ad hoc analysis. If
+  Data Engineering needs raw, event-level data, GA4's BigQuery export is the
+  usual route; that is a separate decision and isn't part of this ADR.
 - Users with multiple roles are reported as one combined value unless
   TTAHUB-6217 decides otherwise.
 - We get counts and funnels, not a visual overlay of the page. If Design later
