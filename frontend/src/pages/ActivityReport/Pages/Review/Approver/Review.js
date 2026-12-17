@@ -62,7 +62,7 @@ const Review = ({
       <IndicatesRequiredField />
       {reviewItems && reviewItems.length > 0 && (
         <div className="margin-bottom-3">
-          <Accordion bordered items={reviewItems} multiselectable />
+          <Accordion bordered items={reviewItems} pages={pages} multiselectable canEdit />
         </div>
       )}
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: requires aria-label for accessibility */}

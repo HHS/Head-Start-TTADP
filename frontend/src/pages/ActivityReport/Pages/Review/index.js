@@ -69,7 +69,7 @@ const ReviewSubmit = ({
 
   const editing =
     calculatedStatus === REPORT_STATUSES.DRAFT || calculatedStatus === REPORT_STATUSES.NEEDS_ACTION;
-  const items = editing
+  const items = editing || (isApprover && !isDraft)
     ? reviewItems.map((ri) => ({
         ...ri,
         expanded: false,
