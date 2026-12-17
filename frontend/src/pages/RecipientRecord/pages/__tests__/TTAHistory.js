@@ -9,7 +9,6 @@ import { Router } from 'react-router';
 import selectEvent from 'react-select-event';
 import UserContext from '../../../../UserContext';
 import { formatDateRange } from '../../../../utils';
-import { TTA_HOURS_PROVIDED_OVER_TIME_FEATURE_FLAG } from '../constants';
 import TTAHistory from '../TTAHistory';
 
 const SESSION_KEY = 'ttahistory-filters-v2-401';
@@ -111,7 +110,7 @@ describe('Recipient Record - TTA History', () => {
   });
 
   it('places TTA hours below both activity report widgets', async () => {
-    renderTTAHistory({ flags: [TTA_HOURS_PROVIDED_OVER_TIME_FEATURE_FLAG] });
+    renderTTAHistory();
     const topics = await screen.findByRole('heading', { name: /topics in activity reports/i });
     const target = await screen.findByRole('heading', {
       name: /target populations in activity reports/i,
@@ -124,17 +123,6 @@ describe('Recipient Record - TTA History', () => {
         fetchMock.called((url) => url.startsWith('/api/widgets/ttaHoursProvidedOverTime?'))
       ).toBe(true);
     });
-  });
-
-  it('hides TTA hours and does not fetch its data without the feature flag', async () => {
-    renderTTAHistory();
-    await screen.findByRole('heading', { name: /topics in activity reports/i });
-    expect(
-      screen.queryByRole('heading', { name: 'TTA hours provided over time' })
-    ).not.toBeInTheDocument();
-    expect(
-      fetchMock.called((url) => url.startsWith('/api/widgets/ttaHoursProvidedOverTime?'))
-    ).toBe(false);
   });
 
   it('renders the activity reports table', async () => {

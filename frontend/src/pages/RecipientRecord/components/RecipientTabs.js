@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 import React from 'react';
 import TabsNav from '../../../components/TabsNav';
-import { RECIPIENT_TTA_REQUEST_FEATURE_FLAG, TTA_TIMELINE_FEATURE_FLAG } from '../pages/constants';
+import { RECIPIENT_TTA_REQUEST_FEATURE_FLAG } from '../pages/constants';
 
 export default function RecipientTabs({ region, recipientId, backLink, alert }) {
   const links = [
@@ -33,7 +33,6 @@ export default function RecipientTabs({ region, recipientId, backLink, alert }) 
     {
       to: `/recipient-tta-records/${recipientId}/region/${region}/timeline`,
       label: 'TTA Timeline',
-      featureFlag: TTA_TIMELINE_FEATURE_FLAG,
     },
   ];
 
