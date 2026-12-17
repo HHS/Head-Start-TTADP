@@ -18,7 +18,6 @@ import { withMyReports, withoutMyReports } from './myReports';
 import { withoutParticipants, withParticipants } from './participants';
 import { withoutProgramSpecialist, withProgramSpecialist } from './programSpecialist';
 import { withoutProgramTypes, withProgramTypes } from './programType';
-import { withoutReasons, withReasons } from './reasons';
 import { withoutRecipientName, withRecipientName } from './recipient';
 import { withRecipientId } from './recipientId';
 import { withoutRegion, withRegion } from './region';
@@ -65,10 +64,6 @@ export const topicToQuery = {
     in: (query, options, _userId, validTopics) => withTopics(query, options, _userId, validTopics),
     nin: (query, options, _userId, validTopics) =>
       withoutTopics(query, options, _userId, validTopics),
-  },
-  reason: {
-    in: (query, options) => withReasons(query, options),
-    nin: (query, options) => withoutReasons(query, options),
   },
   enteredByRole: {
     in: (query, options) => withEnteredByRole(query, options),
