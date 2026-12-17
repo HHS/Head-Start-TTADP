@@ -21,7 +21,6 @@ import { withOtherEntities, withoutOtherEntities } from './otherEntities';
 import { withoutParticipants, withParticipants } from './participants';
 import { withoutProgramSpecialist, withProgramSpecialist } from './programSpecialist';
 import { withoutProgramTypes, withProgramTypes } from './programType';
-import { withoutReason, withReason } from './reason';
 import { withoutRecipientName, withRecipientName } from './recipient';
 import withRecipientId from './recipientId';
 import { withoutRegion, withRegion } from './region';
@@ -106,10 +105,6 @@ export const topicToQuery = {
   },
   singleOrMultiRecipients: {
     in: (query) => withSingleOrMultiRecipients(query),
-  },
-  reason: {
-    in: (query) => withReason(query),
-    nin: (query) => withoutReason(query),
   },
   grantStatus: {
     in: (query) => withGrantStatus(query),

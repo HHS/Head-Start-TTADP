@@ -3,7 +3,7 @@ JSON: {
   "name": "Activity Report Export (flat)",
   "description": {
     "standard": "One row per Activity Report, with associated goals, objectives, topics, resources, next steps, and recipients flattened into labeled columns.",
-    "technical": "One row per approved Activity Report, scoped to the passed-in ssdi.activityReportIds. Some columns contain large raw HTML fields, and some contain correlated data for multiple grants, goals, or objectives. All dates/times are US Eastern; approved_at_local is in the report's own approval timezone."
+    "technical": "One row per approved Activity Report, scoped to the passed-in ssdi.activityReportIds. Some columns contain large raw HTML fields, and some contain correlated data for multiple grants, goals, or objectives. All dates/times are US Eastern."
   },
   "output": {
     "defaultName": "activity_report_export",
@@ -68,10 +68,7 @@ JSON: {
       { "columnName": "legacy_non_eclkc_resources", "type": "string", "nullable": true, "description": "Legacy non-ECLKC resources used." },
       { "columnName": "goals", "type": "string", "nullable": true, "description": "gid: full goal name, per line (bulky; kept at the end of the row)." },
       { "columnName": "obj_titles", "type": "string", "nullable": true, "description": "goalId.objId: full objective title, per line (bulky; kept at the end of the row)." },
-      { "columnName": "objective_tta_provided", "type": "string", "nullable": true, "description": "goalId.objId: full TTA provided (raw HTML; strip at app layer)." },
-      { "columnName": "created_at_et", "type": "timestamp", "nullable": true, "description": "Full report creation timestamp, US Eastern (for fine-grained comparison; also the precise sort key behind create_date)." },
-      { "columnName": "approved_at_et", "type": "timestamp", "nullable": true, "description": "Full report approval timestamp, US Eastern (also the precise sort key behind approved_date)." },
-      { "columnName": "approved_at_local", "type": "timestamp", "nullable": true, "description": "Full report approval timestamp in the report's own approval timezone (approvedAtTimezone); blank when not recorded." }
+      { "columnName": "objective_tta_provided", "type": "string", "nullable": true, "description": "goalId.objId: full TTA provided (raw HTML; strip at app layer)." }
     ],
     "sorting": {
       "default": [ { "name": "region", "order": "ASC" } ],
@@ -161,10 +158,9 @@ SELECT
   ar."submittedDate" submitted_date,
   ar."approvedAt"::date approved_date,
   ar."updatedAt"::date last_saved,
+  -- precise timestamps, used only as sort keys for the date columns above (not output)
   ar."createdAt"::timestamp created_at_et,
   ar."approvedAt"::timestamp approved_at_et,
-  ar."approvedAt" AT TIME ZONE ar."approvedAtTimezone" approved_at_local,
-  -- precise updatedAt, used only as the sort key for last_saved (not output)
   ar."updatedAt"::timestamp updated_at_et
 FROM "ActivityReports" ar
 LEFT JOIN "Users" u
@@ -509,11 +505,7 @@ SELECT
   -- Full free-text columns kept at the end; the short handles above cover common use
   goals,
   obj_titles,
-  objective_tta_provided,
-  -- Full ET timestamps for fine-grained comparison
-  created_at_et,
-  approved_at_et,
-  approved_at_local
+  objective_tta_provided
 FROM ars
 LEFT JOIN creators ON arid = cr_arid
 LEFT JOIN recipients ON arid = r_arid

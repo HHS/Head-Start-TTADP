@@ -691,7 +691,7 @@ describe('Regional Dashboard page', () => {
 
     // Seed the activity-reports table sort config with a stale page-2 offset
     // so the bug pre-condition is in place at mount.
-    const sessionFilterKey = 'regional-dashboard-filters-activityReports-1';
+    const sessionFilterKey = 'regional-dashboard-filters-activityReports-2';
     const sortKey = `${sessionFilterKey}-activityReportsTable-sorting`;
     window.sessionStorage.setItem(sessionFilterKey, JSON.stringify([]));
     window.sessionStorage.setItem(
