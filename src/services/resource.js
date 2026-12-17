@@ -703,6 +703,34 @@ const genericProcessEntityForResources = async (
   return getResourcesForModel(resourceTableModel, resourceTableForeignKey, entity.id, true);
 };
 
+// Links a resource to an entity. If a concurrent save has already linked it, the sourceFields of
+// both saves are kept.
+const createResourceLink = async (resourceTableModel, resourceTableForeignKey, resource) => {
+  const where = {
+    [resourceTableForeignKey]: resource[resourceTableForeignKey],
+    resourceId: resource.resourceId,
+  };
+  const { record, created } = await createOrFindExisting(
+    resourceTableModel,
+    {
+      ...where,
+      sourceFields: resource.sourceFields,
+      ...(Object.values(resourceTableModel?.rawAttributes)
+        ?.map(({ fieldName }) => fieldName)
+        .includes('onAR') && { onAR: false, onApprovedAR: false }),
+    },
+    () => resourceTableModel.findOne({ where })
+  );
+  if (created) return record;
+
+  const existingSourceFields = record.sourceFields || [];
+  const sourceFields = [...new Set([...existingSourceFields, ...(resource.sourceFields || [])])];
+  if (sourceFields.length > existingSourceFields.length) {
+    await resourceTableModel.update({ sourceFields }, { where, individualHooks: true });
+  }
+  return record;
+};
+
 // Generic sync for resources
 const genericSyncResourcesForEntity = async (
   resourceTableModel,
@@ -711,14 +739,7 @@ const genericSyncResourcesForEntity = async (
 ) =>
   Promise.all([
     ...resources.create.map(async (resource) =>
-      resourceTableModel.create({
-        [resourceTableForeignKey]: resource[resourceTableForeignKey],
-        resourceId: resource.resourceId,
-        sourceFields: resource.sourceFields,
-        ...(Object.values(resourceTableModel?.rawAttributes)
-          ?.map(({ fieldName }) => fieldName)
-          .includes('onAR') && { onAR: false, onApprovedAR: false }),
-      })
+      createResourceLink(resourceTableModel, resourceTableForeignKey, resource)
     ),
     ...resources.update.map(async (resource) =>
       resourceTableModel.update(

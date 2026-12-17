@@ -1,4 +1,5 @@
 import { Op, Transaction } from 'sequelize';
+import createOrFindExisting from '../lib/createOrFindExisting';
 import formatMonitoringCitationName from '../lib/formatMonitoringCitationName';
 import { auditLogger } from '../logger';
 import {
@@ -30,6 +31,12 @@ const trimToNull = (value) => {
 
   const trimmedValue = String(value).trim();
   return trimmedValue || null;
+};
+
+// Creates a join row, or returns the matching one if a concurrent save already created it.
+const createLink = async (model, link) => {
+  const { record } = await createOrFindExisting(model, link, () => model.findOne({ where: link }));
+  return record;
 };
 
 const cacheFiles = async (objectiveId, activityReportObjectiveId, files = []) => {
@@ -67,10 +74,7 @@ const cacheFiles = async (objectiveId, activityReportObjectiveId, files = []) =>
 
   const results = await Promise.all([
     ...newFilesIds.map(async (fileId) =>
-      ActivityReportObjectiveFile.create({
-        activityReportObjectiveId,
-        fileId,
-      })
+      createLink(ActivityReportObjectiveFile, { activityReportObjectiveId, fileId })
     ),
     removedFileIds.length > 0
       ? ActivityReportObjectiveFile.destroy({
@@ -130,10 +134,7 @@ export const cacheCourses = async (objectiveId, activityReportObjectiveId, cours
 
   return Promise.all([
     ...newCourseIds.map(async (courseId) =>
-      ActivityReportObjectiveCourse.create({
-        activityReportObjectiveId,
-        courseId,
-      })
+      createLink(ActivityReportObjectiveCourse, { activityReportObjectiveId, courseId })
     ),
     removedCourseIds.length > 0
       ? ActivityReportObjectiveCourse.destroy({
@@ -197,10 +198,7 @@ const cacheTopics = async (objectiveId, activityReportObjectiveId, topics = []) 
 
   return Promise.all([
     ...newTopicIds.map((topicId) =>
-      ActivityReportObjectiveTopic.create({
-        activityReportObjectiveId,
-        topicId,
-      })
+      createLink(ActivityReportObjectiveTopic, { activityReportObjectiveId, topicId })
     ),
     removedTopicIds.length > 0
       ? ActivityReportObjectiveTopic.destroy({
@@ -458,13 +456,7 @@ const cacheObjectiveMetadata = async (objective, reportId, metadata) => {
     raw: true,
   });
   if (!aro) {
-    aro = await ActivityReportObjective.create(
-      {
-        objectiveId,
-        activityReportId: reportId,
-      },
-      { raw: true }
-    );
+    aro = await createLink(ActivityReportObjective, { objectiveId, activityReportId: reportId });
   }
   const { id: activityReportObjectiveId } = aro;
   // Updates take longer then selects to settle in the db, as a result this update needs to be
@@ -546,25 +538,32 @@ export const cachePrompts = async (goalId, activityReportGoalId, promptResponses
     ({ goalTemplateFieldPromptId }) => !promptIds.includes(goalTemplateFieldPromptId)
   );
 
+  const updateResponse = async ({ goalTemplateFieldPromptId, response }) =>
+    ActivityReportGoalFieldResponse.update(
+      { response },
+      {
+        where: {
+          activityReportGoalId,
+          goalTemplateFieldPromptId,
+        },
+      }
+    );
+
   return Promise.all([
-    ...newPromptResponses.map(async ({ goalTemplateFieldPromptId, response }) =>
-      ActivityReportGoalFieldResponse.create({
-        activityReportGoalId,
-        goalTemplateFieldPromptId,
-        response,
-      })
-    ),
-    ...updatedPromptResponses.map(async ({ goalTemplateFieldPromptId, response }) =>
-      ActivityReportGoalFieldResponse.update(
-        { response },
-        {
-          where: {
-            activityReportGoalId,
-            goalTemplateFieldPromptId,
-          },
-        }
-      )
-    ),
+    ...newPromptResponses.map(async (promptResponse) => {
+      const { goalTemplateFieldPromptId, response } = promptResponse;
+      const { record, created } = await createOrFindExisting(
+        ActivityReportGoalFieldResponse,
+        { activityReportGoalId, goalTemplateFieldPromptId, response },
+        () =>
+          ActivityReportGoalFieldResponse.findOne({
+            where: { activityReportGoalId, goalTemplateFieldPromptId },
+          })
+      );
+      // A concurrent save created the row first, so this save's response still needs applying.
+      return created ? record : updateResponse(promptResponse);
+    }),
+    ...updatedPromptResponses.map(updateResponse),
     removedPromptResponses.length > 0
       ? ActivityReportGoalFieldResponse.destroy({
           where: {
@@ -578,54 +577,38 @@ export const cachePrompts = async (goalId, activityReportGoalId, promptResponses
 };
 
 const cacheGoalMetadata = async (goal, reportId, isActivelyBeingEditing, prompts) => {
-  // first we check to see if the activity report -> goal link already exists
-  let arg = await ActivityReportGoal.findOne({
-    where: {
-      goalId: goal.id,
-      activityReportId: reportId,
-    },
-  });
+  const link = { goalId: goal.id, activityReportId: reportId };
+  const metadata = {
+    name: goal.name,
+    status: goal.status,
+    timeframe: goal.timeframe,
+    closeSuspendReason: goal.closeSuspendReason,
+    closeSuspendContext: goal.closeSuspendContext,
+    source: goal.source,
+    isRttapa: null,
+    isActivelyEdited: isActivelyBeingEditing || false,
+  };
+  const findExistingLink = () => ActivityReportGoal.findOne({ where: link });
 
-  // if it does, then we update it with the new values
-  if (arg) {
-    const activityReportGoalId = arg.id;
-    await ActivityReportGoal.update(
-      {
-        name: goal.name,
-        status: goal.status,
-        timeframe: goal.timeframe,
-        closeSuspendReason: goal.closeSuspendReason,
-        closeSuspendContext: goal.closeSuspendContext,
-        isRttapa: null,
-        isActivelyEdited: isActivelyBeingEditing || false,
-        source: goal.source,
-      },
-      {
-        where: { id: activityReportGoalId },
-        individualHooks: true,
-      }
-    );
-  } else {
-    // otherwise, we create a new one
-    arg = await ActivityReportGoal.create(
-      {
-        goalId: goal.id,
-        activityReportId: reportId,
-        name: goal.name,
-        status: goal.status,
-        timeframe: goal.timeframe,
-        closeSuspendReason: goal.closeSuspendReason,
-        closeSuspendContext: goal.closeSuspendContext,
-        source: goal.source,
-        isRttapa: null,
-        isActivelyEdited: isActivelyBeingEditing || false,
-      },
-      {
-        individualHooks: true,
-        returning: true,
-        plain: true,
-      }
-    );
+  // first we check to see if the activity report -> goal link already exists
+  let arg = await findExistingLink();
+  let created = false;
+
+  // if it doesn't, we create a new one
+  if (!arg) {
+    ({ record: arg, created } = await createOrFindExisting(
+      ActivityReportGoal,
+      { ...link, ...metadata },
+      findExistingLink
+    ));
+  }
+
+  // if it already existed, or a concurrent save created it first, we update it with the new values
+  if (!created) {
+    await ActivityReportGoal.update(metadata, {
+      where: { id: arg.id },
+      individualHooks: true,
+    });
   }
 
   const finalPromises = [

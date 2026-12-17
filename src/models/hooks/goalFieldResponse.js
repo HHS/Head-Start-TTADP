@@ -1,4 +1,5 @@
 import { Op } from 'sequelize';
+import createOrFindExisting from '../../lib/createOrFindExisting';
 
 const autoPopulateOnAR = (sequelize, instance, options) => {
   // eslint-disable-next-line no-prototype-builtins
@@ -82,11 +83,17 @@ const syncActivityReportGoalFieldResponses = async (sequelize, instance, _option
     // Create the missing ActivityReportGoalFieldResponses.
     await Promise.all(
       argsToCreate.map(async (argId) => {
-        await sequelize.models.ActivityReportGoalFieldResponse.create({
-          goalTemplateFieldPromptId,
-          activityReportGoalId: argId,
-          response: instance.response,
-        });
+        const { ActivityReportGoalFieldResponse } = sequelize.models;
+        const where = { goalTemplateFieldPromptId, activityReportGoalId: argId };
+        const { created } = await createOrFindExisting(
+          ActivityReportGoalFieldResponse,
+          { ...where, response: instance.response },
+          () => ActivityReportGoalFieldResponse.findOne({ where })
+        );
+        // A concurrent report save created the row first, so this response still needs applying.
+        if (!created) {
+          await ActivityReportGoalFieldResponse.update({ response: instance.response }, { where });
+        }
       })
     );
 

@@ -2,6 +2,7 @@ import { REPORT_STATUSES } from '@ttahub/common';
 import { uniqBy } from 'lodash';
 import { Op, UniqueConstraintError } from 'sequelize';
 import { CREATION_METHOD, GOAL_STATUS, OBJECTIVE_STATUS } from '../constants';
+import createOrFindExisting from '../lib/createOrFindExisting';
 import orderGoalsBy from '../lib/orderGoalsBy';
 import { serviceError } from '../lib/serviceError';
 import { auditLogger } from '../logger';
@@ -568,16 +569,27 @@ export async function saveStandardGoalsForReport(goals, report) {
               // this should always be not started to capture a status change when the report is approved
               if (!newOrUpdatedGoal) {
                 const goalName = goalTemplate ? goalTemplate.templateName : goal.name || 'Goal';
-                newOrUpdatedGoal = await Goal.create(
+                const goalTemplateId = goalTemplate ? goalTemplate.id : null;
+                // A grant can only have one open goal per template. If another save (of this report
+                // or a different one) has just created it, use that goal.
+                ({ record: newOrUpdatedGoal } = await createOrFindExisting(
+                  Goal,
                   {
-                    goalTemplateId: goalTemplate ? goalTemplate.id : null,
+                    goalTemplateId,
                     createdVia: 'activityReport',
                     name: goalName,
                     grantId,
                     status: GOAL_STATUS.NOT_STARTED,
                   },
-                  { individualHooks: true }
-                );
+                  () =>
+                    Goal.findOne({
+                      where: {
+                        grantId,
+                        goalTemplateId,
+                        status: { [Op.not]: GOAL_STATUS.CLOSED },
+                      },
+                    })
+                ));
               }
 
               // Filter prompts for the grant associated with the goal.

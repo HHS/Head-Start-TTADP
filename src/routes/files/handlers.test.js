@@ -6,6 +6,8 @@ import { uploadFile } from '../../lib/s3';
 import db, {
   ActivityReport,
   ActivityReportFile,
+  ActivityReportObjective,
+  ActivityReportObjectiveFile,
   File,
   Goal,
   Grant,
@@ -346,6 +348,39 @@ describe('File Upload', () => {
           );
         });
     });
+  });
+
+  it('uses the objective link an overlapping save created first', async () => {
+    addToScanQueue.mockResolvedValue();
+    ActivityReportPolicy.mockImplementation(() => ({ canUpdate: () => true }));
+    uploadFile.mockResolvedValue({ key: 'key' });
+    const link = { activityReportId: report.id, objectiveId: objective.id };
+    const existing = await ActivityReportObjective.create(link);
+    // The other save's link isn't visible yet when the upload looks for it.
+    const findOne = jest.spyOn(ActivityReportObjective, 'findOne').mockResolvedValueOnce(null);
+
+    try {
+      const res = await request(app)
+        .post('/api/files')
+        .field('reportId', report.id)
+        .field('objectiveIds', JSON.stringify([objective.id]))
+        .attach('file', `${__dirname}/testfiles/testfile.pdf`)
+        .expect(200);
+      // the upload transaction commits after the response
+      await waitForCalls(addToScanQueue, 1);
+
+      expect(await ActivityReportObjective.count({ where: link })).toBe(1);
+      const files = await ActivityReportObjectiveFile.findAll({
+        where: { activityReportObjectiveId: existing.id },
+      });
+      expect(files.map(({ fileId }) => fileId)).toEqual([res.body[0].id]);
+    } finally {
+      findOne.mockRestore();
+      await ActivityReportObjectiveFile.destroy({
+        where: { activityReportObjectiveId: existing.id },
+      });
+      await ActivityReportObjective.destroy({ where: { id: existing.id } });
+    }
   });
 
   describe('File extension handling in S3 key generation', () => {
