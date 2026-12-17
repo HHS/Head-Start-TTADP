@@ -87,14 +87,6 @@ doesn't establish how often people reached individual controls.
 | Self-hosted [Supermetry](https://github.com/velixio/supermetry) or [PostHog](https://posthog.com/docs/toolbar/heatmaps) | Ready-made visual reports. | Supermetry's [tracker](https://github.com/velixio/supermetry/blob/main/internal/tracker/tracker.heatmap.js) sends page URLs and click coordinates. PostHog's click map requires autocapture. Hosting also adds maintenance work. |
 | First-party aggregate counters | Shade a simplified layout using counts for a fixed set of controls, with an accessible table. | Requires implementation and review. Counts alone don't reveal paths or task success. |
 
-The local proof of concept ([demo guide](../guides/heatmap-demo.md)) used
-**synthetic data only**. It counted clicks on three sample cards and recorded
-the highest quarter of panel scroll travel reached. Each submitted view counted
-once toward each threshold it crossed (25%, 50%, 75%, 100%). The denominator was
-submitted views, not unique users. It demonstrated the visualization, not real
-Hub usage. No production tracker was installed and no live GTM tags were
-changed.
-
 ## Decision
 
 Use GA4 explorations built on existing tracking, in this order:
