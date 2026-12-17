@@ -32,7 +32,7 @@ Sequelize SQL query logging is off by default. Set `LOG_QUERIES=true` to enable 
 
 Integration with [Google Analytics](https://analytics.google.com/) captures metrics such as active users, page views, and more.
 
-See [TTAHUB-6049: User interaction heatmaps](../user-interaction-heatmaps.md) for the
+See [ADR 0032: User interaction heatmaps](../adr/0032-user-interaction-heatmaps.md) for the
 click and scroll analysis, gaps in role and filter reporting, and recommended next steps.
 This is separate from the **TTA hours provided over time** heatmap, which displays
 hours of service rather than how people use the Hub.
