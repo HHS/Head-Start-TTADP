@@ -232,10 +232,6 @@ const requestFilter = (req, propName) =>
     : expressWinston.defaultRequestFilter(req, propName);
 
 const requestLogger = expressWinston.logger({
-  ignoreRoute: (req) =>
-    process.env.NODE_ENV === 'development' &&
-    process.env.HEATMAP_DEMO === 'true' &&
-    /^\/api\/heatmap-demo\/?$/i.test(req.path),
   transports: [new transports.Console()],
   format: format.combine(format.label({ label: 'REQUEST' }), formatter),
   requestFilter,

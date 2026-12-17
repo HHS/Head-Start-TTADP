@@ -2,8 +2,6 @@
   $ref: './api/activityReportByDisplay.yaml'
 '/user':
   $ref: './user.yaml'
-'/api/heatmap-demo':
-  $ref: './heatmap-demo.yaml'
 '/users/collaborators':
   $ref: './users/collaborators.yaml'
 '/users/send-verification-email':

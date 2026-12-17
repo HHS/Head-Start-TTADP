@@ -22,7 +22,6 @@ import filesRouter from './files';
 import goalsRouter from './goals';
 import goalTemplatesRouter from './goalTemplates';
 import groupsRouter from './groups';
-import heatmapDemo from './heatmapDemo';
 import monitoringRouter from './monitoring';
 import nationalCenterRouter from './nationalCenter';
 import notificationsRouter from './notifications';
@@ -59,7 +58,6 @@ const router = express.Router();
 
 router.use(httpContext.middleware);
 router.use(authMiddleware.unless({ path: [join('/api', loginPath)] }));
-router.use('/heatmap-demo', heatmapDemo);
 router.use(sanitizeMiddleware.unless({ path: ['/api/files', SITE_ALERT_ADMIN_PATH] }));
 router.use('/admin/alerts', sanitizeSiteAlertMiddleware);
 

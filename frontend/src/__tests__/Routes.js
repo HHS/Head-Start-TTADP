@@ -388,13 +388,10 @@ describe('Routes', () => {
     expect(await screen.findByText('Logging Out Page')).toBeInTheDocument();
   });
 
-  it.each(['/this/path/does/not/exist', '/heatmap-demo'])(
-    'redirects unavailable path %s to 404 by default',
-    async (path) => {
-      await RenderRoutes(path);
-      expect(await screen.findByText(/Something Went Wrong Page Code:\s*404/i)).toBeInTheDocument();
-    }
-  );
+  it('redirects unknown authenticated paths to 404', async () => {
+    await RenderRoutes('/this/path/does/not/exist');
+    expect(await screen.findByText(/Something Went Wrong Page Code:\s*404/i)).toBeInTheDocument();
+  });
 
   // --- feature flag scenarios ---
 
