@@ -77,6 +77,21 @@ doesn't establish how often people reached individual controls.
   types, never the values. The GA4 event-scoped dimensions exist. The GTM tag
   is published to Staging only until that work is released.
 
+### GA4 property settings
+
+Checked on the **TTAHUB** property on December 17, 2026. No changes are
+needed for explorations.
+
+- **Data retention** (Admin > Data collection and modification > Data
+  retention): event data and user data are both kept for **14 months**, the
+  maximum. "Reset on new user activity" is on. Explorations can look back about
+  14 months. Standard reports use aggregated data and aren't limited by this
+  setting.
+- **Google signals** (Admin > Data collection): **off**. Google signals is the
+  main reason GA4 hides rows for small groups of users, so breakdowns by role
+  or region should mostly show. GA4 can still withhold a row with very low
+  counts.
+
 ### Options considered
 
 | Option | What it adds | Limitation for the Hub |
@@ -114,7 +129,10 @@ interaction logs.
 - No new third-party service, data flow or ATO review is needed. Both
   prerequisites use the existing GA4 and GTM setup.
 - Explorations only cover data collected after TTAHUB-6217 and TTAHUB-6030 are
-  live. Historical role and filter data can't be recovered.
+  live. Historical role and filter data can't be recovered. With 14-month
+  retention, explorations can compare up to about 14 months of that data.
+- Keep Google signals off. Turning it on would make GA4 hide more small-group
+  rows and would need its own privacy review.
 - Users with multiple roles are reported as one combined value unless
   TTAHUB-6217 decides otherwise.
 - We get counts and funnels, not a visual overlay of the page. If Design later
