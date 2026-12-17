@@ -1047,19 +1047,20 @@ BEGIN
         -- Filter for goal category if ssdi.standard is defined.
         -- Selecting every curated goal category is treated as no filter ("is") or as
         -- excluding everything ("is not"), matching src/scopes/goals/standard.js.
+        -- Keep this as an uncorrelated IN: a correlated EXISTS is costed once per report, which
+        -- skews the plan for the DELETE below into a nested loop that never finishes at scale.
         AND (
           standard_filter IS NULL
           OR (
             (
-              EXISTS (
-                SELECT 1
+              a.id IN (
+                SELECT arg."activityReportId"
                 FROM "ActivityReportGoals" arg
                 JOIN "Goals" g
                 ON arg."goalId" = g.id
                 JOIN "GoalTemplates" gt
                 ON g."goalTemplateId" = gt.id
-                WHERE arg."activityReportId" = a.id
-                AND g."deletedAt" IS NULL
+                WHERE g."deletedAt" IS NULL
                 AND gt."deletedAt" IS NULL
                 AND COALESCE(standard_filter, '[]')::jsonb @> to_jsonb(gt.standard)
               )
