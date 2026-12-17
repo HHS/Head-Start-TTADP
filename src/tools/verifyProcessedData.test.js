@@ -109,7 +109,11 @@ describe('verifyProcessedData', () => {
       sql.includes('FROM "MailerLogs"')
     );
     expect(mailerCall[0]).toContain("email NOT LIKE 'no-send!_%' ESCAPE '!'");
-    expect(mailerCall[1].replacements).toEqual({ keptResultKeys: ['messageId'] });
+    expect(mailerCall[0]).toContain('LOWER(TRIM(email)) NOT IN (:hsesEmails)');
+    expect(mailerCall[1].replacements).toEqual({
+      hsesEmails: ['test.user@example.test'],
+      keptResultKeys: ['messageId'],
+    });
   });
 
   it('throws when audit tables or request errors still hold rows', async () => {

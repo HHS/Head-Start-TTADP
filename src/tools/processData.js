@@ -797,17 +797,67 @@ export const hideRecipientsGrants = async (recipientsGrants) => {
 // email) gets the same fake identity on every row, so personnel history still lines up.
 export const hideProgramPersonnel = async () => {
   const [realPersonnel] = await sequelize.query(/* sql */ `
-    SELECT "id", "firstName", "lastName", "email"
+    SELECT "id", "grantId", "firstName", "lastName", "email"
     FROM "ProgramPersonnel";
   `);
 
+  // Group rows that belong to the same person: rows that share an email, rows on the same grant
+  // that share a name (a changed or missing email), and rows without an email whose name matches
+  // exactly one person with an email. Unrelated people with the same name on other grants stay
+  // apart, since they only meet through a name that matches more than one person.
+  const parent = new Map(realPersonnel.map(({ id }) => [id, id]));
+  const find = (id) => {
+    let root = id;
+    while (parent.get(root) !== root) {
+      root = parent.get(root);
+    }
+    parent.set(id, root);
+    return root;
+  };
+  const union = (a, b) => {
+    const rootA = find(a);
+    const rootB = find(b);
+    if (rootA !== rootB) {
+      parent.set(rootB, rootA);
+    }
+  };
+  const personName = (person) =>
+    `${person.firstName || ''} ${person.lastName || ''}`.trim().replace(/\s+/g, ' ').toLowerCase();
+  const unionByKey = (keyOf) => {
+    const firstIdByKey = new Map();
+    realPersonnel.forEach((person) => {
+      const key = keyOf(person);
+      if (!key) return;
+      if (firstIdByKey.has(key)) {
+        union(firstIdByKey.get(key), person.id);
+      } else {
+        firstIdByKey.set(key, person.id);
+      }
+    });
+  };
+  unionByKey((person) => normalizeEmail(person.email));
+  unionByKey((person) => personName(person) && `${person.grantId}|${personName(person)}`);
+
+  const emailedRootsByName = new Map();
+  realPersonnel.forEach((person) => {
+    const name = personName(person);
+    if (!name || !normalizeEmail(person.email)) return;
+    if (!emailedRootsByName.has(name)) emailedRootsByName.set(name, new Set());
+    emailedRootsByName.get(name).add(find(person.id));
+  });
+  realPersonnel.forEach((person) => {
+    const name = personName(person);
+    if (!name || normalizeEmail(person.email)) return;
+    const roots = emailedRootsByName.get(name);
+    if (roots && roots.size === 1) {
+      union([...roots][0], person.id);
+    }
+  });
+
   const fakeIdentities = new Map();
   const fakeData = realPersonnel.map((person) => {
-    const key =
-      normalizeEmail(person.email) ||
-      `${person.firstName || ''} ${person.lastName || ''}`.trim().toLowerCase();
-
-    let identity = key ? fakeIdentities.get(key) : undefined;
+    const root = find(person.id);
+    let identity = fakeIdentities.get(root);
     if (!identity) {
       const firstName = faker.person.firstName();
       const lastName = faker.person.lastName();
@@ -816,9 +866,7 @@ export const hideProgramPersonnel = async () => {
         lastName,
         email: `no-send_${faker.internet.email({ firstName, lastName })}`,
       };
-      if (key) {
-        fakeIdentities.set(key, identity);
-      }
+      fakeIdentities.set(root, identity);
     }
 
     // Keep empty fields empty, so the anonymized data has the same gaps as the real data
@@ -867,22 +915,36 @@ export const KEPT_MAILER_RESULT_KEYS = [
   'syscall',
 ];
 
-// Function to anonymize the email log. Recipient addresses become the recipient's new hub user
+// Subject of the current recipient report approved template, which has no names. Older versions of
+// that template started with the recipients' names
+const RECIPIENT_REPORT_APPROVED_SUBJECT = 'Activity Report approved in TTA Hub';
+
+// Function to anonymize the email log. Recipient addresses become the recipient's final hub user
 // email, so lookups by user email (such as the monitoring digest's last sent date) still work;
 // other addresses get a fake no-send_ address. Names in "Approved by" and "Changes requested by"
-// subjects become the user's new name. Must run after hideUsers.
+// subjects become the user's final name, and old recipient report approved subjects, which held
+// recipient names, are replaced. Must run after hideUsers and bootstrapUsers.
 export const hideMailerLogs = async () => {
+  const [finalUsers] = await sequelize.query(/* sql */ `
+    SELECT "id", "email", "name" FROM "Users";
+  `);
+  const finalUsersById = new Map(finalUsers.map((user) => [user.id, user]));
+
+  // People who are not hub users (such as grant specialists) keep the identity convertName gave them
   const emailMap = {};
   transformedUsersByEmail.forEach((user, oldEmail) => {
     emailMap[oldEmail] = user.email;
   });
-
-  const transformedUsersById = new Map(transformedUsers.map((user) => [user.id, user]));
   const nameMap = {};
   realUsers.forEach((user) => {
-    const transformedUser = transformedUsersById.get(user.id);
-    if (user.name && transformedUser) {
-      nameMap[user.name.trim()] = transformedUser.name;
+    const finalUser = finalUsersById.get(user.id);
+    if (!finalUser) return;
+    const oldEmail = normalizeEmail(user.email);
+    if (oldEmail && finalUser.email) {
+      emailMap[oldEmail] = finalUser.email;
+    }
+    if (user.name && finalUser.name) {
+      nameMap[user.name.trim()] = finalUser.name;
     }
   });
 
@@ -897,12 +959,10 @@ export const hideMailerLogs = async () => {
         ml.id,
         array_agg(
           CASE
+            WHEN em.new_email IS NOT NULL THEN em.new_email
             WHEN NULLIF(TRIM(t.email), '') IS NULL
               OR t.email LIKE 'no-send!_%' ESCAPE '!' THEN t.email
-            ELSE COALESCE(
-              em.new_email,
-              'no-send_' || md5(LOWER(TRIM(t.email))) || '@example.com'
-            )
+            ELSE 'no-send_' || md5(LOWER(TRIM(t.email))) || '@example.com'
           END
           ORDER BY t.ord
         ) AS "emailTo"
@@ -934,6 +994,13 @@ export const hideMailerLogs = async () => {
     LEFT JOIN name_map nm ON nm.old_name = subjects.old_name
     WHERE ml.id = subjects.id;
 
+    -- Keep subjects from the current template; replace the rest, including truncated ones
+    UPDATE "MailerLogs"
+    SET subject = :recipientReportApprovedSubject
+    WHERE action = 'recipientReportApproved'
+      AND subject !~ '^Activity Report [^ ]+: Approved$'
+      AND subject <> :recipientReportApprovedSubject;
+
     UPDATE "MailerLogs" ml
     SET result = CASE
       WHEN json_typeof(ml.result) = 'object' THEN (
@@ -950,30 +1017,38 @@ export const hideMailerLogs = async () => {
         emailMapJSON: JSON.stringify(emailMap),
         nameMapJSON: JSON.stringify(nameMap),
         keptResultKeys: KEPT_MAILER_RESULT_KEYS,
+        recipientReportApprovedSubject: RECIPIENT_REPORT_APPROVED_SUBJECT,
       },
     }
   );
 };
 
+// Placeholder text for communication log notes. Fixed text, rather than processHtml, so names in
+// any script are replaced whatever the database locale, and rich text notes stay valid HTML
+const COMMUNICATION_NOTE_PLACEHOLDER = 'Lorem ipsum dolor sit amet.';
+const COMMUNICATION_NOTES_HTML_PLACEHOLDER = `<p>${COMMUNICATION_NOTE_PLACEHOLDER}</p>`;
+
 // Function to anonymize communication logs, whose data JSON holds free text notes and copies of
-// user names. Notes are replaced like other free text; the author and other staff names are
-// replaced with the matching user's (already anonymized) name. Must run after hideUsers.
+// user names. Nonempty notes are replaced with placeholder text; the author and other staff names
+// are replaced with the matching user's final (anonymized) name. Must run after hideUsers and
+// bootstrapUsers.
 export const processCommunicationLogs = async () =>
-  sequelize.query(/* sql */ `
+  sequelize.query(
+    /* sql */ `
   UPDATE "CommunicationLogs"
-  SET data = jsonb_set(data, '{notes}', to_jsonb("processHtml"(data->>'notes')))
-  WHERE jsonb_typeof(data->'notes') = 'string';
+  SET data = jsonb_set(data, '{notes}', to_jsonb(:notesHtml::text))
+  WHERE jsonb_typeof(data->'notes') = 'string' AND data->>'notes' <> '';
 
   UPDATE "CommunicationLogs"
-  SET data = jsonb_set(data, '{note}', to_jsonb("processHtml"(data->>'note')))
-  WHERE jsonb_typeof(data->'note') = 'string';
+  SET data = jsonb_set(data, '{note}', to_jsonb(:note::text))
+  WHERE jsonb_typeof(data->'note') = 'string' AND data->>'note' <> '';
 
   UPDATE "CommunicationLogs"
   SET data = jsonb_set(data, '{recipientNextSteps}', (
     SELECT COALESCE(jsonb_agg(
       CASE
-        WHEN jsonb_typeof(step->'note') = 'string'
-          THEN jsonb_set(step, '{note}', to_jsonb("processHtml"(step->>'note')))
+        WHEN jsonb_typeof(step->'note') = 'string' AND step->>'note' <> ''
+          THEN jsonb_set(step, '{note}', to_jsonb(:note::text))
         ELSE step
       END
       ORDER BY ord
@@ -986,8 +1061,8 @@ export const processCommunicationLogs = async () =>
   SET data = jsonb_set(data, '{specialistNextSteps}', (
     SELECT COALESCE(jsonb_agg(
       CASE
-        WHEN jsonb_typeof(step->'note') = 'string'
-          THEN jsonb_set(step, '{note}', to_jsonb("processHtml"(step->>'note')))
+        WHEN jsonb_typeof(step->'note') = 'string' AND step->>'note' <> ''
+          THEN jsonb_set(step, '{note}', to_jsonb(:note::text))
         ELSE step
       END
       ORDER BY ord
@@ -996,13 +1071,30 @@ export const processCommunicationLogs = async () =>
   ))
   WHERE jsonb_typeof(data->'specialistNextSteps') = 'array';
 
+  -- The author's name can be stored as authorName, author.name or author.label
+  WITH authors AS (
+    SELECT cl.id, to_jsonb(COALESCE(u.name, 'Unknown Name')) AS name
+    FROM "CommunicationLogs" cl
+    LEFT JOIN "Users" u ON u.id = cl."userId"
+    WHERE cl.data->>'authorName' IS NOT NULL
+      OR (
+        jsonb_typeof(cl.data->'author') = 'object'
+        AND (cl.data->'author'->>'name' IS NOT NULL OR cl.data->'author'->>'label' IS NOT NULL)
+      )
+  )
   UPDATE "CommunicationLogs" cl
-  SET data = jsonb_set(cl.data, '{author,name}', to_jsonb(COALESCE(
-    (SELECT u.name FROM "Users" u WHERE u.id = cl."userId"),
-    'Unknown Name'
-  )))
-  WHERE jsonb_typeof(cl.data->'author') = 'object'
-    AND cl.data->'author'->>'name' IS NOT NULL;
+  SET data = cl.data
+    || CASE WHEN cl.data->>'authorName' IS NOT NULL
+      THEN jsonb_build_object('authorName', authors.name) ELSE '{}'::jsonb END
+    || CASE WHEN jsonb_typeof(cl.data->'author') = 'object'
+      THEN jsonb_build_object('author', cl.data->'author'
+        || CASE WHEN cl.data->'author'->>'name' IS NOT NULL
+          THEN jsonb_build_object('name', authors.name) ELSE '{}'::jsonb END
+        || CASE WHEN cl.data->'author'->>'label' IS NOT NULL
+          THEN jsonb_build_object('label', authors.name) ELSE '{}'::jsonb END)
+      ELSE '{}'::jsonb END
+  FROM authors
+  WHERE cl.id = authors.id;
 
   UPDATE "CommunicationLogs"
   SET data = jsonb_set(data, '{otherStaff}', (
@@ -1026,7 +1118,14 @@ export const processCommunicationLogs = async () =>
     FROM jsonb_array_elements(data->'otherStaff') WITH ORDINALITY AS t(staff, ord)
   ))
   WHERE jsonb_typeof(data->'otherStaff') = 'array';
-`);
+`,
+    {
+      replacements: {
+        notesHtml: COMMUNICATION_NOTES_HTML_PLACEHOLDER,
+        note: COMMUNICATION_NOTE_PLACEHOLDER,
+      },
+    }
+  );
 
 // Function to generate a set of permissions for a user based on their user ID and predefined
 // permission scopes
@@ -1487,12 +1586,6 @@ const processData = async (mockReport, { verify } = {}) =>
     // Anonymize recipient program staff names and emails
     await hideProgramPersonnel();
 
-    // Anonymize email log recipients, subjects and send results
-    await hideMailerLogs();
-
-    // Anonymize communication log notes and staff names
-    await processCommunicationLogs();
-
     // Anonymize activity reports
     await processActivityReports(where);
 
@@ -1503,6 +1596,13 @@ const processData = async (mockReport, { verify } = {}) =>
 
     // Bootstrap HSES users and assign permissions
     await bootstrapUsers();
+
+    // Anonymize email log recipients, subjects and send results. After bootstrapUsers, so the logs
+    // use each user's final email and name
+    await hideMailerLogs();
+
+    // Anonymize communication log notes and staff names, also after bootstrapUsers
+    await processCommunicationLogs();
 
     await processCitationGrantNumbers();
 

@@ -9,7 +9,8 @@ export interface ProcessedDataCounts {
   // Program personnel whose email was not replaced with a no-send_ address. Names have no marker
   // to check against, so this relies on processData replacing names and emails together
   unanonymizedProgramPersonnel: number;
-  // Email log rows with a recipient address that is not a no-send_ address, or a send result
+  // Email log rows with a recipient address that is not a no-send_ address or a bootstrapped HSES
+  // test user, or a send result
   // that still holds keys other than the kept ones (which can hold addresses). Communication log
   // names and notes have no marker to check against, so they are not counted
   unanonymizedMailerLogs: number;
@@ -65,6 +66,7 @@ export const countUnanonymizedMailerLogs = async (): Promise<number> => {
         SELECT 1 FROM unnest("emailTo") AS email
         WHERE NULLIF(TRIM(email), '') IS NOT NULL
           AND email NOT LIKE 'no-send!_%' ESCAPE '!'
+          AND LOWER(TRIM(email)) NOT IN (:hsesEmails)
       )
       OR CASE
         WHEN json_typeof(result) = 'object' THEN EXISTS (
@@ -74,7 +76,13 @@ export const countUnanonymizedMailerLogs = async (): Promise<number> => {
         ELSE result IS NOT NULL AND json_typeof(result) <> 'null'
       END
   `,
-    { type: QueryTypes.SELECT, replacements: { keptResultKeys: KEPT_MAILER_RESULT_KEYS } }
+    {
+      type: QueryTypes.SELECT,
+      replacements: {
+        hsesEmails: hsesUsers.map(({ email }) => email.toLowerCase()),
+        keptResultKeys: KEPT_MAILER_RESULT_KEYS,
+      },
+    }
   );
   return count;
 };

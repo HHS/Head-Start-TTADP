@@ -40,6 +40,7 @@ import processData, {
   convertGrantNumberDrop,
   convertName, // Kept as it's still used in the main code
   deleteNotifications,
+  hideMailerLogs,
   hideProgramPersonnel,
   hideRecipientsGrants,
   hideUsers,
@@ -557,46 +558,91 @@ describe('processData', () => {
   });
 
   describe('email and communication logs', () => {
-    let mailerLog;
+    const NOTE_PLACEHOLDER = 'Lorem ipsum dolor sit amet.';
+    const mailerLogIds = [];
     let communicationLog;
 
+    const createMailerLog = async (values) => {
+      const log = await MailerLogs.create({
+        jobId: 'processDataTest',
+        emailTo: [],
+        action: EMAIL_ACTIONS.NEEDS_ACTION,
+        subject: 'Activity Report R01-AR-1: Changes requested',
+        activityReports: [],
+        success: true,
+        ...values,
+      });
+      mailerLogIds.push(log.id);
+      return log;
+    };
+
     afterAll(async () => {
-      if (mailerLog) await MailerLogs.destroy({ where: { id: mailerLog.id } });
+      await MailerLogs.destroy({ where: { id: mailerLogIds } });
       if (communicationLog) await CommunicationLog.destroy({ where: { id: communicationLog.id } });
     });
 
     it('replaces addresses, names and notes and keeps the other fields', async () => {
-      // Earlier tests may have anonymized these users, so use their current values as the input
+      // Start from an already anonymized address, as when a processed database is processed again
+      await User.update(
+        { email: 'no-send_previous.user3000@example.test' },
+        { where: { id: mockUser.id } }
+      );
       const [userBefore, managerBefore] = await Promise.all([
         User.findByPk(mockUser.id),
         User.findByPk(mockManager.id),
       ]);
       const report = await ActivityReport.create(reportObject);
-      mailerLog = await MailerLogs.create({
-        jobId: 'processDataTest',
-        emailTo: [` ${userBefore.email.toUpperCase()} `, 'outside.person@recipient.test', ''],
-        action: EMAIL_ACTIONS.NEEDS_ACTION,
-        subject: `Activity Report R01-AR-1: Changes requested by ${managerBefore.name}`,
-        activityReports: [report.id],
-        success: true,
-        result: {
-          messageId: '<message@test>',
-          accepted: [userBefore.email],
-          envelope: { to: [userBefore.email] },
-        },
-      });
+      const longRecipientNames = Array.from({ length: 20 }, (_, i) => `Real Agency ${i}`).join(
+        ', '
+      );
+      const [changesRequested, oldApproved, truncatedApproved, currentApproved] = await Promise.all(
+        [
+          createMailerLog({
+            emailTo: [
+              userBefore.email,
+              ` ${managerBefore.email.toUpperCase()} `,
+              'outside.person@recipient.test',
+              '',
+            ],
+            subject: `Activity Report R01-AR-1: Changes requested by ${managerBefore.name}`,
+            activityReports: [report.id],
+            result: {
+              messageId: '<message@test>',
+              accepted: [userBefore.email],
+              envelope: { to: [userBefore.email] },
+            },
+          }),
+          // Older recipient report approved subjects started with the recipients' names
+          createMailerLog({
+            action: EMAIL_ACTIONS.RECIPIENT_REPORT_APPROVED,
+            subject: 'Example Real Agency: Activity Report approved in TTA Hub',
+          }),
+          createMailerLog({
+            action: EMAIL_ACTIONS.RECIPIENT_REPORT_APPROVED,
+            subject: `${longRecipientNames}: Activity Report approved in TTA Hub`.slice(0, 255),
+          }),
+          createMailerLog({
+            action: EMAIL_ACTIONS.RECIPIENT_REPORT_APPROVED,
+            subject: 'Activity Report R01-AR-2: Approved',
+          }),
+        ]
+      );
       communicationLog = await CommunicationLog.create({
         userId: mockUser.id,
         data: {
-          notes: '<p>Called Realperson about enrollment</p>',
-          note: 'Realperson',
-          author: { name: userBefore.name },
+          notes: '<p>Called Realperson 王小明 and José Núñez about enrollment</p>',
+          note: '王小明',
+          authorName: userBefore.name,
+          author: { name: userBefore.name, label: userBefore.name, value: mockUser.id },
           otherStaff: [
             { value: String(mockManager.id), label: managerBefore.name },
             { value: 'notanid', label: 'Realperson' },
           ],
-          recipientNextSteps: [{ note: 'Realperson follows up', completeDate: '01/02/2026' }],
-          specialistNextSteps: [{ note: 'Realperson sends notes', completeDate: '01/03/2026' }],
+          recipientNextSteps: [
+            { note: 'José Núñez follows up', completeDate: '01/02/2026' },
+            { note: '', completeDate: '01/04/2026' },
+          ],
+          specialistNextSteps: [{ note: '王小明 sends notes', completeDate: '01/03/2026' }],
           purpose: 'Monitoring',
           regionId: '1',
         },
@@ -604,42 +650,68 @@ describe('processData', () => {
 
       await processData(report);
 
-      const [user, manager, mailer, comm] = await Promise.all([
+      const [user, manager, comm, ...logs] = await Promise.all([
         User.findByPk(mockUser.id),
         User.findByPk(mockManager.id),
-        MailerLogs.findByPk(mailerLog.id),
         CommunicationLog.findByPk(communicationLog.id),
+        ...[changesRequested, oldApproved, truncatedApproved, currentApproved].map(({ id }) =>
+          MailerLogs.findByPk(id)
+        ),
       ]);
+      const [mailer, oldApprovedAfter, truncatedApprovedAfter, currentApprovedAfter] = logs;
 
-      // Hub users get their new email, so lookups by user email still match
+      // Hub users get their new email, even when the old one was already a no-send_ address, so
+      // lookups by user email still match
+      expect(user.email).not.toBe(userBefore.email);
       expect(mailer.emailTo[0]).toBe(user.email);
-      expect(mailer.emailTo[1]).toMatch(/^no-send_[0-9a-f]{32}@example\.com$/);
-      expect(mailer.emailTo[2]).toBe('');
+      expect(mailer.emailTo[1]).toBe(manager.email);
+      expect(mailer.emailTo[2]).toMatch(/^no-send_[0-9a-f]{32}@example\.com$/);
+      expect(mailer.emailTo[3]).toBe('');
       expect(mailer.subject).toBe(`Activity Report R01-AR-1: Changes requested by ${manager.name}`);
       expect(mailer.result).toEqual({ messageId: '<message@test>' });
       expect(mailer.action).toBe(EMAIL_ACTIONS.NEEDS_ACTION);
+      expect(oldApprovedAfter.subject).toBe('Activity Report approved in TTA Hub');
+      expect(truncatedApprovedAfter.subject).toBe('Activity Report approved in TTA Hub');
+      expect(currentApprovedAfter.subject).toBe('Activity Report R01-AR-2: Approved');
       expect(await countUnanonymizedMailerLogs()).toBe(0);
 
       const { data } = comm;
-      expect(data.notes).not.toContain('Realperson');
-      expect(data.notes).toMatch(/^<\w+>/);
-      expect(data.note).not.toContain('Realperson');
-      expect(data.author.name).toBe(user.name);
+      expect(data.notes).toBe(`<p>${NOTE_PLACEHOLDER}</p>`);
+      expect(data.note).toBe(NOTE_PLACEHOLDER);
+      expect(data.authorName).toBe(user.name);
+      expect(data.author).toEqual({ name: user.name, label: user.name, value: mockUser.id });
       expect(data.otherStaff).toEqual([
         { value: String(mockManager.id), label: manager.name },
         { value: 'notanid', label: 'Unknown Name' },
       ]);
-      expect(data.recipientNextSteps[0].note).not.toContain('Realperson');
-      expect(data.recipientNextSteps[0].completeDate).toBe('01/02/2026');
-      expect(data.specialistNextSteps[0].note).not.toContain('Realperson');
-      expect(data.specialistNextSteps[0].completeDate).toBe('01/03/2026');
+      expect(data.recipientNextSteps).toEqual([
+        { note: NOTE_PLACEHOLDER, completeDate: '01/02/2026' },
+        { note: '', completeDate: '01/04/2026' },
+      ]);
+      expect(data.specialistNextSteps).toEqual([
+        { note: NOTE_PLACEHOLDER, completeDate: '01/03/2026' },
+      ]);
       expect(data.purpose).toBe('Monitoring');
       expect(data.regionId).toBe('1');
+    });
+
+    it('uses the final email when a user changes after hideUsers, as bootstrapUsers does', async () => {
+      const userBefore = await User.findByPk(mockCollaboratorTwo.id);
+      const log = await createMailerLog({ emailTo: [userBefore.email] });
+
+      await hideUsers([mockCollaboratorTwo.id]);
+      const finalEmail = 'no-send_bootstrapped.user3003@example.test';
+      await User.update({ email: finalEmail }, { where: { id: mockCollaboratorTwo.id } });
+      await hideMailerLogs();
+
+      const logAfter = await MailerLogs.findByPk(log.id);
+      expect(logAfter.emailTo).toEqual([finalEmail]);
     });
   });
 
   describe('hideProgramPersonnel', () => {
     const PROGRAM_ID = 88889;
+    const OTHER_PROGRAM_ID = 88890;
     const realDirector = {
       grantId: GRANT_ID_ONE,
       programId: PROGRAM_ID,
@@ -656,13 +728,21 @@ describe('processData', () => {
 
     beforeAll(async () => {
       // Clear rows left by an aborted run, so the fixtures below start clean
-      await ProgramPersonnel.destroy({ where: { programId: PROGRAM_ID } });
-      await Program.upsert({
-        id: PROGRAM_ID,
-        grantId: GRANT_ID_ONE,
-        programType: 'HS',
-        status: 'Active',
-      });
+      await ProgramPersonnel.destroy({ where: { programId: [PROGRAM_ID, OTHER_PROGRAM_ID] } });
+      await Promise.all([
+        Program.upsert({
+          id: PROGRAM_ID,
+          grantId: GRANT_ID_ONE,
+          programType: 'HS',
+          status: 'Active',
+        }),
+        Program.upsert({
+          id: OTHER_PROGRAM_ID,
+          grantId: GRANT_ID_TWO,
+          programType: 'HS',
+          status: 'Active',
+        }),
+      ]);
       // Bypass the bulk create hook, which would repoint mapsTo across these rows
       personnel = await Promise.all([
         ProgramPersonnel.create(realDirector),
@@ -685,18 +765,31 @@ describe('processData', () => {
           role: 'ehs director',
           email: '',
         }),
+        // The same person after an email change
+        ProgramPersonnel.create({
+          ...realDirector,
+          email: 'new.director@recipient.test',
+          active: false,
+        }),
+        // An unrelated person with the same name on another grant
+        ProgramPersonnel.create({
+          ...realDirector,
+          grantId: GRANT_ID_TWO,
+          programId: OTHER_PROGRAM_ID,
+          email: 'namesake@other.test',
+        }),
       ]);
     });
 
     afterAll(async () => {
-      await ProgramPersonnel.destroy({ where: { programId: PROGRAM_ID } });
-      await Program.destroy({ where: { id: PROGRAM_ID } });
+      await ProgramPersonnel.destroy({ where: { programId: [PROGRAM_ID, OTHER_PROGRAM_ID] } });
+      await Program.destroy({ where: { id: [PROGRAM_ID, OTHER_PROGRAM_ID] } });
     });
 
     it('replaces names and emails and keeps the other fields', async () => {
       await hideProgramPersonnel();
 
-      const [director, cfo, chair, blankEmail] = await Promise.all(
+      const [director, cfo, chair, blankEmail, newEmail, namesake] = await Promise.all(
         personnel.map(({ id }) => ProgramPersonnel.findByPk(id))
       );
 
@@ -720,8 +813,18 @@ describe('processData', () => {
       expect(chair.firstName).not.toBe('Otherfirst');
       expect(chair.lastName).toBeNull();
       expect(chair.email).toBeNull();
-      expect(blankEmail.firstName).not.toBe(realDirector.firstName);
       expect(blankEmail.email).toBe('');
+
+      // Rows without an email or with a changed email keep the person's identity
+      expect(blankEmail.firstName).toBe(director.firstName);
+      expect(blankEmail.lastName).toBe(director.lastName);
+      expect(newEmail.firstName).toBe(director.firstName);
+      expect(newEmail.lastName).toBe(director.lastName);
+      expect(newEmail.email).toBe(director.email);
+
+      // An unrelated namesake on another grant gets a separate identity
+      expect(namesake.email).not.toBe(director.email);
+      expect(namesake.email.startsWith('no-send_')).toBe(true);
     });
 
     it('leaves no real email that the verifier would flag', async () => {
