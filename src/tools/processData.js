@@ -853,6 +853,181 @@ export const hideProgramPersonnel = async () => {
   );
 };
 
+// Keys of the mailer's send result (MailerLogs.result) that hold no addresses or message content.
+// Everything else (accepted, rejected, envelope, originalMessage, preferences, response) is dropped
+export const KEPT_MAILER_RESULT_KEYS = [
+  'messageId',
+  'messageTime',
+  'messageSize',
+  'envelopeTime',
+  'responseCode',
+  'code',
+  'command',
+  'errno',
+  'syscall',
+];
+
+// Function to anonymize the email log. Recipient addresses become the recipient's new hub user
+// email, so lookups by user email (such as the monitoring digest's last sent date) still work;
+// other addresses get a fake no-send_ address. Names in "Approved by" and "Changes requested by"
+// subjects become the user's new name. Must run after hideUsers.
+export const hideMailerLogs = async () => {
+  const emailMap = {};
+  transformedUsersByEmail.forEach((user, oldEmail) => {
+    emailMap[oldEmail] = user.email;
+  });
+
+  const transformedUsersById = new Map(transformedUsers.map((user) => [user.id, user]));
+  const nameMap = {};
+  realUsers.forEach((user) => {
+    const transformedUser = transformedUsersById.get(user.id);
+    if (user.name && transformedUser) {
+      nameMap[user.name.trim()] = transformedUser.name;
+    }
+  });
+
+  await sequelize.query(
+    /* sql */ `
+    WITH email_map AS (
+      SELECT key AS old_email, value AS new_email
+      FROM jsonb_each_text(:emailMapJSON::jsonb)
+    ),
+    converted AS (
+      SELECT
+        ml.id,
+        array_agg(
+          CASE
+            WHEN NULLIF(TRIM(t.email), '') IS NULL
+              OR t.email LIKE 'no-send!_%' ESCAPE '!' THEN t.email
+            ELSE COALESCE(
+              em.new_email,
+              'no-send_' || md5(LOWER(TRIM(t.email))) || '@example.com'
+            )
+          END
+          ORDER BY t.ord
+        ) AS "emailTo"
+      FROM "MailerLogs" ml
+      CROSS JOIN LATERAL unnest(ml."emailTo") WITH ORDINALITY AS t(email, ord)
+      LEFT JOIN email_map em ON em.old_email = LOWER(TRIM(t.email))
+      GROUP BY ml.id
+    )
+    UPDATE "MailerLogs" ml
+    SET "emailTo" = converted."emailTo"
+    FROM converted
+    WHERE ml.id = converted.id;
+
+    WITH name_map AS (
+      SELECT key AS old_name, value AS new_name
+      FROM jsonb_each_text(:nameMapJSON::jsonb)
+    ),
+    subjects AS (
+      SELECT
+        id,
+        substring(subject from '^(.*: (?:Approved|Changes requested) by )') AS prefix,
+        TRIM(substring(subject from ': (?:Approved|Changes requested) by (.*)$')) AS old_name
+      FROM "MailerLogs"
+      WHERE subject ~ ': (Approved|Changes requested) by '
+    )
+    UPDATE "MailerLogs" ml
+    SET subject = LEFT(subjects.prefix || COALESCE(nm.new_name, 'Unknown Name'), 255)
+    FROM subjects
+    LEFT JOIN name_map nm ON nm.old_name = subjects.old_name
+    WHERE ml.id = subjects.id;
+
+    UPDATE "MailerLogs" ml
+    SET result = CASE
+      WHEN json_typeof(ml.result) = 'object' THEN (
+        SELECT COALESCE(json_object_agg(r.key, r.value), '{}'::json)
+        FROM json_each(ml.result) r
+        WHERE r.key IN (:keptResultKeys)
+      )
+      ELSE NULL
+    END
+    WHERE ml.result IS NOT NULL;
+  `,
+    {
+      replacements: {
+        emailMapJSON: JSON.stringify(emailMap),
+        nameMapJSON: JSON.stringify(nameMap),
+        keptResultKeys: KEPT_MAILER_RESULT_KEYS,
+      },
+    }
+  );
+};
+
+// Function to anonymize communication logs, whose data JSON holds free text notes and copies of
+// user names. Notes are replaced like other free text; the author and other staff names are
+// replaced with the matching user's (already anonymized) name. Must run after hideUsers.
+export const processCommunicationLogs = async () =>
+  sequelize.query(/* sql */ `
+  UPDATE "CommunicationLogs"
+  SET data = jsonb_set(data, '{notes}', to_jsonb("processHtml"(data->>'notes')))
+  WHERE jsonb_typeof(data->'notes') = 'string';
+
+  UPDATE "CommunicationLogs"
+  SET data = jsonb_set(data, '{note}', to_jsonb("processHtml"(data->>'note')))
+  WHERE jsonb_typeof(data->'note') = 'string';
+
+  UPDATE "CommunicationLogs"
+  SET data = jsonb_set(data, '{recipientNextSteps}', (
+    SELECT COALESCE(jsonb_agg(
+      CASE
+        WHEN jsonb_typeof(step->'note') = 'string'
+          THEN jsonb_set(step, '{note}', to_jsonb("processHtml"(step->>'note')))
+        ELSE step
+      END
+      ORDER BY ord
+    ), '[]'::jsonb)
+    FROM jsonb_array_elements(data->'recipientNextSteps') WITH ORDINALITY AS t(step, ord)
+  ))
+  WHERE jsonb_typeof(data->'recipientNextSteps') = 'array';
+
+  UPDATE "CommunicationLogs"
+  SET data = jsonb_set(data, '{specialistNextSteps}', (
+    SELECT COALESCE(jsonb_agg(
+      CASE
+        WHEN jsonb_typeof(step->'note') = 'string'
+          THEN jsonb_set(step, '{note}', to_jsonb("processHtml"(step->>'note')))
+        ELSE step
+      END
+      ORDER BY ord
+    ), '[]'::jsonb)
+    FROM jsonb_array_elements(data->'specialistNextSteps') WITH ORDINALITY AS t(step, ord)
+  ))
+  WHERE jsonb_typeof(data->'specialistNextSteps') = 'array';
+
+  UPDATE "CommunicationLogs" cl
+  SET data = jsonb_set(cl.data, '{author,name}', to_jsonb(COALESCE(
+    (SELECT u.name FROM "Users" u WHERE u.id = cl."userId"),
+    'Unknown Name'
+  )))
+  WHERE jsonb_typeof(cl.data->'author') = 'object'
+    AND cl.data->'author'->>'name' IS NOT NULL;
+
+  UPDATE "CommunicationLogs"
+  SET data = jsonb_set(data, '{otherStaff}', (
+    SELECT COALESCE(jsonb_agg(
+      CASE
+        WHEN jsonb_typeof(staff) = 'object' AND staff->>'label' IS NOT NULL THEN jsonb_set(
+          staff,
+          '{label}',
+          to_jsonb(COALESCE(
+            CASE
+              WHEN staff->>'value' ~ '^[0-9]{1,9}$'
+                THEN (SELECT u.name FROM "Users" u WHERE u.id = (staff->>'value')::int)
+            END,
+            'Unknown Name'
+          ))
+        )
+        ELSE staff
+      END
+      ORDER BY ord
+    ), '[]'::jsonb)
+    FROM jsonb_array_elements(data->'otherStaff') WITH ORDINALITY AS t(staff, ord)
+  ))
+  WHERE jsonb_typeof(data->'otherStaff') = 'array';
+`);
+
 // Function to generate a set of permissions for a user based on their user ID and predefined
 // permission scopes
 const givePermissions = (id) => {
@@ -1311,6 +1486,12 @@ const processData = async (mockReport, { verify } = {}) =>
 
     // Anonymize recipient program staff names and emails
     await hideProgramPersonnel();
+
+    // Anonymize email log recipients, subjects and send results
+    await hideMailerLogs();
+
+    // Anonymize communication log notes and staff names
+    await processCommunicationLogs();
 
     // Anonymize activity reports
     await processActivityReports(where);

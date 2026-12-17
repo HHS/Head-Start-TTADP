@@ -1,7 +1,7 @@
 import { QueryTypes } from 'sequelize';
 import { auditLogger } from '../logger';
 import { sequelize } from '../models';
-import { hsesUsers, KEPT_AUDIT_TABLES } from './processData';
+import { hsesUsers, KEPT_AUDIT_TABLES, KEPT_MAILER_RESULT_KEYS } from './processData';
 
 export interface ProcessedDataCounts {
   // Users whose email was not replaced with a no-send_ address or a bootstrapped HSES test user
@@ -9,6 +9,10 @@ export interface ProcessedDataCounts {
   // Program personnel whose email was not replaced with a no-send_ address. Names have no marker
   // to check against, so this relies on processData replacing names and emails together
   unanonymizedProgramPersonnel: number;
+  // Email log rows with a recipient address that is not a no-send_ address, or a send result
+  // that still holds keys other than the kept ones (which can hold addresses). Communication log
+  // names and notes have no marker to check against, so they are not counted
+  unanonymizedMailerLogs: number;
   // Audit (ZAL) tables that still hold rows; they carry pre-anonymization row data
   nonEmptyAuditTables: number;
   requestErrors: number;
@@ -48,6 +52,29 @@ export const countUnanonymizedProgramPersonnel = async (): Promise<number> => {
       AND email NOT LIKE 'no-send!_%' ESCAPE '!'
   `,
     { type: QueryTypes.SELECT }
+  );
+  return count;
+};
+
+export const countUnanonymizedMailerLogs = async (): Promise<number> => {
+  const [{ count }] = await sequelize.query<{ count: number }>(
+    /* sql */ `
+    SELECT COUNT(*)::int AS count
+    FROM "MailerLogs"
+    WHERE EXISTS (
+        SELECT 1 FROM unnest("emailTo") AS email
+        WHERE NULLIF(TRIM(email), '') IS NOT NULL
+          AND email NOT LIKE 'no-send!_%' ESCAPE '!'
+      )
+      OR CASE
+        WHEN json_typeof(result) = 'object' THEN EXISTS (
+          SELECT 1 FROM json_object_keys(result) AS key
+          WHERE key NOT IN (:keptResultKeys)
+        )
+        ELSE result IS NOT NULL AND json_typeof(result) <> 'null'
+      END
+  `,
+    { type: QueryTypes.SELECT, replacements: { keptResultKeys: KEPT_MAILER_RESULT_KEYS } }
   );
   return count;
 };
@@ -97,6 +124,7 @@ const verifyProcessedData = async (): Promise<ProcessedDataCounts> => {
   const counts: ProcessedDataCounts = {
     unanonymizedUsers: await countUnanonymizedUsers(),
     unanonymizedProgramPersonnel: await countUnanonymizedProgramPersonnel(),
+    unanonymizedMailerLogs: await countUnanonymizedMailerLogs(),
     nonEmptyAuditTables: await countNonEmptyAuditTables(),
     requestErrors: await countRequestErrors(),
   };

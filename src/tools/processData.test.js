@@ -1,6 +1,7 @@
 import { faker } from '@faker-js/faker';
 import { REPORT_STATUSES } from '@ttahub/common';
 import { v4 as uuidv4 } from 'uuid';
+import { EMAIL_ACTIONS } from '../constants';
 import SCOPES from '../middleware/scopeConstants';
 import {
   ActivityRecipient,
@@ -9,9 +10,11 @@ import {
   ActivityReportObjective,
   ActivityReportObjectiveCitation,
   Citation,
+  CommunicationLog,
   File,
   Grant,
   GrantNumberLink,
+  MailerLogs,
   MonitoringClassSummary,
   MonitoringReview,
   MonitoringReviewGrantee,
@@ -43,7 +46,11 @@ import processData, {
   processCitationGrantNumbers,
   truncateAuditTables,
 } from './processData';
-import { countNonEmptyAuditTables, countUnanonymizedProgramPersonnel } from './verifyProcessedData';
+import {
+  countNonEmptyAuditTables,
+  countUnanonymizedMailerLogs,
+  countUnanonymizedProgramPersonnel,
+} from './verifyProcessedData';
 
 jest.mock('../logger');
 
@@ -546,6 +553,88 @@ describe('processData', () => {
       });
 
       expect(monitoringClassSummaryRecord).toBeNull();
+    });
+  });
+
+  describe('email and communication logs', () => {
+    let mailerLog;
+    let communicationLog;
+
+    afterAll(async () => {
+      if (mailerLog) await MailerLogs.destroy({ where: { id: mailerLog.id } });
+      if (communicationLog) await CommunicationLog.destroy({ where: { id: communicationLog.id } });
+    });
+
+    it('replaces addresses, names and notes and keeps the other fields', async () => {
+      // Earlier tests may have anonymized these users, so use their current values as the input
+      const [userBefore, managerBefore] = await Promise.all([
+        User.findByPk(mockUser.id),
+        User.findByPk(mockManager.id),
+      ]);
+      const report = await ActivityReport.create(reportObject);
+      mailerLog = await MailerLogs.create({
+        jobId: 'processDataTest',
+        emailTo: [` ${userBefore.email.toUpperCase()} `, 'outside.person@recipient.test', ''],
+        action: EMAIL_ACTIONS.NEEDS_ACTION,
+        subject: `Activity Report R01-AR-1: Changes requested by ${managerBefore.name}`,
+        activityReports: [report.id],
+        success: true,
+        result: {
+          messageId: '<message@test>',
+          accepted: [userBefore.email],
+          envelope: { to: [userBefore.email] },
+        },
+      });
+      communicationLog = await CommunicationLog.create({
+        userId: mockUser.id,
+        data: {
+          notes: '<p>Called Realperson about enrollment</p>',
+          note: 'Realperson',
+          author: { name: userBefore.name },
+          otherStaff: [
+            { value: String(mockManager.id), label: managerBefore.name },
+            { value: 'notanid', label: 'Realperson' },
+          ],
+          recipientNextSteps: [{ note: 'Realperson follows up', completeDate: '01/02/2026' }],
+          specialistNextSteps: [{ note: 'Realperson sends notes', completeDate: '01/03/2026' }],
+          purpose: 'Monitoring',
+          regionId: '1',
+        },
+      });
+
+      await processData(report);
+
+      const [user, manager, mailer, comm] = await Promise.all([
+        User.findByPk(mockUser.id),
+        User.findByPk(mockManager.id),
+        MailerLogs.findByPk(mailerLog.id),
+        CommunicationLog.findByPk(communicationLog.id),
+      ]);
+
+      // Hub users get their new email, so lookups by user email still match
+      expect(mailer.emailTo[0]).toBe(user.email);
+      expect(mailer.emailTo[1]).toMatch(/^no-send_[0-9a-f]{32}@example\.com$/);
+      expect(mailer.emailTo[2]).toBe('');
+      expect(mailer.subject).toBe(`Activity Report R01-AR-1: Changes requested by ${manager.name}`);
+      expect(mailer.result).toEqual({ messageId: '<message@test>' });
+      expect(mailer.action).toBe(EMAIL_ACTIONS.NEEDS_ACTION);
+      expect(await countUnanonymizedMailerLogs()).toBe(0);
+
+      const { data } = comm;
+      expect(data.notes).not.toContain('Realperson');
+      expect(data.notes).toMatch(/^<\w+>/);
+      expect(data.note).not.toContain('Realperson');
+      expect(data.author.name).toBe(user.name);
+      expect(data.otherStaff).toEqual([
+        { value: String(mockManager.id), label: manager.name },
+        { value: 'notanid', label: 'Unknown Name' },
+      ]);
+      expect(data.recipientNextSteps[0].note).not.toContain('Realperson');
+      expect(data.recipientNextSteps[0].completeDate).toBe('01/02/2026');
+      expect(data.specialistNextSteps[0].note).not.toContain('Realperson');
+      expect(data.specialistNextSteps[0].completeDate).toBe('01/03/2026');
+      expect(data.purpose).toBe('Monitoring');
+      expect(data.regionId).toBe('1');
     });
   });
 

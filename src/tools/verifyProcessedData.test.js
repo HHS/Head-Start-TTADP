@@ -7,6 +7,7 @@ jest.mock('../models', () => ({ sequelize: { query: jest.fn() } }));
 jest.mock('./processData', () => ({
   hsesUsers: [{ email: 'Test.User@example.test' }],
   KEPT_AUDIT_TABLES: ['ZALDDL'],
+  KEPT_MAILER_RESULT_KEYS: ['messageId'],
 }));
 
 // Sequelize's Postgres dialect returns rows of this query as arrays of values, whatever the type
@@ -16,12 +17,14 @@ const SEQUELIZE_TABLE_NAME_SQL = 'SELECT table_name FROM information_schema.tabl
 const mockQueries = ({
   unanonymizedUsers = 0,
   unanonymizedProgramPersonnel = 0,
+  unanonymizedMailerLogs = 0,
   auditTables = {},
   requestErrors = 0,
 }) => {
   sequelize.query.mockImplementation(async (sql) => {
     if (sql.includes('FROM "Users"')) return [{ count: unanonymizedUsers }];
     if (sql.includes('FROM "ProgramPersonnel"')) return [{ count: unanonymizedProgramPersonnel }];
+    if (sql.includes('FROM "MailerLogs"')) return [{ count: unanonymizedMailerLogs }];
     if (sql.includes('information_schema.tables')) {
       const names = Object.keys(auditTables);
       if (sql.trim().startsWith(SEQUELIZE_TABLE_NAME_SQL)) return names.map((name) => [name]);
@@ -47,11 +50,12 @@ describe('verifyProcessedData', () => {
     expect(counts).toEqual({
       unanonymizedUsers: 0,
       unanonymizedProgramPersonnel: 0,
+      unanonymizedMailerLogs: 0,
       nonEmptyAuditTables: 0,
       requestErrors: 0,
     });
     expect(auditLogger.info).toHaveBeenCalledWith(
-      'verifyProcessedData counts: {"unanonymizedUsers":0,"unanonymizedProgramPersonnel":0,"nonEmptyAuditTables":0,"requestErrors":0}'
+      'verifyProcessedData counts: {"unanonymizedUsers":0,"unanonymizedProgramPersonnel":0,"unanonymizedMailerLogs":0,"nonEmptyAuditTables":0,"requestErrors":0}'
     );
   });
 
@@ -74,7 +78,7 @@ describe('verifyProcessedData', () => {
     await expect(verifyProcessedData()).rejects.toMatchObject({
       name: 'ProcessedDataVerificationError',
       message:
-        'Processed data verification failed: {"unanonymizedUsers":3,"unanonymizedProgramPersonnel":0,"nonEmptyAuditTables":0,"requestErrors":0}',
+        'Processed data verification failed: {"unanonymizedUsers":3,"unanonymizedProgramPersonnel":0,"unanonymizedMailerLogs":0,"nonEmptyAuditTables":0,"requestErrors":0}',
     });
   });
 
@@ -84,7 +88,7 @@ describe('verifyProcessedData', () => {
     await expect(verifyProcessedData()).rejects.toMatchObject({
       name: 'ProcessedDataVerificationError',
       message:
-        'Processed data verification failed: {"unanonymizedUsers":0,"unanonymizedProgramPersonnel":4,"nonEmptyAuditTables":0,"requestErrors":0}',
+        'Processed data verification failed: {"unanonymizedUsers":0,"unanonymizedProgramPersonnel":4,"unanonymizedMailerLogs":0,"nonEmptyAuditTables":0,"requestErrors":0}',
     });
     const personnelCall = sequelize.query.mock.calls.find(([sql]) =>
       sql.includes('FROM "ProgramPersonnel"')
@@ -93,13 +97,28 @@ describe('verifyProcessedData', () => {
     expect(personnelCall[0]).toContain("email NOT LIKE 'no-send!_%' ESCAPE '!'");
   });
 
+  it('throws with counts only when email logs were not anonymized', async () => {
+    mockQueries({ unanonymizedMailerLogs: 5 });
+
+    await expect(verifyProcessedData()).rejects.toMatchObject({
+      name: 'ProcessedDataVerificationError',
+      message:
+        'Processed data verification failed: {"unanonymizedUsers":0,"unanonymizedProgramPersonnel":0,"unanonymizedMailerLogs":5,"nonEmptyAuditTables":0,"requestErrors":0}',
+    });
+    const mailerCall = sequelize.query.mock.calls.find(([sql]) =>
+      sql.includes('FROM "MailerLogs"')
+    );
+    expect(mailerCall[0]).toContain("email NOT LIKE 'no-send!_%' ESCAPE '!'");
+    expect(mailerCall[1].replacements).toEqual({ keptResultKeys: ['messageId'] });
+  });
+
   it('throws when audit tables or request errors still hold rows', async () => {
     mockQueries({ auditTables: { ZALGoals: true, ZALUsers: false }, requestErrors: 2 });
 
     await expect(verifyProcessedData()).rejects.toMatchObject({
       name: 'ProcessedDataVerificationError',
       message:
-        'Processed data verification failed: {"unanonymizedUsers":0,"unanonymizedProgramPersonnel":0,"nonEmptyAuditTables":1,"requestErrors":2}',
+        'Processed data verification failed: {"unanonymizedUsers":0,"unanonymizedProgramPersonnel":0,"unanonymizedMailerLogs":0,"nonEmptyAuditTables":1,"requestErrors":2}',
     });
   });
 });
