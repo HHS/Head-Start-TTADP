@@ -804,7 +804,8 @@ export const hideProgramPersonnel = async () => {
   // Group rows that belong to the same person: rows that share an email, rows on the same grant
   // that share a name (a changed or missing email), and rows without an email whose name matches
   // exactly one person with an email. Unrelated people with the same name on other grants stay
-  // apart, since they only meet through a name that matches more than one person.
+  // apart, since they only meet through a name that matches more than one person. Rows missing a
+  // first or last name are matched by email only.
   const parent = new Map(realPersonnel.map(({ id }) => [id, id]));
   const find = (id) => {
     let root = id;
@@ -821,8 +822,14 @@ export const hideProgramPersonnel = async () => {
       parent.set(rootB, rootA);
     }
   };
-  const personName = (person) =>
-    `${person.firstName || ''} ${person.lastName || ''}`.trim().replace(/\s+/g, ' ').toLowerCase();
+  // Only a full name (first and last) is used to match rows; a lone first or last name is too
+  // likely to be shared by unrelated staff on one grant. Emails still match on their own
+  const personName = (person) => {
+    const firstName = (person.firstName || '').trim();
+    const lastName = (person.lastName || '').trim();
+    if (!firstName || !lastName) return '';
+    return `${firstName} ${lastName}`.replace(/\s+/g, ' ').toLowerCase();
+  };
   const unionByKey = (keyOf) => {
     const firstIdByKey = new Map();
     realPersonnel.forEach((person) => {

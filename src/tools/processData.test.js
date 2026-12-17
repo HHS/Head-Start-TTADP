@@ -771,6 +771,21 @@ describe('processData', () => {
           email: 'new.director@recipient.test',
           active: false,
         }),
+        // Two unrelated people on the same grant with only a matching last name
+        ProgramPersonnel.create({
+          ...realDirector,
+          role: 'cfo',
+          firstName: null,
+          lastName: 'Sharedlast',
+          email: 'first.sharedlast@recipient.test',
+        }),
+        ProgramPersonnel.create({
+          ...realDirector,
+          role: 'policy council chair',
+          firstName: null,
+          lastName: 'Sharedlast',
+          email: 'second.sharedlast@recipient.test',
+        }),
         // An unrelated person with the same name on another grant
         ProgramPersonnel.create({
           ...realDirector,
@@ -789,9 +804,8 @@ describe('processData', () => {
     it('replaces names and emails and keeps the other fields', async () => {
       await hideProgramPersonnel();
 
-      const [director, cfo, chair, blankEmail, newEmail, namesake] = await Promise.all(
-        personnel.map(({ id }) => ProgramPersonnel.findByPk(id))
-      );
+      const [director, cfo, chair, blankEmail, newEmail, lastOnlyOne, lastOnlyTwo, namesake] =
+        await Promise.all(personnel.map(({ id }) => ProgramPersonnel.findByPk(id)));
 
       expect(director.firstName).not.toBe(realDirector.firstName);
       expect(director.lastName).not.toBe(realDirector.lastName);
@@ -821,6 +835,12 @@ describe('processData', () => {
       expect(newEmail.firstName).toBe(director.firstName);
       expect(newEmail.lastName).toBe(director.lastName);
       expect(newEmail.email).toBe(director.email);
+
+      // A shared last name alone does not merge people with different emails
+      expect(lastOnlyOne.firstName).toBeNull();
+      expect(lastOnlyOne.email).not.toBe(lastOnlyTwo.email);
+      expect(lastOnlyOne.email.startsWith('no-send_')).toBe(true);
+      expect(lastOnlyTwo.email.startsWith('no-send_')).toBe(true);
 
       // An unrelated namesake on another grant gets a separate identity
       expect(namesake.email).not.toBe(director.email);
