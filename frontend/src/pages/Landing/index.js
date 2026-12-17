@@ -31,7 +31,7 @@ import { LANDING_FILTER_CONFIG } from './constants';
 import MyAlerts from './MyAlerts';
 import './index.scss';
 
-const FILTER_KEY = 'landing-filters';
+const FILTER_KEY = 'landing-filters-v2';
 
 export function getAppliedRegion(filters) {
   const regionFilters = filters.filter((f) => f.topic === 'region').map((r) => r.query);

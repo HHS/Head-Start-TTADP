@@ -37,6 +37,8 @@ export const NOTIFICATION_TYPES: {
   readonly TRAINING_REPORT_SESSION_NEEDS_ACTION_COLLABORATOR: 'trainingReportSessionNeedsActionCollaborator';
   readonly TRAINING_REPORT_SESSION_NEEDS_ACTION_POC: 'trainingReportSessionNeedsActionPoc';
   readonly TRAINING_REPORT_SESSION_RESUBMITTED: 'trainingReportSessionResubmitted';
+  readonly TRAINING_REPORT_SESSION_RESUBMITTED_COLLABORATOR: 'trainingReportSessionResubmittedCollaborator';
+  readonly TRAINING_REPORT_SESSION_RESUBMITTED_CREATOR_POC: 'trainingReportSessionResubmittedCreatorPoc';
   readonly TRAINING_REPORT_EVENT_COMPLETED: 'trainingReportEventCompleted';
   readonly TRAINING_REPORT_TASK_DUE: 'trainingReportTaskDueNotifications';
   readonly TRAINING_REPORT_EVENT_IMPORTED: 'trainingReportEventImported';
@@ -100,7 +102,6 @@ export const EMAIL_NOTIFICATION_SETTING_KEYS: readonly [
   'emailWhenSessionChangesRequestedTrainingReport',
   'emailWhenEventImportedTrainingReport',
   'emailWhenSessionDetails20DaysCreatorCollaborator',
-  'emailWhenSessionDetails20DaysPoc',
   'emailWhenNoSessionsCreatorCollaborator',
   'emailWhenNoSessionsPoc',
   'emailWhenEventDetails20DaysCreatorCollaborator',
@@ -110,6 +111,11 @@ export const EMAIL_NOTIFICATION_SETTING_KEYS: readonly [
   'emailWhenMonitoringDetailsAdded',
   'emailWhenAddedAsCoOwner',
   'emailWhenSharedMyGroup',
+];
+
+export const IMMEDIATE_ONLY_EMAIL_SETTING_KEYS: readonly [
+  'emailWhenEventDetails20DaysCreatorCollaborator',
+  'emailWhenSessionDetails20DaysCreatorCollaborator',
 ];
 
 export const IN_APP_NOTIFICATION_SETTING_KEYS: readonly [
@@ -135,7 +141,6 @@ export const IN_APP_NOTIFICATION_SETTING_KEYS: readonly [
   'inAppWhenSessionChangesRequestedTrainingReport',
   'inAppWhenEventImportedTrainingReport',
   'inAppWhenSessionDetails20DaysCreatorCollaborator',
-  'inAppWhenSessionDetails20DaysPoc',
   'inAppWhenNoSessionsCreatorCollaborator',
   'inAppWhenNoSessionsPoc',
   'inAppWhenEventDetails20DaysCreatorCollaborator',

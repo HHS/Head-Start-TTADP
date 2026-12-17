@@ -9,6 +9,7 @@ jest.mock('../../services/feed', () => ({
 describe('whatsNewFeedHandler', () => {
   const mockRequest = {};
   const mockResponse = {
+    type: jest.fn(),
     send: jest.fn(),
     status: jest.fn(() => ({
       end: jest.fn(),
@@ -19,6 +20,7 @@ describe('whatsNewFeedHandler', () => {
     const feed = 'GIBBLY GIBBLY';
     getWhatsNewFeedData.mockResolvedValue(feed);
     await whatsNewFeedHandler(mockRequest, mockResponse);
+    expect(mockResponse.type).toHaveBeenCalledWith('application/xml');
     expect(mockResponse.send).toHaveBeenCalledWith(feed);
   });
 
@@ -36,6 +38,7 @@ describe('singleFeedByTagHandler', () => {
     },
   };
   const mockResponse = {
+    type: jest.fn(),
     send: jest.fn(),
     status: jest.fn(() => ({
       end: jest.fn(),
@@ -46,6 +49,7 @@ describe('singleFeedByTagHandler', () => {
     const feed = 'GIBBLY GIBBLY';
     getSingleFeedData.mockResolvedValue(feed);
     await singleFeedByTagHandler(mockRequest, mockResponse);
+    expect(mockResponse.type).toHaveBeenCalledWith('application/xml');
     expect(mockResponse.send).toHaveBeenCalledWith(feed);
   });
 

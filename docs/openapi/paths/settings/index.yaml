@@ -16,6 +16,11 @@ put:
   tags:
     - settings
   summary: Updates settings for a user
+  description: >
+    The event details and session details reminder emails have no digest, so
+    `emailWhenEventDetails20DaysCreatorCollaborator` and
+    `emailWhenSessionDetails20DaysCreatorCollaborator` only accept `never` or `immediately`.
+    Any other value for them returns a 400 and nothing is saved.
   requestBody:
     required: true
     content:

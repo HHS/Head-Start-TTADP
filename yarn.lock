@@ -3984,10 +3984,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@ttahub/common@npm:2.4.29":
-  version: 2.4.29
-  resolution: "@ttahub/common@npm:2.4.29"
-  checksum: 10c0/fdef08006f350fa188af7803263ae81ed9b7fb6955d73160dbae90338bca6978c9d75dcfd020c3eebd8c4a8d5c283319ad42373d6ed11d92bfbbcdafe686afb3
+"@ttahub/common@npm:2.4.30":
+  version: 2.4.30
+  resolution: "@ttahub/common@npm:2.4.30"
+  checksum: 10c0/3914558aa88d2193045ecd11ddb05c15393da8f0be89065abcafe13e8e8329b2cf3bbb193556406832143659b5fb7f92cb39e85f5d22c65be4d16f853e32630e
   languageName: node
   linkType: hard
 
@@ -7794,7 +7794,7 @@ __metadata:
     "@opentelemetry/api": "npm:^1.10.0"
     "@playwright/test": "npm:^1.66.0"
     "@redocly/cli": "npm:^2.90.0"
-    "@ttahub/common": "npm:2.4.29"
+    "@ttahub/common": "npm:2.4.30"
     "@types/ioredis-mock": "npm:^8.2.8"
     "@types/jest": "npm:^29.5.12"
     "@types/lodash": "npm:^4.17.28"

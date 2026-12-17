@@ -1,7 +1,7 @@
 import { Checkbox, Dropdown } from '@trussworks/react-uswds';
 import React, { useEffect, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
-import { frequencyValues } from './constants';
+import { frequencyValues, frequencyValuesFor } from './constants';
 
 export default function NotificationsGroupController({
   groupName,
@@ -49,9 +49,12 @@ export default function NotificationsGroupController({
     }
     const { value } = e.target;
     setGroupEmailSelected(value);
-    ids.forEach((id) => {
-      setValue(`email${id}`, value, { shouldDirty: true });
-    });
+    // a row that doesn't offer the chosen frequency (reminders have no digest) keeps its value
+    ids
+      .filter((id) => frequencyValuesFor(id).some(({ key }) => key === value))
+      .forEach((id) => {
+        setValue(`email${id}`, value, { shouldDirty: true });
+      });
   };
 
   return (

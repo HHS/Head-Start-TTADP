@@ -458,6 +458,8 @@ const EMAIL_ACTIONS = {
   SESSION_CHANGES_REQUESTED_TRAINING_REPORT: 'emailWhenSessionChangesRequestedTrainingReport',
   EVENT_IMPORTED_TRAINING_REPORT: 'emailWhenEventImportedTrainingReport',
   SESSION_DETAILS_20_DAYS_CREATOR_COLLABORATOR: 'emailWhenSessionDetails20DaysCreatorCollaborator',
+  // Retired: Regional POCs now share SESSION_DETAILS_20_DAYS_CREATOR_COLLABORATOR. Kept because
+  // the 20260625133410 settings migration throws if an email key it seeds is missing from here.
   SESSION_DETAILS_20_DAYS_POC: 'emailWhenSessionDetails20DaysPoc',
   NO_SESSIONS_CREATOR_COLLABORATOR: 'emailWhenNoSessionsCreatorCollaborator',
   NO_SESSIONS_POC: 'emailWhenNoSessionsPoc',
@@ -474,7 +476,10 @@ const EMAIL_ACTIONS = {
 const EMAIL_NOTIFICATION_SETTING_KEYS = Array.from(
   new Set([
     ...Object.values(USER_SETTINGS.EMAIL.KEYS),
-    ...Object.values(EMAIL_ACTIONS).filter((action) => action.startsWith('emailWhen')),
+    ...Object.values(EMAIL_ACTIONS).filter(
+      (action) =>
+        action.startsWith('emailWhen') && action !== EMAIL_ACTIONS.SESSION_DETAILS_20_DAYS_POC
+    ),
   ])
 );
 
@@ -501,7 +506,6 @@ const IN_APP_NOTIFICATION_SETTING_KEYS = [
   'inAppWhenSessionChangesRequestedTrainingReport',
   'inAppWhenEventImportedTrainingReport',
   'inAppWhenSessionDetails20DaysCreatorCollaborator',
-  'inAppWhenSessionDetails20DaysPoc',
   'inAppWhenNoSessionsCreatorCollaborator',
   'inAppWhenNoSessionsPoc',
   'inAppWhenEventDetails20DaysCreatorCollaborator',
