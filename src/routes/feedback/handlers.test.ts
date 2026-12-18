@@ -90,9 +90,7 @@ describe('Feedback handlers', () => {
     });
 
     it('returns 409 when the user already answered the survey', async () => {
-      claimMock.mockRejectedValue(
-        surveyRequestError('You have already answered this survey', 409)
-      );
+      claimMock.mockRejectedValue(surveyRequestError('You have already answered this survey', 409));
 
       const { response, status, json } = mockResponse();
       await invokeSubmitSurveyFeedback({ body: validBody }, response);

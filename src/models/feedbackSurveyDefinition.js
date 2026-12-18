@@ -20,57 +20,60 @@ export default (sequelize, DataTypes) => {
     }
   }
 
-  FeedbackSurveyDefinition.init({
-    id: {
-      type: DataTypes.INTEGER,
-      allowNull: false,
-      primaryKey: true,
-      autoIncrement: true,
-    },
-    pageId: {
-      type: DataTypes.STRING,
-      allowNull: false,
-    },
-    startDate: {
-      type: DataTypes.DATEONLY,
-      allowNull: false,
-    },
-    // NULL end date = open until an admin closes it manually
-    endDate: {
-      type: DataTypes.DATEONLY,
-      allowNull: true,
-    },
-    status: {
-      type: DataTypes.ENUM(Object.values(FEEDBACK_SURVEY_STATUSES)),
-      allowNull: false,
-      defaultValue: FEEDBACK_SURVEY_STATUSES.ACTIVE,
-    },
-    closedAt: {
-      type: DataTypes.DATE,
-      allowNull: true,
-    },
-    createdBy: {
-      type: DataTypes.INTEGER,
-      allowNull: true,
-      references: {
-        model: {
-          tableName: 'Users',
+  FeedbackSurveyDefinition.init(
+    {
+      id: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        primaryKey: true,
+        autoIncrement: true,
+      },
+      pageId: {
+        type: DataTypes.STRING,
+        allowNull: false,
+      },
+      startDate: {
+        type: DataTypes.DATEONLY,
+        allowNull: false,
+      },
+      // NULL end date = open until an admin closes it manually
+      endDate: {
+        type: DataTypes.DATEONLY,
+        allowNull: true,
+      },
+      status: {
+        type: DataTypes.ENUM(Object.values(FEEDBACK_SURVEY_STATUSES)),
+        allowNull: false,
+        defaultValue: FEEDBACK_SURVEY_STATUSES.ACTIVE,
+      },
+      closedAt: {
+        type: DataTypes.DATE,
+        allowNull: true,
+      },
+      createdBy: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+        references: {
+          model: {
+            tableName: 'Users',
+          },
+          key: 'id',
         },
-        key: 'id',
       },
     },
-  }, {
-    sequelize,
-    modelName: 'FeedbackSurveyDefinition',
-    tableName: 'FeedbackSurveyDefinitions',
-    validate: {
-      endDateNotBeforeStartDate() {
-        if (this.startDate && this.endDate && this.endDate < this.startDate) {
-          throw new Error('End date must be on or after start date');
-        }
+    {
+      sequelize,
+      modelName: 'FeedbackSurveyDefinition',
+      tableName: 'FeedbackSurveyDefinitions',
+      validate: {
+        endDateNotBeforeStartDate() {
+          if (this.startDate && this.endDate && this.endDate < this.startDate) {
+            throw new Error('End date must be on or after start date');
+          }
+        },
       },
-    },
-  });
+    }
+  );
 
   return FeedbackSurveyDefinition;
 };

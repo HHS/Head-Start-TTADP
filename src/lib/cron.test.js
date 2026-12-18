@@ -365,7 +365,9 @@ describe('cron', () => {
 
       expect(logger.info).toHaveBeenCalledWith('Starting expired feedback survey close');
       expect(closeExpiredSurveyDefinitions).toHaveBeenCalled();
-      expect(logger.info).toHaveBeenCalledWith('Completed expired feedback survey close (2 closed)');
+      expect(logger.info).toHaveBeenCalledWith(
+        'Completed expired feedback survey close (2 closed)'
+      );
     });
 
     it('logs feedback survey close errors without throwing', async () => {

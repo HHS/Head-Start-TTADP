@@ -1,9 +1,12 @@
-import { Alert, Button, ModalFooter, ModalToggleButton } from '@trussworks/react-uswds';
 import type { ModalRef } from '@trussworks/react-uswds';
+import { Alert, Button, ModalFooter, ModalToggleButton } from '@trussworks/react-uswds';
 import React, { useRef, useState } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import VanillaModal from '../../../components/VanillaModal';
-import { closeFeedbackSurveyDefinition, getFeedbackSurveyDefinitions } from '../../../fetchers/Admin';
+import {
+  closeFeedbackSurveyDefinition,
+  getFeedbackSurveyDefinitions,
+} from '../../../fetchers/Admin';
 import useFetch from '../../../hooks/useFetch';
 import ReopenSurveyForm from './components/ReopenSurveyForm';
 import SurveyTable from './components/SurveyTable';
@@ -71,8 +74,9 @@ export default function ManageSurveys(): React.ReactElement {
         </Link>
       </header>
       <p className="usa-hint margin-top-0">
-        Each page can show one survey at a time. A survey asks one question, answered with Yes or No and an optional comment.
-        Active surveys close automatically the night after their end date, unless they are set to close manually.
+        Each page can show one survey at a time. A survey asks one question, answered with Yes or No
+        and an optional comment. Active surveys close automatically the night after their end date,
+        unless they are set to close manually.
       </p>
 
       {message && (
@@ -108,16 +112,26 @@ export default function ManageSurveys(): React.ReactElement {
         </>
       )}
 
-      <VanillaModal modalRef={closeModalRef} heading="Are you sure you want to close this survey?" id="close-feedback-survey">
+      <VanillaModal
+        modalRef={closeModalRef}
+        heading="Are you sure you want to close this survey?"
+        id="close-feedback-survey"
+      >
         <p>
           Users will no longer see this survey
-          {selectedSurvey ? ` on ${pageLabel(pages, selectedSurvey.pageId)}` : ''}. You can reopen it later.
+          {selectedSurvey ? ` on ${pageLabel(pages, selectedSurvey.pageId)}` : ''}. You can reopen
+          it later.
         </p>
         <ModalFooter>
           <Button type="button" secondary className="margin-right-1" onClick={onConfirmClose}>
             Close survey
           </Button>
-          <ModalToggleButton modalRef={closeModalRef} closer unstyled className="padding-105 text-center">
+          <ModalToggleButton
+            modalRef={closeModalRef}
+            closer
+            unstyled
+            className="padding-105 text-center"
+          >
             Cancel
           </ModalToggleButton>
         </ModalFooter>
@@ -129,7 +143,9 @@ export default function ManageSurveys(): React.ReactElement {
             key={selectedSurvey.id}
             survey={selectedSurvey}
             modalRef={reopenModalRef}
-            onReopened={() => refresh(`Survey for ${pageLabel(pages, selectedSurvey.pageId)} reopened`)}
+            onReopened={() =>
+              refresh(`Survey for ${pageLabel(pages, selectedSurvey.pageId)} reopened`)
+            }
           />
         ) : (
           <span />

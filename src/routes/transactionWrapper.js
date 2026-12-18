@@ -35,7 +35,7 @@ export function onTransactionCommitted(req, callback) {
  * then failed to commit. Responds immediately when called outside transactionWrapper, and
  * returns what respond returns so the caller can await it.
  * @param {object} req
- * @param {() => (void | Promise<void>)} respond
+ * @param {() => unknown} respond
  */
 export function respondOnceCommitted(req, respond) {
   if (req?.inTransactionWrapper) {

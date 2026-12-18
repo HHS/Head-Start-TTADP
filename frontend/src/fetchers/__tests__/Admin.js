@@ -257,7 +257,10 @@ describe('Admin', () => {
 
     it('creates a survey', async () => {
       const survey = {
-        pageId: 'qa-dashboard', startDate: '2026-10-20', endDate: '2026-11-20', question: 'Q?',
+        pageId: 'qa-dashboard',
+        startDate: '2026-10-20',
+        endDate: '2026-11-20',
+        question: 'Q?',
       };
       fetchMock.post(url, { id: 1, ...survey });
 

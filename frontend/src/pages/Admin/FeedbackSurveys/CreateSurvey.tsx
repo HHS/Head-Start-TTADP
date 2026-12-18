@@ -1,10 +1,21 @@
-import { Alert, Button, Dropdown, ErrorMessage, FormGroup, Label, Textarea } from '@trussworks/react-uswds';
+import {
+  Alert,
+  Button,
+  Dropdown,
+  ErrorMessage,
+  FormGroup,
+  Label,
+  Textarea,
+} from '@trussworks/react-uswds';
 import React, { useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { FormProvider, useForm } from 'react-hook-form';
 import { Link, useHistory } from 'react-router-dom';
 import Req from '../../../components/Req';
-import { createFeedbackSurveyDefinition, getFeedbackSurveyDefinitions } from '../../../fetchers/Admin';
+import {
+  createFeedbackSurveyDefinition,
+  getFeedbackSurveyDefinitions,
+} from '../../../fetchers/Admin';
 import useFetch from '../../../hooks/useFetch';
 import SurveyDateFields from './components/SurveyDateFields';
 import type { SurveyDateFormValues, SurveyDefinitionList } from './types';
@@ -51,7 +62,9 @@ export default function CreateSurvey(): React.ReactElement {
         question: values.question.trim(),
         ...toSchedulePayload(values),
       });
-      history.push(MANAGE_PATH, { message: `Survey for ${pageLabel(pages, values.pageId)} created` });
+      history.push(MANAGE_PATH, {
+        message: `Survey for ${pageLabel(pages, values.pageId)} created`,
+      });
     } catch (err) {
       setSubmitError(apiErrorMessage(err, 'There was an error creating the survey.'));
       setIsSubmitting(false);
@@ -100,7 +113,9 @@ export default function CreateSurvey(): React.ReactElement {
             <Label htmlFor="survey-question">
               Question <Req />
             </Label>
-            <span className="usa-hint">Users answer with Yes or No and can add an optional comment.</span>
+            <span className="usa-hint">
+              Users answer with Yes or No and can add an optional comment.
+            </span>
             {errors.question && <ErrorMessage>{errors.question.message}</ErrorMessage>}
             <Textarea
               id="survey-question"

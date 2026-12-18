@@ -5,8 +5,8 @@ import React, { useContext, useEffect, useRef, useState } from 'react';
 import { NavLink as Link, withRouter } from 'react-router-dom';
 import SiteNavDisclosureGroup from './SiteNavDisclosureGroup';
 import './SiteNav.scss';
-import { allRegionsUserHasPermissionTo } from '../permissions';
 import FeedbackSurveyContext from '../FeedbackSurveyContext';
+import { allRegionsUserHasPermissionTo } from '../permissions';
 import UserContext from '../UserContext';
 import FeatureFlag from './FeatureFlag';
 

@@ -32,12 +32,23 @@ export default function ResponsesFilters({
     <Grid row gap className="margin-bottom-3 no-print">
       <Grid {...COLUMN}>
         <Label htmlFor="feedback-search">Search</Label>
-        <TextInput id="feedback-search" name="q" type="text" value={filters.q} onChange={handleChange} />
+        <TextInput
+          id="feedback-search"
+          name="q"
+          type="text"
+          value={filters.q}
+          onChange={handleChange}
+        />
         <p className="usa-hint margin-top-1 margin-bottom-0">Searches comment and page ID.</p>
       </Grid>
       <Grid {...COLUMN}>
         <Label htmlFor="feedback-survey-id">Survey</Label>
-        <Select id="feedback-survey-id" name="surveyId" value={filters.surveyId} onChange={handleChange}>
+        <Select
+          id="feedback-survey-id"
+          name="surveyId"
+          value={filters.surveyId}
+          onChange={handleChange}
+        >
           <option value="">All</option>
           {surveyOptions.map(({ value, label }) => (
             <option key={value} value={value}>
@@ -59,7 +70,12 @@ export default function ResponsesFilters({
       </Grid>
       <Grid {...COLUMN}>
         <Label htmlFor="feedback-response">Response</Label>
-        <Select id="feedback-response" name="response" value={filters.response} onChange={handleChange}>
+        <Select
+          id="feedback-response"
+          name="response"
+          value={filters.response}
+          onChange={handleChange}
+        >
           <option value="">All</option>
           <option value="yes">Yes</option>
           <option value="no">No</option>
@@ -67,7 +83,12 @@ export default function ResponsesFilters({
       </Grid>
       <Grid {...COLUMN}>
         <Label htmlFor="feedback-region-id">Region</Label>
-        <Select id="feedback-region-id" name="regionId" value={filters.regionId} onChange={handleChange}>
+        <Select
+          id="feedback-region-id"
+          name="regionId"
+          value={filters.regionId}
+          onChange={handleChange}
+        >
           <option value="">All</option>
           {regionIds.map((regionId) => (
             <option key={regionId} value={String(regionId)}>{`Region ${regionId}`}</option>

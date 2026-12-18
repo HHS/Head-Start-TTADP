@@ -1,10 +1,16 @@
+import type { ModalRef } from '@trussworks/react-uswds';
 import { Alert, Button, ModalFooter, ModalToggleButton } from '@trussworks/react-uswds';
 import React, { useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
-import type { ModalRef } from '@trussworks/react-uswds';
 import { reopenFeedbackSurveyDefinition } from '../../../../fetchers/Admin';
 import type { SurveyDateFormValues, SurveyDefinition } from '../types';
-import { apiErrorMessage, todayDisplayDate, toApiDate, toDisplayDate, toSchedulePayload } from '../utils';
+import {
+  apiErrorMessage,
+  toApiDate,
+  toDisplayDate,
+  todayDisplayDate,
+  toSchedulePayload,
+} from '../utils';
 import SurveyDateFields from './SurveyDateFields';
 
 interface ReopenSurveyFormProps {
@@ -68,7 +74,12 @@ export default function ReopenSurveyForm({
           <Button type="submit" className="margin-right-1" disabled={isSubmitting}>
             Reopen survey
           </Button>
-          <ModalToggleButton modalRef={modalRef} closer unstyled className="padding-105 text-center">
+          <ModalToggleButton
+            modalRef={modalRef}
+            closer
+            unstyled
+            className="padding-105 text-center"
+          >
             Cancel
           </ModalToggleButton>
         </ModalFooter>

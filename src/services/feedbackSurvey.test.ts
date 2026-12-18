@@ -357,9 +357,7 @@ describe('Survey feedback service', () => {
     });
     const lines = csv.trim().split('\n');
 
-    expect(lines[0]).toBe(
-      '"Submitted","Region","Page ID","Question","Response","Comment"'
-    );
+    expect(lines[0]).toBe('"Submitted","Region","Page ID","Question","Response","Comment"');
     expect(lines).toHaveLength(3);
     expect(lines[1]).toContain(`"Region 3","${pageId}"`);
     expect(lines[1]).toContain('"First question?","Yes","Has ""quotes"", and commas"');

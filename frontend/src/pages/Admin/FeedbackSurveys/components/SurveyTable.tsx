@@ -2,7 +2,7 @@ import { Button, Table } from '@trussworks/react-uswds';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import type { SurveyDefinition } from '../types';
-import { pageLabel, toApiDate, todayDisplayDate, toDisplayDate, toDisplayEndDate } from '../utils';
+import { pageLabel, toApiDate, toDisplayDate, toDisplayEndDate, todayDisplayDate } from '../utils';
 
 interface SurveyTableProps {
   caption: string;
@@ -65,13 +65,17 @@ export default function SurveyTable({
                 <td data-label="Start date">{toDisplayDate(survey.startDate)}</td>
                 <td data-label="End date">{toDisplayEndDate(survey.endDate)}</td>
                 {showClosedOn && (
-                  <td data-label="Closed on">{survey.closedAt ? toDisplayDate(survey.closedAt.slice(0, 10)) : '--'}</td>
+                  <td data-label="Closed on">
+                    {survey.closedAt ? toDisplayDate(survey.closedAt.slice(0, 10)) : '--'}
+                  </td>
                 )}
                 <td data-label="Status">
                   <SurveyStatusTag survey={survey} />
                 </td>
                 <td data-label="Responses">
-                  <Link to={`/admin/feedback-surveys/responses?surveyId=${survey.id}`}>{survey.responseCount}</Link>
+                  <Link to={`/admin/feedback-surveys/responses?surveyId=${survey.id}`}>
+                    {survey.responseCount}
+                  </Link>
                 </td>
                 <td data-label="Actions">
                   <Button

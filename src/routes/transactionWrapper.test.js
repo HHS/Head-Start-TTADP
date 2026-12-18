@@ -6,8 +6,8 @@ import db from '../models';
 import { removeFromAuditedTransactions } from '../models/auditModelGenerator';
 import transactionWrapper, {
   onTransactionCommitted,
-  respondOnceCommitted,
   readOnlyTransactionWrapper,
+  respondOnceCommitted,
 } from './transactionWrapper';
 
 jest.mock('../lib/apiErrorHandler', () => {

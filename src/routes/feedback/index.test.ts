@@ -107,12 +107,13 @@ describe('feedback router error logging', () => {
     const audit = jest
       .spyOn(auditModelGenerator, 'addAuditTransactionSettings')
       .mockResolvedValueOnce(undefined);
-    const transaction = jest.spyOn(db.sequelize, 'transaction').mockImplementationOnce(
-      (async (_options: unknown, callback: (transaction: unknown) => Promise<unknown>) => {
-        await callback({ id: 'test-transaction' });
-        throw new Error('COMMIT failed');
-      }) as never
-    );
+    const transaction = jest.spyOn(db.sequelize, 'transaction').mockImplementationOnce((async (
+      _options: unknown,
+      callback: (transaction: unknown) => Promise<unknown>
+    ) => {
+      await callback({ id: 'test-transaction' });
+      throw new Error('COMMIT failed');
+    }) as never);
 
     try {
       const res = await request(app).post('/api/feedback/survey').send(submission);
@@ -137,10 +138,12 @@ describe('feedback router error logging', () => {
     const audit = jest
       .spyOn(auditModelGenerator, 'addAuditTransactionSettings')
       .mockResolvedValueOnce(undefined);
-    const transaction = jest.spyOn(db.sequelize, 'transaction').mockImplementationOnce(
-      (async (_options: unknown, callback: (transaction: unknown) => Promise<unknown>) =>
-        callback({ id: 'test-transaction' })) as never
-    );
+    const transaction = jest
+      .spyOn(db.sequelize, 'transaction')
+      .mockImplementationOnce((async (
+        _options: unknown,
+        callback: (transaction: unknown) => Promise<unknown>
+      ) => callback({ id: 'test-transaction' })) as never);
     const log = jest.spyOn(auditLogger, 'error').mockImplementation(() => auditLogger);
     (claimFeedbackSurveyCompletion as jest.Mock).mockRejectedValue(answerBearingError());
 
@@ -163,10 +166,12 @@ describe('feedback router error logging', () => {
     const audit = jest
       .spyOn(auditModelGenerator, 'addAuditTransactionSettings')
       .mockResolvedValueOnce(undefined);
-    const transaction = jest.spyOn(db.sequelize, 'transaction').mockImplementationOnce(
-      (async (_options: unknown, callback: (transaction: unknown) => Promise<unknown>) =>
-        callback({ id: 'test-transaction' })) as never
-    );
+    const transaction = jest
+      .spyOn(db.sequelize, 'transaction')
+      .mockImplementationOnce((async (
+        _options: unknown,
+        callback: (transaction: unknown) => Promise<unknown>
+      ) => callback({ id: 'test-transaction' })) as never);
     const log = jest.spyOn(auditLogger, 'error').mockImplementation(() => auditLogger);
     (saveFeedbackSurveyAnswers as jest.Mock).mockRejectedValue(answerBearingError());
 
@@ -188,10 +193,12 @@ describe('feedback router error logging', () => {
     const audit = jest
       .spyOn(auditModelGenerator, 'addAuditTransactionSettings')
       .mockResolvedValueOnce(undefined);
-    const transaction = jest.spyOn(db.sequelize, 'transaction').mockImplementationOnce(
-      (async (_options: unknown, callback: (transaction: unknown) => Promise<unknown>) =>
-        callback({ id: 'test-transaction' })) as never
-    );
+    const transaction = jest
+      .spyOn(db.sequelize, 'transaction')
+      .mockImplementationOnce((async (
+        _options: unknown,
+        callback: (transaction: unknown) => Promise<unknown>
+      ) => callback({ id: 'test-transaction' })) as never);
 
     try {
       const res = await request(app).post('/api/feedback/survey').send(submission);

@@ -16,10 +16,17 @@ export const MANUAL_CLOSE_END_LABEL = 'Until closed';
 export const toDisplayEndDate = (apiDate: string | null): string =>
   apiDate ? toDisplayDate(apiDate) : MANUAL_CLOSE_END_LABEL;
 
-export const toSchedulePayload = ({ manualClose, startDate, endDate }: SurveyDateFormValues): SurveySchedulePayload =>
-  manualClose ? { manualClose: true } : { startDate: toApiDate(startDate), endDate: toApiDate(endDate) };
+export const toSchedulePayload = ({
+  manualClose,
+  startDate,
+  endDate,
+}: SurveyDateFormValues): SurveySchedulePayload =>
+  manualClose
+    ? { manualClose: true }
+    : { startDate: toApiDate(startDate), endDate: toApiDate(endDate) };
 
-export const pageLabel = (pages: Record<string, string>, pageId: string): string => pages[pageId] || pageId;
+export const pageLabel = (pages: Record<string, string>, pageId: string): string =>
+  pages[pageId] || pageId;
 
 // Error bodies from the admin API look like { error: 'message' }
 export const apiErrorMessage = (err: unknown, fallback: string): string => {

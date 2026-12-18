@@ -54,11 +54,12 @@ const manualClosedSurvey = {
   questions: [{ id: 41, questionText: 'Manual question?', order: 1 }],
 };
 
-const renderManage = () => render(
-  <MemoryRouter initialEntries={['/admin/feedback-surveys/manage']}>
-    <ManageSurveys />
-  </MemoryRouter>,
-);
+const renderManage = () =>
+  render(
+    <MemoryRouter initialEntries={['/admin/feedback-surveys/manage']}>
+      <ManageSurveys />
+    </MemoryRouter>
+  );
 
 describe('ManageSurveys', () => {
   beforeEach(() => {
@@ -74,24 +75,31 @@ describe('ManageSurveys', () => {
   it('renders active and closed survey tables', async () => {
     renderManage();
 
-    const activeTable = (await screen.findByRole('heading', { name: 'Active surveys' })).parentElement;
+    const activeTable = (await screen.findByRole('heading', { name: 'Active surveys' }))
+      .parentElement;
     const closedTable = screen.getByRole('heading', { name: 'Closed surveys' }).parentElement;
 
     expect(within(activeTable).getByText('QA dashboard')).toBeVisible();
     expect(within(activeTable).getByText('Was this helpful?')).toBeVisible();
     expect(within(activeTable).getByText('Active')).toBeVisible();
     expect(within(activeTable).getByText('Scheduled')).toBeVisible();
-    expect(within(activeTable).getByRole('link', { name: '4' })).toHaveAttribute('href', '/admin/feedback-surveys/responses?surveyId=1');
+    expect(within(activeTable).getByRole('link', { name: '4' })).toHaveAttribute(
+      'href',
+      '/admin/feedback-surveys/responses?surveyId=1'
+    );
 
     expect(within(closedTable).getByText('Old question?')).toBeVisible();
     expect(within(closedTable).getByText(display(-29))).toBeVisible();
-    expect(within(closedTable).getByRole('button', { name: /reopen survey for qa dashboard/i })).toBeVisible();
+    expect(
+      within(closedTable).getByRole('button', { name: /reopen survey for qa dashboard/i })
+    ).toBeVisible();
   });
 
   it('shows "Until closed" for surveys without an end date', async () => {
     renderManage();
 
-    const closedTable = (await screen.findByRole('heading', { name: 'Closed surveys' })).parentElement;
+    const closedTable = (await screen.findByRole('heading', { name: 'Closed surveys' }))
+      .parentElement;
     expect(within(closedTable).getByText('Until closed')).toBeVisible();
   });
 
@@ -99,7 +107,9 @@ describe('ManageSurveys', () => {
     fetchMock.put(`${URL}/4/reopen`, { ...manualClosedSurvey, status: 'active' });
     renderManage();
 
-    await userEvent.click(await screen.findByRole('button', { name: /reopen survey for activity reports/i }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: /reopen survey for activity reports/i })
+    );
 
     expect(await screen.findByRole('checkbox', { name: /manually close survey/i })).toBeChecked();
     expect(screen.getByRole('textbox', { name: /end date/i })).toBeDisabled();
@@ -108,13 +118,18 @@ describe('ManageSurveys', () => {
     await userEvent.click(screen.getByRole('button', { name: /^reopen survey$/i }));
 
     await waitFor(() => expect(fetchMock.called(`${URL}/4/reopen`)).toBe(true));
-    expect(JSON.parse(fetchMock.lastOptions(`${URL}/4/reopen`).body)).toEqual({ manualClose: true });
+    expect(JSON.parse(fetchMock.lastOptions(`${URL}/4/reopen`).body)).toEqual({
+      manualClose: true,
+    });
   });
 
   it('links to the create form', async () => {
     renderManage();
 
-    expect(await screen.findByRole('link', { name: /create new survey/i })).toHaveAttribute('href', '/admin/feedback-surveys/manage/new');
+    expect(await screen.findByRole('link', { name: /create new survey/i })).toHaveAttribute(
+      'href',
+      '/admin/feedback-surveys/manage/new'
+    );
   });
 
   it('shows empty states', async () => {
@@ -140,7 +155,9 @@ describe('ManageSurveys', () => {
     fetchMock.put(`${URL}/1/close`, { ...activeSurvey, status: 'closed' });
     renderManage();
 
-    await userEvent.click(await screen.findByRole('button', { name: /close survey for qa dashboard/i }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: /close survey for qa dashboard/i })
+    );
     await userEvent.click(screen.getByRole('button', { name: /^close survey$/i }));
 
     await waitFor(() => expect(fetchMock.called(`${URL}/1/close`)).toBe(true));
@@ -152,7 +169,9 @@ describe('ManageSurveys', () => {
     fetchMock.put(`${URL}/1/close`, { status: 400, body: { error: 'Survey is already closed' } });
     renderManage();
 
-    await userEvent.click(await screen.findByRole('button', { name: /close survey for qa dashboard/i }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: /close survey for qa dashboard/i })
+    );
     await userEvent.click(screen.getByRole('button', { name: /^close survey$/i }));
 
     expect(await screen.findByText('Survey is already closed')).toBeVisible();
@@ -162,7 +181,9 @@ describe('ManageSurveys', () => {
     fetchMock.put(`${URL}/3/reopen`, { ...closedSurvey, status: 'active' });
     renderManage();
 
-    await userEvent.click(await screen.findByRole('button', { name: /reopen survey for qa dashboard/i }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: /reopen survey for qa dashboard/i })
+    );
 
     // The old window is in the past, so the form starts today with no end date
     const start = await screen.findByRole('textbox', { name: /start date/i });
@@ -181,10 +202,15 @@ describe('ManageSurveys', () => {
   });
 
   it('shows overlap errors from reopen inside the modal', async () => {
-    fetchMock.put(`${URL}/3/reopen`, { status: 400, body: { error: 'QA dashboard already has an active survey' } });
+    fetchMock.put(`${URL}/3/reopen`, {
+      status: 400,
+      body: { error: 'QA dashboard already has an active survey' },
+    });
     renderManage();
 
-    await userEvent.click(await screen.findByRole('button', { name: /reopen survey for qa dashboard/i }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: /reopen survey for qa dashboard/i })
+    );
     await userEvent.type(await screen.findByRole('textbox', { name: /end date/i }), display(20));
     await userEvent.click(screen.getByRole('button', { name: /^reopen survey$/i }));
 

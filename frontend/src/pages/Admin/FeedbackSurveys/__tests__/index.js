@@ -7,11 +7,12 @@ import FeedbackSurveys from '..';
 
 jest.mock('../Responses', () => () => <p>responses tab</p>);
 
-const renderAt = (path) => render(
-  <MemoryRouter initialEntries={[path]}>
-    <Route path="/admin/feedback-surveys" render={() => <FeedbackSurveys />} />
-  </MemoryRouter>,
-);
+const renderAt = (path) =>
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <Route path="/admin/feedback-surveys" render={() => <FeedbackSurveys />} />
+    </MemoryRouter>
+  );
 
 describe('FeedbackSurveys tabs', () => {
   beforeEach(() => {

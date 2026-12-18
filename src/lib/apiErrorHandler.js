@@ -49,8 +49,7 @@ export async function logRequestError(req, operation, error, logContext) {
     }
 
     const requestBody = {
-      ...(body &&
-        (typeof body !== 'object' || Object.keys(body).length > 0) && { body }),
+      ...(body && (typeof body !== 'object' || Object.keys(body).length > 0) && { body }),
       ...(req.params &&
         typeof req.params === 'object' &&
         Object.keys(req.params).length > 0 && { params: req.params }),

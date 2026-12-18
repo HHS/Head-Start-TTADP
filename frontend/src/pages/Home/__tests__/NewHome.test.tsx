@@ -12,7 +12,11 @@ import Home from '..';
 
 const USER_GUIDE_LINK = 'https://acf-ohs.atlassian.net/wiki/spaces/OHSTTA/';
 
-function renderHome(user: { name?: string | null; flags?: string[] } = { name: 'Annika Lewis' }) {
+function renderHome(
+  user: { name?: string | null; flags?: string[]; permissions?: unknown[] } = {
+    name: 'Annika Lewis',
+  }
+) {
   const history = createMemoryHistory({ initialEntries: ['/'] });
   const result = render(
     <Router history={history}>

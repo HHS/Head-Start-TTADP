@@ -42,7 +42,12 @@ export default function SurveyDateFields({ idPrefix }: SurveyDateFieldsProps): R
       )}
       <Grid row gap>
         <Grid tablet={{ col: 6 }} col={12}>
-          <FormItem label="Start date" name="startDate" htmlFor={`${idPrefix}-startDate`} required={!manualClose}>
+          <FormItem
+            label="Start date"
+            name="startDate"
+            htmlFor={`${idPrefix}-startDate`}
+            required={!manualClose}
+          >
             <div className="usa-hint">mm/dd/yyyy</div>
             <ControlledDatePicker
               control={control}
@@ -59,7 +64,12 @@ export default function SurveyDateFields({ idPrefix }: SurveyDateFieldsProps): R
           </FormItem>
         </Grid>
         <Grid tablet={{ col: 6 }} col={12}>
-          <FormItem label="End date" name="endDate" htmlFor={`${idPrefix}-endDate`} required={!manualClose}>
+          <FormItem
+            label="End date"
+            name="endDate"
+            htmlFor={`${idPrefix}-endDate`}
+            required={!manualClose}
+          >
             <div className="usa-hint">mm/dd/yyyy</div>
             <ControlledDatePicker
               key={endDateKey}

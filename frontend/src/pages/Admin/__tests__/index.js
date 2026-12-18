@@ -242,7 +242,7 @@ describe('Admin landing page', () => {
     render(
       <Router history={history}>
         <Admin />
-      </Router>,
+      </Router>
     );
 
     const heading = await screen.findByRole('heading', { name: /manage surveys/i });

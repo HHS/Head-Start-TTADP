@@ -13,16 +13,17 @@ const display = (offset) => moment().add(offset, 'days').format('MM/DD/YYYY');
 
 const PAGES = { 'qa-dashboard': 'QA dashboard', 'activity-reports-landing': 'Activity reports' };
 
-const renderCreate = () => render(
-  <MemoryRouter initialEntries={['/admin/feedback-surveys/manage/new']}>
-    <Route path="/admin/feedback-surveys/manage/new" render={() => <CreateSurvey />} />
-    <Route
-      exact
-      path="/admin/feedback-surveys/manage"
-      render={({ location }) => <p>{`manage page: ${location.state?.message}`}</p>}
-    />
-  </MemoryRouter>,
-);
+const renderCreate = () =>
+  render(
+    <MemoryRouter initialEntries={['/admin/feedback-surveys/manage/new']}>
+      <Route path="/admin/feedback-surveys/manage/new" render={() => <CreateSurvey />} />
+      <Route
+        exact
+        path="/admin/feedback-surveys/manage"
+        render={({ location }) => <p>{`manage page: ${location.state?.message}`}</p>}
+      />
+    </MemoryRouter>
+  );
 
 const fillDates = async () => {
   await userEvent.type(screen.getByRole('textbox', { name: /start date/i }), display(1));
@@ -88,7 +89,9 @@ describe('CreateSurvey', () => {
 
     expect(start).toBeDisabled();
     expect(end).toBeDisabled();
-    expect(screen.getByText('The survey will open immediately and stay open until you close it.')).toBeVisible();
+    expect(
+      screen.getByText('The survey will open immediately and stay open until you close it.')
+    ).toBeVisible();
 
     await userEvent.click(screen.getByRole('checkbox', { name: /manually close survey/i }));
     expect(start).toBeEnabled();
@@ -113,7 +116,10 @@ describe('CreateSurvey', () => {
   });
 
   it('shows API errors', async () => {
-    fetchMock.post(URL, { status: 400, body: { error: 'QA dashboard already has an active survey' } });
+    fetchMock.post(URL, {
+      status: 400,
+      body: { error: 'QA dashboard already has an active survey' },
+    });
     renderCreate();
 
     await screen.findByRole('option', { name: 'QA dashboard' });

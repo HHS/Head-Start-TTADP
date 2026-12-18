@@ -12,6 +12,7 @@ import RequestPermissions from './components/RequestPermissions';
 import ScrollToTop from './components/ScrollToTop';
 import SiteNav from './components/SiteNav';
 import SomethingWentWrong from './components/SomethingWentWrong';
+import FeedbackSurveyContext from './FeedbackSurveyContext';
 import useGaPageView from './hooks/useGaPageView';
 import AccountManagement from './pages/AccountManagement';
 import Group from './pages/AccountManagement/Group';
@@ -55,7 +56,6 @@ import ViewTrainingReport from './pages/ViewTrainingReport';
 import ViewTtaRequest from './pages/ViewTtaRequest';
 import WhatsNewPage from './pages/WhatsNewPage';
 import isAdmin from './permissions';
-import FeedbackSurveyContext from './FeedbackSurveyContext';
 import UserContext from './UserContext';
 
 export default function Routes({
