@@ -621,13 +621,13 @@ export async function updateEvent(
   );
 
   await notifyNewPocs(
-    { id: evt.id, eventId: evt.eventId, ownerId, data: persistedData },
+    { id: evt.id, eventId: evt.eventId, ownerId, data: evt.data },
     previousPocIds,
     pocIds,
     runAfterCommit
   );
   await notifyNewCollaborators(
-    { id: evt.id, eventId: evt.eventId, ownerId, data: persistedData },
+    { id: evt.id, eventId: evt.eventId, ownerId, data: evt.data },
     previousCollaboratorIds,
     collaboratorIds,
     runAfterCommit
