@@ -51,26 +51,16 @@
 }
 
 // rich text message continues the heading's line
-.usa-site-alert--ttahub .rdw-editor-wrapper,
-.usa-site-alert--ttahub .rdw-editor-main,
-.usa-site-alert--ttahub .DraftEditor-root,
-.usa-site-alert--ttahub .DraftEditor-editorContainer,
-.usa-site-alert--ttahub .public-DraftEditor-content,
-.usa-site-alert--ttahub .public-DraftEditor-content > div {
+.usa-site-alert--ttahub .ttahub-rich-text {
   display: inline;
 }
 
-.usa-site-alert--ttahub .public-DraftStyleDefault-block {
+.usa-site-alert--ttahub .ttahub-rich-text > * {
   margin: 0;
 }
 
 // only the first paragraph continues the heading's line
-.usa-site-alert--ttahub .public-DraftEditor-content > div > :first-child,
-.usa-site-alert--ttahub
-  .public-DraftEditor-content
-  > div
-  > :first-child
-  .public-DraftStyleDefault-block {
+.usa-site-alert--ttahub .ttahub-rich-text > :first-child {
   display: inline;
 }
 
@@ -104,18 +94,7 @@
   margin-top: 0.1875rem;
 }
 
-.usa-site-alert--ttahub__large .usa-alert__text .rdw-editor-wrapper,
-.usa-site-alert--ttahub__large .usa-alert__text .rdw-editor-main,
-.usa-site-alert--ttahub__large .usa-alert__text .DraftEditor-root,
-.usa-site-alert--ttahub__large .usa-alert__text .DraftEditor-editorContainer,
-.usa-site-alert--ttahub__large .usa-alert__text .public-DraftEditor-content,
-.usa-site-alert--ttahub__large .usa-alert__text .public-DraftEditor-content > div,
-.usa-site-alert--ttahub__large .usa-alert__text .public-DraftEditor-content > div > :first-child,
-.usa-site-alert--ttahub__large
-  .usa-alert__text
-  .public-DraftEditor-content
-  > div
-  > :first-child
-  .public-DraftStyleDefault-block {
+.usa-site-alert--ttahub__large .usa-alert__text .ttahub-rich-text,
+.usa-site-alert--ttahub__large .usa-alert__text .ttahub-rich-text > :first-child {
   display: block;
 }

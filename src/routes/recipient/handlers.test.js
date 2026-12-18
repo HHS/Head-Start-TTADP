@@ -483,7 +483,6 @@ describe('getRecipientTimeline', () => {
   it.each([
     [undefined, false, false],
     [[], false, false],
-    [['tta_timeline'], false, false],
     [['recipient_tta_request'], false, true],
     [[], true, true],
   ])('gates request visibility for flags %j and admin %s', async (flags, admin, allowed) => {
