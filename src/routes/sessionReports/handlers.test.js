@@ -448,7 +448,9 @@ describe('session report handlers', () => {
       const req = { ...mockRequest, inTransactionWrapper: true };
 
       await updateHandler(req, mockResponse);
-      const [, , runAfterCommit] = updateSession.mock.calls[updateSession.mock.calls.length - 1];
+      const [, , runAfterCommit, actorId] =
+        updateSession.mock.calls[updateSession.mock.calls.length - 1];
+      expect(actorId).toBe(1);
       runAfterCommit(work);
 
       expect(work).not.toHaveBeenCalled();
