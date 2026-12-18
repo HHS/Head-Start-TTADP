@@ -34,7 +34,8 @@ const dispositionsSchema = JSON.parse(
 
 /**
  * Shaped like the /v3 payloads cloud.gov returns for the ttahub-prod space,
- * recorded during the first reconciliation. Used so the space half can be
+ * recorded during the first reconciliation, less the similarity API app and
+ * route deleted in December 2026. Used so the space half can be
  * tested without a live session. The droplet's buildpack version is updated
  * by hand when the pin changes; the "buildpack pin" tests below check the pin
  * itself against the deployment files.
@@ -44,7 +45,6 @@ const productionSpaceState = {
   apps: [
     { guid: 'app-1', name: 'tta-smarthub-prod', state: 'STARTED' },
     { guid: 'app-2', name: 'clamav-api-ttahub-prod', state: 'STARTED' },
-    { guid: 'app-3', name: 'tta-similarity-api-prod', state: 'STOPPED' },
     { guid: 'app-4', name: 'tta-automation', state: 'STOPPED' },
     { guid: 'app-5', name: 'tta-smarthub-maintenance-page-prod', state: 'STARTED' },
   ],
@@ -100,11 +100,6 @@ const productionSpaceState = {
       guid: 'route-4',
       url: 'tta-smarthub-maintenance-page-prod.app.cloud.gov',
       destinations: [{ app: { guid: 'app-5' } }],
-    },
-    {
-      guid: 'route-5',
-      url: 'tta-similarity-api-prod.app.cloud.gov',
-      destinations: [{ app: { guid: 'app-3' } }],
     },
   ],
   droplets: [
@@ -499,7 +494,7 @@ describe('deriveSpaceComponents', () => {
   it('captures every application in the space, not only the deployed one', () => {
     const applications = observed.filter((c) => c.class === 'application').map((c) => c.name);
 
-    expect(applications).toHaveLength(5);
+    expect(applications).toHaveLength(4);
     expect(applications).toContain('clamav-api-ttahub-prod');
   });
 
