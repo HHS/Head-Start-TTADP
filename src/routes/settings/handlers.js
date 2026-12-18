@@ -1,4 +1,8 @@
-import { IN_APP_NOTIFICATION_SETTING_KEYS } from '@ttahub/common';
+import {
+  IMMEDIATE_ONLY_EMAIL_SETTING_KEYS,
+  IN_APP_NOTIFICATION_SETTING_KEYS,
+  USER_SETTINGS,
+} from '@ttahub/common';
 import { EMAIL_NOTIFICATION_SETTING_KEYS } from '../../constants';
 import handleErrors from '../../lib/apiErrorHandler';
 import { currentUserId } from '../../services/currentUser';
@@ -16,6 +20,12 @@ const CANONICAL_KEYS = new Set([
   ...EMAIL_NOTIFICATION_SETTING_KEYS,
   ...IN_APP_NOTIFICATION_SETTING_KEYS,
 ]);
+
+const { NEVER, IMMEDIATELY } = USER_SETTINGS.EMAIL.VALUES;
+
+/** Time-based reminder emails have no digest, so only "never" and "immediately" are valid. */
+const isUnsupportedDigest = ({ key, value }) =>
+  IMMEDIATE_ONLY_EMAIL_SETTING_KEYS.includes(key) && ![NEVER, IMMEDIATELY].includes(value);
 
 const getUserSettings = async (req, res) => {
   const userId = await currentUserId(req, res);
@@ -62,6 +72,11 @@ const updateSettings = async (req, res) => {
 
   // Filter anything out that's missing a `key` or `value`:
   pairs = pairs.filter(({ key, value }) => key && (value === false || value));
+
+  if (pairs.some(isUnsupportedDigest)) {
+    res.sendStatus(400);
+    return;
+  }
 
   try {
     await saveSettings(userId, pairs);

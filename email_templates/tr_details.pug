@@ -1,0 +1,8 @@
+//- The Training Report an email is about. Session emails also pass sessionName.
+p
+  | Event: #{eventName}
+  br
+  | Event ID: #{displayId}
+  if sessionName
+    br
+    | Session: #{sessionName}

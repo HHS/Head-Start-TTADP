@@ -1,7 +1,7 @@
 import { Checkbox, Dropdown } from '@trussworks/react-uswds';
 import React from 'react';
 import { Controller, useFormContext } from 'react-hook-form';
-import { frequencyValues } from './constants';
+import { frequencyValuesFor } from './constants';
 import './NotificationsRow.css';
 
 export default function NotificationsRow({
@@ -66,7 +66,7 @@ export default function NotificationsRow({
             <option value="" disabled hidden>
               - Select -
             </option>
-            {frequencyValues.map(({ key, label: optionLabel }) => (
+            {frequencyValuesFor(id).map(({ key, label: optionLabel }) => (
               <option key={key} value={key}>
                 {optionLabel}
               </option>

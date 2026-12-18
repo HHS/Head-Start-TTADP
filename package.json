@@ -131,7 +131,7 @@
     "@babel/runtime": "^7.29.17",
     "@braintree/sanitize-url": "^7.1.1",
     "@faker-js/faker": "^10.6.0",
-    "@ttahub/common": "2.4.29",
+    "@ttahub/common": "2.4.30",
     "adm-zip": "^0.6.1",
     "ajv": "^8.18.0",
     "ajv-formats": "^3.0.1",
@@ -288,7 +288,9 @@
     "test-exclude/glob": "^14.0.6",
     "nyc/glob": "^14.0.6",
     "rimraf/glob": "^14.0.6",
-    "@cucumber/cucumber/glob": "^14.0.6"
+    "@cucumber/cucumber/glob": "^14.0.6",
+    "@cucumber/cucumber/semver": "^7.8.6",
+    "@rushstack/node-core-library/semver": "^7.8.6"
   },
   "jest": {
     "modulePathIgnorePatterns": [

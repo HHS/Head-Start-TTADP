@@ -8,7 +8,6 @@ import {
   createDateFilter,
   goalCategoryFilter,
   grantNumberFilter,
-  reasonsFilter,
   statusFilter,
   topicsFilter,
   userRolesFilter,
@@ -19,7 +18,6 @@ export const getGoalsAndObjectivesFilterConfig = (grantNumberParams) =>
     createDateFilter,
     goalCategoryFilter,
     grantNumberFilter(grantNumberParams),
-    reasonsFilter,
     statusFilter,
     topicsFilter,
     userRolesFilter,
@@ -36,7 +34,7 @@ TTAHISTORY_FILTER_CONFIG.sort((a, b) => a.display.localeCompare(b.display));
 export { TTAHISTORY_FILTER_CONFIG };
 
 export const GOALS_OBJECTIVES_FILTER_KEY = (recipientId) =>
-  `goals-objectives-filters-${recipientId}`;
+  `goals-objectives-filters-v2-${recipientId}`;
 
 export const TTA_TIMELINE_FEATURE_FLAG = 'tta_timeline';
 

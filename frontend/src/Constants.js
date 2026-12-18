@@ -190,7 +190,7 @@ export const LOCAL_STORAGE_AR_EDITABLE_KEY = (id) =>
 export const LOCAL_STORAGE_CR_EDITABLE_KEY = (id) =>
   `cr-can-edit-${id}-${LOCAL_STORAGE_CACHE_NUMBER}`;
 export const SESSION_STORAGE_IMPERSONATION_KEY = `auth-impersonation-id-${LOCAL_STORAGE_CACHE_NUMBER}`;
-export const REGIONAL_RESOURCE_DASHBOARD_FILTER_KEY = 'regional-resources-dashboard-filters';
+export const REGIONAL_RESOURCE_DASHBOARD_FILTER_KEY = 'regional-resources-dashboard-filters-v2';
 
 export const SUPPORT_LINK = 'https://app.smartsheetgov.com/b/form/f0b4725683f04f349a939bd2e3f5425a';
 export const mustBeQuarterHalfOrWhole = (value) => {

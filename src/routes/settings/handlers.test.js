@@ -136,6 +136,22 @@ describe('Settings handlers', () => {
       ]);
       expect(res.sendStatus).toHaveBeenCalledWith(204);
     });
+    it.each([
+      'emailWhenEventDetails20DaysCreatorCollaborator',
+      'emailWhenSessionDetails20DaysCreatorCollaborator',
+    ])('rejects a digest for %s, which has none', async (key) => {
+      saveSettings.mockClear();
+      const res = { ...mockResponse, sendStatus: jest.fn() };
+      currentUserId.mockResolvedValue(1);
+
+      await updateSettings({ body: [{ key, value: 'today' }] }, res);
+      expect(res.sendStatus).toHaveBeenCalledWith(400);
+      expect(saveSettings).not.toHaveBeenCalled();
+
+      await updateSettings({ body: [{ key, value: 'immediately' }] }, res);
+      expect(res.sendStatus).toHaveBeenLastCalledWith(204);
+    });
+
     it('errors out if the body is not an array', async () => {
       const userId = 1;
       const req = {
