@@ -73,6 +73,11 @@ Use this to check analytics events from a branch before it's deployed. It doesn'
 
 Events sent this way go to the Staging GA property, never production. Local testing can't show GA reports or test GTM changes that aren't published to Staging yet. Those need someone with GTM or Google Analytics access, using Tag Assistant or staging.
 
+See [ADR 0032: User interaction heatmaps](../adr/0032-user-interaction-heatmaps.md) for the
+click and scroll analysis, gaps in role and filter reporting, and recommended next steps.
+This is separate from the **TTA hours provided over time** heatmap, which displays
+hours of service rather than how people use the Hub.
+
 ## Metrics for Smart Hub
 
 ### Version 1, 4/16/21
