@@ -48,6 +48,13 @@ export default (sequelize, DataTypes) => {
     {
       sequelize,
       modelName: 'ActivityReportResource',
+      indexes: [
+        {
+          unique: true,
+          name: 'activity_report_resources_activity_report_id_resource_id_uniq',
+          fields: ['activityReportId', 'resourceId'],
+        },
+      ],
       hooks: {
         afterDestroy: async (instance, options) => afterDestroy(sequelize, instance, options),
       },

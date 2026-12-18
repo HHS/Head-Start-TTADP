@@ -564,11 +564,11 @@ describe('Users DB service', () => {
         name: 'user 58',
         hsesUsername: 'user.58',
         hsesUserId: '58',
-        flags: ['quality_assurance_dashboard', 'tta_timeline'],
+        flags: ['quality_assurance_dashboard', 'recipient_tta_request'],
       });
       const user = await User.findByPk(userId);
       expect(Array.isArray(user.flags)).toBe(true);
-      expect(user.flags).toEqual(['quality_assurance_dashboard', 'tta_timeline']);
+      expect(user.flags).toEqual(['quality_assurance_dashboard', 'recipient_tta_request']);
     });
 
     it('lets findOrCreate insert the flags default into a legacy enum-array column', async () => {

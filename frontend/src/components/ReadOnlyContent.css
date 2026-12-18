@@ -1,17 +1,3 @@
-.ttahub-read-only-content-section .public-DraftStyleDefault-block {
-  margin: 0;
-}
-
-/* Remove extra spacing from parsed HTML content */
-.ttahub-read-only-content-section--heading--section-row-data .parsed-html-content {
-  margin: 0;
-}
-
-/* Remove margins from child elements to match padding of other fields */
-.ttahub-read-only-content-section--heading--section-row-data .parsed-html-content > * {
-  margin: 0;
-}
-
 /* "Special handling" for last-of elements within read-only-section-containers */
 .ttahub-activity-report-view .ttahub-read-only-content-section-container {
   /* Increases the bottom margin for the last content-section */

@@ -30,7 +30,48 @@ Sequelize SQL query logging is off by default. Set `LOG_QUERIES=true` to enable 
 
 ## Analytics
 
-Integration with [Google Analytics](https://analytics.google.com/) captures metrics such as active users, page views, and more.
+Integration with [Google Analytics](https://analytics.google.com/) captures metrics such as active users, page views, and more. Tags are managed in a single Google Tag Manager (GTM) container shared by every environment.
+
+### Which environment sends data where
+
+The frontend build only loads the GTM script when `REACT_APP_GTM_ENABLED` is `"true"` (see `frontend/vite.config.mjs`). CI sets the GTM build variables only for the `main` (staging) and `production` branches.
+
+| TTA Hub environment | GTM environment | Google Analytics property |
+| --- | --- | --- |
+| Production | Live | TTAHUB |
+| Staging | Staging (`STAGING_GTM_AUTH` / `STAGING_GTM_PREVIEW`) | Staging |
+| Color dev environments | None: GTM is turned off in `deployment_config/dev_vars.yml` | None |
+| Local (`yarn start`) | None: `REACT_APP_GTM_ENABLED=false` in `frontend/.env` | None |
+| Local (`yarn start:gtm`) | Staging | Staging |
+
+The GA tags take their measurement ID from the `Lookup - GA Tracking IDs` variable, which is keyed on `{{Environment Name}}`. Its default value is the Staging property, so an environment missing from the table never sends data to the production property.
+
+### Changing tags
+
+Test every tag change in staging before it reaches production:
+
+1. Make the change in the GTM workspace and create a version.
+2. Publish that version to the **Staging** environment only (Versions → Actions → Publish To → Staging).
+3. Open staging with GTM Preview, confirm the tags fire as expected, and check that the events reach the Staging property in Google Analytics (Realtime or DebugView).
+4. Publish the same version to **Live**.
+
+Don't add GTM environments for individual color dev environments. Test locally or in staging instead.
+
+### Testing analytics locally
+
+Use this to check analytics events from a branch before it's deployed. It doesn't need access to GTM or Google Analytics.
+
+1. Start the frontend with GTM turned on:
+
+   ```bash
+   cd frontend && yarn start:gtm
+   ```
+
+   This loads the version published to the Staging GTM environment, using the `REACT_APP_GTM_AUTH` and `REACT_APP_GTM_PREVIEW` values in `frontend/.env`. Those values are public in staging's page source. If staging's GTM snippet changes, copy the new values from there.
+2. Use the app. Each event the frontend pushes is logged to the browser console as `[dataLayer]` (see `frontend/src/utils/dataLayer.ts`). You can also inspect `window.dataLayer` directly.
+3. To confirm the tags turned an event into a GA hit, filter the browser's Network tab on `collect`. The GA4 hits go to `google-analytics.com/g/collect`: `en` is the event name and `ep.*` are its parameters. A browser extension such as Omnibug decodes these hits.
+
+Events sent this way go to the Staging GA property, never production. Local testing can't show GA reports or test GTM changes that aren't published to Staging yet. Those need someone with GTM or Google Analytics access, using Tag Assistant or staging.
 
 ## Metrics for Smart Hub
 

@@ -27,7 +27,6 @@ import CommunicationLogForm from './pages/CommunicationLogForm';
 import {
   GOALS_OBJECTIVES_FILTER_KEY,
   RECIPIENT_TTA_REQUEST_FEATURE_FLAG,
-  TTA_TIMELINE_FEATURE_FLAG,
 } from './pages/constants';
 import GoalsObjectives from './pages/GoalsObjectives';
 import { GrantDataProvider } from './pages/GrantDataContext';
@@ -248,17 +247,15 @@ export default function RecipientRecord({ match, hasAlerts }) {
         <Route
           path="/recipient-tta-records/:recipientId/region/:regionId/timeline"
           render={() => (
-            <FeatureFlag flag={TTA_TIMELINE_FEATURE_FLAG} renderNotFound>
-              <PageWithHeading
-                regionId={regionId}
-                recipientId={recipientId}
-                recipientNameWithRegion={recipientNameWithRegion}
-                slug="tta-timeline"
-                hasAlerts={hasAlerts}
-              >
-                <Timeline recipientId={recipientId} regionId={regionId} />
-              </PageWithHeading>
-            </FeatureFlag>
+            <PageWithHeading
+              regionId={regionId}
+              recipientId={recipientId}
+              recipientNameWithRegion={recipientNameWithRegion}
+              slug="tta-timeline"
+              hasAlerts={hasAlerts}
+            >
+              <Timeline recipientId={recipientId} regionId={regionId} />
+            </PageWithHeading>
           )}
         />
         <Route

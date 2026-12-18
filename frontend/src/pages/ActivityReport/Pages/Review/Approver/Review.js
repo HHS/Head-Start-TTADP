@@ -3,7 +3,6 @@ import _ from 'lodash';
 import moment from 'moment';
 import PropTypes from 'prop-types';
 import React, { useContext } from 'react';
-import { Editor } from 'react-draft-wysiwyg';
 import { useFormContext } from 'react-hook-form';
 import { DATE_DISPLAY_FORMAT, managerReportStatuses } from '../../../../../Constants';
 import { Accordion } from '../../../../../components/Accordion';
@@ -11,8 +10,8 @@ import FormItem from '../../../../../components/FormItem';
 import HookFormRichEditor from '../../../../../components/HookFormRichEditor';
 import IncompletePages from '../../../../../components/IncompletePages';
 import IndicatesRequiredField from '../../../../../components/IndicatesRequiredField';
+import RichTextContent from '../../../../../components/RichTextContent';
 import UserContext from '../../../../../UserContext';
-import { getEditorState } from '../../../../../utils';
 import ApproverStatusList from '../../components/ApproverStatusList';
 import DisplayApproverNotes from '../../components/DisplayApproverNotes';
 import ApproverSelect from '../Submitter/components/ApproverSelect';
@@ -33,7 +32,6 @@ const Review = ({
   const textAreaClass = watchTextValue !== '' ? 'yes-print' : 'no-print';
   const { user } = useContext(UserContext);
 
-  const defaultEditorState = getEditorState(additionalNotes || 'No creator notes');
   const otherManagerNotes = approverStatusList
     ? approverStatusList.filter((a) => a.user.id !== user.id)
     : null;
@@ -70,12 +68,7 @@ const Review = ({
         <p>
           <span className="text-bold">Creator notes</span>
         </p>
-        <Editor
-          readOnly
-          toolbarHidden
-          defaultEditorState={defaultEditorState}
-          ariaLabel="Creator notes"
-        />
+        <RichTextContent value={additionalNotes || 'No creator notes'} ariaLabel="Creator notes" />
       </div>
       {otherManagerNotes && otherManagerNotes.length > 0 && (
         <div className="smart-hub--creator-notes margin-top-2">
