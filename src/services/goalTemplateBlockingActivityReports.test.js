@@ -21,7 +21,7 @@ import {
   destroyReport,
   getUniqueId,
 } from '../testUtils';
-import { getCuratedTemplates } from './goalTemplates';
+import { getBlockingActivityReportsForGoals, getCuratedTemplates } from './goalTemplates';
 
 describe('goal template blocking activity report enrichment', () => {
   const fixtureId = getUniqueId();
@@ -30,7 +30,9 @@ describe('goal template blocking activity report enrichment', () => {
   let recipient;
   let grant;
   let otherGrant;
+  let secondGrant;
   let hiddenGoal;
+  let secondHiddenGoal;
   let hiddenGoalTemplate;
   let ordinaryGoal;
   let ordinaryGoalTemplate;
@@ -46,6 +48,9 @@ describe('goal template blocking activity report enrichment', () => {
   let unrelatedAuthorizedUser;
   let unauthorizedUser;
   let reportOwner;
+  let secondCollaborator;
+  let firstApprover;
+  let secondApprover;
 
   const enrichedOptions = (userId) => ({
     includeBlockingActivityReports: true,
@@ -95,12 +100,16 @@ describe('goal template blocking activity report enrichment', () => {
     recipient = await createRecipient({ name: 'Goal blocker test recipient' });
     grant = await createTestGrant(region.id);
     otherGrant = await createTestGrant(otherRegion.id);
+    secondGrant = await createTestGrant(region.id);
     creator = await createUser({ name: 'Hanna Fisher' });
     collaborator = await createUser({ name: 'Annika Lewis' });
     approvingManager = await createUser({ name: 'Morgan Manager' });
     unrelatedAuthorizedUser = await createUser({ name: 'Regional User' });
     unauthorizedUser = await createUser({ name: 'Different Region User' });
     reportOwner = await createUser({ name: 'Report Owner' });
+    secondCollaborator = await createUser({ name: 'Second Collaborator' });
+    firstApprover = await createUser({ name: 'First Approver' });
+    secondApprover = await createUser({ name: 'Second Approver' });
 
     await Permission.bulkCreate([
       ...[creator, collaborator, approvingManager, unrelatedAuthorizedUser, reportOwner].map(
@@ -123,6 +132,16 @@ describe('goal template blocking activity report enrichment', () => {
       createdVia: 'activityReport',
       goalTemplateId: hiddenGoalTemplate.id,
       grantId: grant.id,
+      name: hiddenGoalTemplate.templateName,
+      onApprovedAR: false,
+      status: GOAL_STATUS.DRAFT,
+    });
+    // a second goal from the same template for another grant in the same region, so a single
+    // report can reach the same template through more than one goal
+    secondHiddenGoal = await Goal.create({
+      createdVia: 'activityReport',
+      goalTemplateId: hiddenGoalTemplate.id,
+      grantId: secondGrant.id,
       name: hiddenGoalTemplate.templateName,
       onApprovedAR: false,
       status: GOAL_STATUS.DRAFT,
@@ -181,6 +200,20 @@ describe('goal template blocking activity report enrichment', () => {
       activityReportId: submittedReport.id,
       userId: collaborator.id,
     });
+    // The submitted report has two collaborators and two approvers so the blocking report query
+    // joins to multiple rows per ActivityReportGoal.
+    await ActivityReportCollaborator.create({
+      activityReportId: submittedReport.id,
+      userId: secondCollaborator.id,
+    });
+    await ActivityReportApprover.bulkCreate(
+      [firstApprover, secondApprover].map((approver) => ({
+        activityReportId: submittedReport.id,
+        status: null,
+        userId: approver.id,
+      })),
+      { hooks: false }
+    );
     await ActivityReportApprover.create(
       {
         activityReportId: needsActionReport.id,
@@ -193,7 +226,11 @@ describe('goal template blocking activity report enrichment', () => {
     await ActivityReportGoal.bulkCreate([
       { activityReportId: draftReport.id, goalId: hiddenGoal.id, status: hiddenGoal.status },
       { activityReportId: submittedReport.id, goalId: hiddenGoal.id, status: hiddenGoal.status },
-      { activityReportId: submittedReport.id, goalId: hiddenGoal.id, status: hiddenGoal.status },
+      {
+        activityReportId: submittedReport.id,
+        goalId: secondHiddenGoal.id,
+        status: secondHiddenGoal.status,
+      },
       { activityReportId: needsActionReport.id, goalId: hiddenGoal.id, status: hiddenGoal.status },
       { activityReportId: approvedReport.id, goalId: hiddenGoal.id, status: hiddenGoal.status },
       { activityReportId: deletedReport.id, goalId: hiddenGoal.id, status: hiddenGoal.status },
@@ -230,7 +267,9 @@ describe('goal template blocking activity report enrichment', () => {
         }
       }
 
-      const goalIds = [hiddenGoal, ordinaryGoal].filter(Boolean).map((goal) => goal.id);
+      const goalIds = [hiddenGoal, secondHiddenGoal, ordinaryGoal]
+        .filter(Boolean)
+        .map((goal) => goal.id);
       if (goalIds.length) {
         await Goal.destroy({ where: { id: goalIds }, force: true });
       }
@@ -247,12 +286,17 @@ describe('goal template blocking activity report enrichment', () => {
         unrelatedAuthorizedUser,
         unauthorizedUser,
         reportOwner,
+        secondCollaborator,
+        firstApprover,
+        secondApprover,
       ].filter(Boolean);
       const userIds = users.map((user) => user.id);
       if (userIds.length) {
         await Permission.destroy({ where: { userId: userIds } });
       }
-      const grantIds = [grant, otherGrant].filter(Boolean).map((currentGrant) => currentGrant.id);
+      const grantIds = [grant, secondGrant, otherGrant]
+        .filter(Boolean)
+        .map((currentGrant) => currentGrant.id);
       if (grantIds.length) {
         await Grant.destroy({ hooks: false, where: { id: grantIds } });
       }
@@ -294,7 +338,32 @@ describe('goal template blocking activity report enrichment', () => {
     expect(getBlockingReports(template)).toBeUndefined();
   });
 
-  it('returns deduplicated Draft, Submitted, and Needs Action reports only', async () => {
+  it('returns each report once per goal when the report has multiple collaborators and approvers', async () => {
+    const reportsByGoalId = await getBlockingActivityReportsForGoals([hiddenGoal], creator.id);
+    const reports = reportsByGoalId.get(hiddenGoal.id);
+
+    expect(reports).toHaveLength(3);
+    expect(reports.filter(({ displayId }) => displayId === submittedReport.displayId)).toHaveLength(
+      1
+    );
+  });
+
+  it('returns a report once when it reaches the same template through more than one goal', async () => {
+    const templates = await getCuratedTemplates(
+      [grant.id, secondGrant.id],
+      enrichedOptions(creator.id)
+    );
+    const template = templates.find(({ id }) => id === hiddenGoalTemplate.id);
+    expect(template).toBeDefined();
+    const reports = getBlockingReports(template);
+
+    expect(reports).toHaveLength(3);
+    expect(reports.filter(({ displayId }) => displayId === submittedReport.displayId)).toHaveLength(
+      1
+    );
+  });
+
+  it('returns Draft, Submitted, and Needs Action reports only', async () => {
     const template = await getTemplate(hiddenGoalTemplate.id, enrichedOptions(creator.id));
     expect(template).toBeDefined();
     const reports = getBlockingReports(template);
