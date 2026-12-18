@@ -7,6 +7,7 @@ import Section from '../Review/ReviewSection';
 import './RecipientReviewSection.scss';
 import ReviewItem from '../Review/ReviewItem';
 import ReviewObjectiveCitation from '../Review/ReviewObjectiveCitation';
+import Section from '../Review/ReviewSection';
 
 const RecipientReviewSection = () => {
   const { watch } = useFormContext();
