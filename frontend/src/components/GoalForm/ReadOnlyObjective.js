@@ -1,25 +1,16 @@
 import { uniqueId } from 'lodash';
 import PropTypes from 'prop-types';
 import React from 'react';
-import { Editor } from 'react-draft-wysiwyg';
-import { getEditorState } from '../../utils';
 import './ReadOnlyObjective.scss';
 import ObjectiveStatusSuspendReason from '../ObjectiveStatusSuspendReason';
+import RichTextContent from '../RichTextContent';
 
-const TTAProvided = ({ tta }) => {
-  const defaultEditorState = getEditorState(tta);
-  return (
-    <div className="margin-bottom-2">
-      <h4 className="margin-bottom-0">TTA provided</h4>
-      <Editor
-        readOnly
-        className="margin-top-0"
-        toolbarHidden
-        defaultEditorState={defaultEditorState}
-      />
-    </div>
-  );
-};
+const TTAProvided = ({ tta }) => (
+  <div className="margin-bottom-2">
+    <h4 className="margin-bottom-1">TTA provided</h4>
+    <RichTextContent value={tta} ariaLabel="TTA provided" />
+  </div>
+);
 
 TTAProvided.propTypes = {
   tta: PropTypes.string.isRequired,

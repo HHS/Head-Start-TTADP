@@ -31,6 +31,13 @@ export default (sequelize, DataTypes) => {
     {
       sequelize,
       modelName: 'ActivityReportFile',
+      indexes: [
+        {
+          unique: true,
+          name: 'activity_report_files_activity_report_id_file_id_uniq',
+          fields: ['activityReportId', 'fileId'],
+        },
+      ],
       hooks: {
         beforeDestroy: async (instance, options) => beforeDestroy(sequelize, instance, options),
       },

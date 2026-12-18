@@ -1,14 +1,10 @@
 import PropTypes from 'prop-types';
 import React from 'react';
-import { Editor } from 'react-draft-wysiwyg';
-import 'react-draft-wysiwyg/dist/react-draft-wysiwyg.css';
-import { getEditorState } from '../utils';
+import RichTextContent from './RichTextContent';
 
-const ReadOnlyEditor = ({ value, ariaLabel }) => {
-  const editorState = getEditorState(value);
-
-  return <Editor readOnly toolbarHidden defaultEditorState={editorState} ariaLabel={ariaLabel} />;
-};
+const ReadOnlyEditor = ({ value, ariaLabel }) => (
+  <RichTextContent value={value} ariaLabel={ariaLabel} />
+);
 
 ReadOnlyEditor.propTypes = {
   value: PropTypes.string,
