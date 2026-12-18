@@ -87,6 +87,70 @@ describe('ActivityReport', () => {
 
   describe('allow approvers to edit', () => {
     it.each([
+      ['Activity summary', 'activity-summary', REPORT_STATUSES.SUBMITTED, null],
+      ['Goals and objectives', 'goals-objectives', REPORT_STATUSES.SUBMITTED, REPORT_STATUSES.APPROVED],
+      ['Supporting attachments', 'supporting-attachments', REPORT_STATUSES.NEEDS_ACTION, null],
+      ['Next steps', 'next-steps', REPORT_STATUSES.NEEDS_ACTION, REPORT_STATUSES.APPROVED],
+    ])(
+      'opens %s from the collapsed review accordion',
+      async (label, path, calculatedStatus, approverStatus) => {
+        const data = {
+          ...formData(),
+          submissionStatus: REPORT_STATUSES.SUBMITTED,
+          calculatedStatus,
+          approvers: [{ status: approverStatus, user: { id: 3, fullName: 'Manager' } }],
+        };
+        fetchMock.get('/api/activity-reports/1', data);
+        fetchMock.get('/api/topic', []);
+        const { rerender } = render(<ReportComponent id={1} currentPage="review" userId={3} />);
+
+        const sections = [
+          'activity-summary',
+          'goals-objectives',
+          'supporting-attachments',
+          'next-steps',
+        ];
+        await screen.findByRole('heading', { name: /review and approve|pending other approvals/i });
+        sections.forEach((section) => {
+          expect(screen.getByTestId(`accordionButton_${section}`)).toHaveAttribute(
+            'aria-expanded',
+            'false'
+          );
+        });
+        expect(screen.queryByRole('button', { name: `Edit ${label}` })).not.toBeInTheDocument();
+
+        userEvent.click(screen.getByTestId(`accordionButton_${path}`));
+        userEvent.click(screen.getByRole('button', { name: `Edit ${label}` }));
+        await waitFor(() => expect(history.location.pathname).toBe(`/activity-reports/1/${path}`));
+        rerender(<ReportComponent id={1} currentPage={path} userId={3} />);
+        expect(await screen.findByRole('button', { name: /save draft/i })).toBeEnabled();
+      }
+    );
+
+    it('opens an editable activity summary from review', async () => {
+      const data = {
+        ...formData(),
+        submissionStatus: REPORT_STATUSES.SUBMITTED,
+        calculatedStatus: REPORT_STATUSES.SUBMITTED,
+        approvers: [{ status: null, user: { id: 3, fullName: 'Manager' } }],
+      };
+      fetchMock.get('/api/activity-reports/1', data);
+      const { rerender } = render(<ReportComponent id={1} currentPage="review" userId={3} />);
+
+      userEvent.click(await screen.findByTestId('accordionButton_activity-summary'));
+      userEvent.click(screen.getByRole('button', { name: 'Edit Activity summary' }));
+      await waitFor(() =>
+        expect(history.location.pathname).toBe('/activity-reports/1/activity-summary')
+      );
+      rerender(<ReportComponent id={1} currentPage="activity-summary" userId={3} />);
+      const startDate = await screen.findByRole('textbox', { name: /start date/i });
+      expect(startDate).toBeEnabled();
+      userEvent.clear(startDate);
+      userEvent.type(startDate, '01/02/2025');
+      expect(startDate).toHaveValue('01/02/2025');
+    });
+
+    it.each([
       ['creator', { userId: 3 }],
       ['collaborator', { activityReportCollaborators: [{ userId: 3 }] }],
     ])(
