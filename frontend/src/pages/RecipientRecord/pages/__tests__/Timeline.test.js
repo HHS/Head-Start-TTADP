@@ -12,7 +12,7 @@ import {
 import { getRecipientTimeline } from '../../../../fetchers/recipient';
 import useFilters from '../../../../hooks/useFilters';
 import UserContext from '../../../../UserContext';
-import { RECIPIENT_TTA_REQUEST_FEATURE_FLAG, TTA_TIMELINE_FEATURE_FLAG } from '../constants';
+import { RECIPIENT_TTA_REQUEST_FEATURE_FLAG } from '../constants';
 import Timeline from '../Timeline';
 
 jest.mock('../../../../hooks/useFilters');
@@ -236,33 +236,33 @@ describe('Recipient Record - TTA Timeline', () => {
   it.each(
     ['chronological', 'monitoring', 'goals'].flatMap((mode) =>
       [
-        { name: 'a timeline-only reader', flags: [TTA_TIMELINE_FEATURE_FLAG], allowed: false },
+        { name: 'a reader without the TTA request flag', flags: [], allowed: false },
         {
-          name: 'a reader with both flags',
-          flags: [TTA_TIMELINE_FEATURE_FLAG, RECIPIENT_TTA_REQUEST_FEATURE_FLAG],
+          name: 'a reader with the TTA request flag',
+          flags: [RECIPIENT_TTA_REQUEST_FEATURE_FLAG],
           allowed: true,
         },
         {
-          name: 'an approval-only reader with both flags',
-          flags: [TTA_TIMELINE_FEATURE_FLAG, RECIPIENT_TTA_REQUEST_FEATURE_FLAG],
+          name: 'an approval-only reader with the TTA request flag',
+          flags: [RECIPIENT_TTA_REQUEST_FEATURE_FLAG],
           scopeId: SCOPE_IDS.APPROVE_ACTIVITY_REPORTS,
           allowed: false,
         },
         {
-          name: 'a report writer with both flags',
-          flags: [TTA_TIMELINE_FEATURE_FLAG, RECIPIENT_TTA_REQUEST_FEATURE_FLAG],
+          name: 'a report writer with the TTA request flag',
+          flags: [RECIPIENT_TTA_REQUEST_FEATURE_FLAG],
           scopeId: SCOPE_IDS.READ_WRITE_ACTIVITY_REPORTS,
           allowed: false,
         },
         {
           name: 'a reader with permission in another region',
-          flags: [TTA_TIMELINE_FEATURE_FLAG, RECIPIENT_TTA_REQUEST_FEATURE_FLAG],
+          flags: [RECIPIENT_TTA_REQUEST_FEATURE_FLAG],
           permissionRegionId: 2,
           allowed: false,
         },
         {
-          name: 'a request reviewer with both flags',
-          flags: [TTA_TIMELINE_FEATURE_FLAG, RECIPIENT_TTA_REQUEST_FEATURE_FLAG],
+          name: 'a request reviewer with the TTA request flag',
+          flags: [RECIPIENT_TTA_REQUEST_FEATURE_FLAG],
           scopeId: SCOPE_IDS.REVIEW_TTA_REQUESTS,
           allowed: true,
         },
