@@ -9,6 +9,7 @@ Proposed
 - [TTAHUB-6049](https://jira.acf.gov/browse/TTAHUB-6049) (this spike)
 - [TTAHUB-6217](https://jira.acf.gov/browse/TTAHUB-6217) (fix role and region reporting)
 - [TTAHUB-6030](https://jira.acf.gov/browse/TTAHUB-6030) (filter usage events)
+- [TTAHUB-6218](https://jira.acf.gov/browse/TTAHUB-6218) (build GA4 explorations)
 
 ## Summary
 
@@ -117,7 +118,7 @@ Use GA4 explorations built on existing tracking, in this order:
    strips the query string from page URLs sent to GA4, because filter values
    are stored in the URL. Also turn off "Page changes based on browser history
    events" on the TTAHUB data stream, which otherwise sends the full URL.
-3. **Build explorations.** Once data with role and filter is collected, build GA4
+3. **Build explorations (TTAHUB-6218).** Once data with role and filter is collected, build GA4
    explorations for page visits by role and filter usage by page.
    Start with one Communication Logs task: opening the list, applying a filter
    and viewing a log, broken down by role. Allow for people who find a log
