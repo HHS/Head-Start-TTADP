@@ -12,7 +12,9 @@ import { getUserRegions } from '../../permissions';
 import RecipientResults from './components/RecipientResults';
 import './index.css';
 import AppLoadingContext from '../../AppLoadingContext';
+import FeedbackSurvey from '../../components/FeedbackSurvey';
 import FilterPanel from '../../components/filter/FilterPanel';
+import { submitSurveyFeedback } from '../../fetchers/feedback';
 import useSession from '../../hooks/useSession';
 import useSessionFiltersAndReflectInUrl from '../../hooks/useSessionFiltersAndReflectInUrl';
 import { expandFilters } from '../../utils';
@@ -201,6 +203,7 @@ function RecipientSearch({ user }) {
           requestSort={requestSort}
           sortConfig={sortConfig}
         />
+        <FeedbackSurvey pageId="recipient-tta-records" onSubmit={submitSurveyFeedback} />
       </div>
     </>
   );

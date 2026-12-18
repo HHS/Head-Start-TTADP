@@ -2,11 +2,13 @@ import { Grid } from '@trussworks/react-uswds';
 import React, { useCallback, useContext, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import AddTtaRequestButton from '../../components/AddTtaRequestButton';
+import FeedbackSurvey from '../../components/FeedbackSurvey';
 import FilterPanel from '../../components/filter/FilterPanel';
 import RegionPermissionModal from '../../components/RegionPermissionModal';
 import TtaRequestSubmittedAlert from '../../components/TtaRequestSubmittedAlert';
 import ActiveTtaRequestsTable from '../../components/TtaRequestsTable/ActiveTtaRequestsTable';
 import ApprovedTtaRequestsTable from '../../components/TtaRequestsTable/ApprovedTtaRequestsTable';
+import { submitSurveyFeedback } from '../../fetchers/feedback';
 import useFilters from '../../hooks/useFilters';
 import { allRegionsUserHasTtaRequestPermissionTo, hasTtaRequestReadWrite } from '../../permissions';
 import UserContext from '../../UserContext';
@@ -114,6 +116,7 @@ export default function TtaRequests(): React.ReactElement {
           </div>
         </Grid>
       </Grid>
+      <FeedbackSurvey pageId="tta-requests" onSubmit={submitSurveyFeedback} />
     </div>
   );
 }

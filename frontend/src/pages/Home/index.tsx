@@ -2,7 +2,9 @@ import { faCircleQuestion, faClock, faUser } from '@fortawesome/free-solid-svg-i
 import React, { useContext } from 'react';
 import { Helmet } from 'react-helmet';
 import { SUPPORT_LINK } from '../../Constants';
+import FeedbackSurvey from '../../components/FeedbackSurvey';
 import CirclePlusRegular from '../../components/icon/CirclePlusRegular';
+import { submitSurveyFeedback } from '../../fetchers/feedback';
 import UserContext from '../../UserContext';
 import HomePageLink, { type HomePageLinkProps } from './components/HomePageLink';
 
@@ -81,6 +83,7 @@ export default function NewHome(): React.ReactElement {
           </div>
         ))}
       </section>
+      <FeedbackSurvey pageId="home" onSubmit={submitSurveyFeedback} />
     </>
   );
 }

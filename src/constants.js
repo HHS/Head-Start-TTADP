@@ -607,6 +607,7 @@ const FEATURE_FLAGS = [
   'quality_assurance_dashboard',
   'actionable_notifications',
   'recipient_tta_request',
+  'feedback_survey',
 ];
 
 const MAINTENANCE_CATEGORY = {
@@ -661,6 +662,26 @@ const VALIDATION_ALERT_SEVERITY = {
   CRITICAL: 'critical',
 };
 
+// Pages that can host a feedback survey; keys are the pageId each page passes to <FeedbackSurvey>
+// Every main nav page, in nav order. Ids are stored with surveys and responses, so never rename one.
+const FEEDBACK_SURVEY_PAGES = {
+  home: 'Home',
+  'activity-reports-landing': 'Activity reports',
+  'collaboration-reports-landing': 'Collaboration reports',
+  'communication-log': 'Communication log',
+  'training-reports': 'Training reports',
+  'tta-requests': 'TTA requests',
+  'goal-dashboard': 'Goal dashboard',
+  'qa-dashboard': 'QA dashboard',
+  'regional-dashboard': 'Regional dashboard',
+  'resources-dashboard': 'Resource dashboard',
+  'recipient-tta-records': 'Recipient TTA records',
+};
+
+const FEEDBACK_SURVEY_STATUSES = {
+  ACTIVE: 'active',
+  CLOSED: 'closed',
+};
 // Path HSES redirects back to after login; must match the registered redirect URI.
 const OAUTH2_CALLBACK_PATH = '/oauth2-client/login/oauth2/code/';
 
@@ -714,4 +735,6 @@ module.exports = {
   VALIDATION_RUN_STATUS,
   VALIDATION_PROCESS,
   VALIDATION_ALERT_SEVERITY,
+  FEEDBACK_SURVEY_PAGES,
+  FEEDBACK_SURVEY_STATUSES,
 };
