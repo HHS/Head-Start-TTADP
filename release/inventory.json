@@ -42,24 +42,6 @@
       "notes": "Not declared in manifest.yml and invisible to release-manifest.json before ADR 0029. Reached through CLAMAV_ENDPOINT in deployment_config."
     },
     {
-      "id": "app.similarityApi",
-      "class": "application",
-      "name": "tta-similarity-api-((env))",
-      "description": "Python similarity API used to identify duplicate goals. Currently stopped in production.",
-      "owner": "TTA Hub Engineering",
-      "tier": "reconciled",
-      "locator": {
-        "type": "cloudFoundryApp",
-        "value": "tta-similarity-api-((env))"
-      },
-      "authorization": {
-        "type": "adr",
-        "reference": "docs/adr/0017-python-analytics-processing.md",
-        "note": "No longer shown in docs/boundary_diagram.md. The application is stopped in production and remains authorized by this ADR."
-      },
-      "notes": "Stopped in production and no longer bound to the production database service. See disposition INV-2026-0001."
-    },
-    {
       "id": "app.automation",
       "class": "application",
       "name": "tta-automation",
@@ -470,23 +452,6 @@
         "type": "boundaryDiagram",
         "reference": "docs/boundary_diagram.md",
         "note": "Inherits the authorization of the application it serves."
-      }
-    },
-    {
-      "id": "route.similarityApi",
-      "class": "route",
-      "name": "tta-similarity-api-((env)).app.cloud.gov",
-      "description": "Route mapped to the similarity API application.",
-      "owner": "TTA Hub Engineering",
-      "tier": "reconciled",
-      "locator": {
-        "type": "cloudFoundryRoute",
-        "value": "tta-similarity-api-((env)).app.cloud.gov"
-      },
-      "boundAppName": "tta-similarity-api-((env))",
-      "authorization": {
-        "type": "adr",
-        "reference": "docs/adr/0017-python-analytics-processing.md"
       }
     },
     {
