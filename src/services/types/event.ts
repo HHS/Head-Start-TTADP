@@ -60,7 +60,11 @@ export type EventShape = {
   };
   updatedAt: string;
   sessionReports: SessionShape[];
-  owner: undefined | { id: string; name: string; email: string };
+  owner: null | {
+    id: number;
+    name: string;
+    fullName: string;
+  };
   version: number;
 };
 
@@ -70,7 +74,6 @@ export type CreateEventRequest = {
   collaboratorIds: number[];
   regionId: number;
   data: {
-    owner: undefined | { id: string; name: string; fullName?: string; email: string };
     status: TRStatusType;
     eventId: string;
   };

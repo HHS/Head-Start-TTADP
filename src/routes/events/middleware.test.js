@@ -131,18 +131,29 @@ describe('events schema validation middleware', () => {
   });
 
   // stripUnknown recurses into object subschemas, so these are Joi.any().
-  it('leaves the free-form owner and pageState subtrees intact', () => {
-    const owner = { id: 1, name: 'Owner', roles: [{ name: 'NC', nested: { deep: true } }] };
-    const pageState = { 1: 'Complete', 2: 'In progress' };
-    const req = { body: validBody({ ...validData, owner, pageState }) };
+  it('leaves the free-form pageState subtree intact', () => {
+    const pageState = { 1: 'Complete', 2: { nested: { deep: true } } };
+    const req = { body: validBody({ ...validData, pageState }) };
     const { res } = buildRes();
     const next = jest.fn();
 
     checkUpdateEventBody(req, res, next);
 
     expect(next).toHaveBeenCalled();
-    expect(req.body.data.owner).toEqual(owner);
     expect(req.body.data.pageState).toEqual(pageState);
+  });
+
+  // The owner is loaded from the ownerId association, so a copy sent back in data is dropped.
+  it('strips an owner sent inside data', () => {
+    const owner = { id: 1, name: 'Owner', fullName: 'Owner, GS' };
+    const req = { body: validBody({ ...validData, owner }) };
+    const { res } = buildRes();
+    const next = jest.fn();
+
+    checkUpdateEventBody(req, res, next);
+
+    expect(next).toHaveBeenCalled();
+    expect(req.body.data).not.toHaveProperty('owner');
   });
 
   // convert is off — a coerced value would be persisted into JSONB.

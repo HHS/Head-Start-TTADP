@@ -56,6 +56,22 @@ type WhereOptions = {
 
 const EVENT_REPORT_PILOT_VERSION = 2;
 
+// The event owner is loaded from the Users table through the ownerId association, never from a
+// copy stored in the data column, so it always reflects the user's current details
+const OWNER_INCLUDE = {
+  model: User,
+  as: 'owner',
+  attributes: ['id', 'name', 'fullName'],
+  include: [
+    {
+      model: db.Role,
+      as: 'roles',
+      attributes: ['name'],
+      through: { attributes: [] },
+    },
+  ],
+};
+
 export const validateFields = (request, requiredFields) => {
   const missingFields = requiredFields.filter((field) => !request[field]);
 
@@ -273,6 +289,7 @@ export async function findEventHelper(
     ],
     where,
     include: [
+      OWNER_INCLUDE,
       {
         model: EventReportPilotNationalCenterUser,
         as: 'eventReportPilotNationalCenterUsers',
@@ -341,31 +358,10 @@ export async function findEventHelper(
     return event;
   }
 
-  let { owner } = event.data;
-
-  if (!owner) {
-    if (event.ownerId) {
-      const ownerUser = await User.findOne({
-        where: { id: event.ownerId },
-        attributes: ['name', 'email', 'id', 'fullName'],
-        include: [
-          {
-            model: db.Role,
-            as: 'roles',
-          },
-        ],
-      });
-
-      if (ownerUser) {
-        owner = ownerUser.toJSON();
-      }
-    }
-  }
-
   return {
     id: event?.id,
     ownerId: event?.ownerId,
-    owner,
+    owner: event.owner ? event.owner.toJSON() : null,
     pocIds: event?.pocIds,
     collaboratorIds: event?.collaboratorIds,
     regionId: event?.regionId,
@@ -443,6 +439,7 @@ export async function findEventHelperBlob({
   const events = await EventReportPilot.findAll({
     attributes: ['id', 'eventId', 'ownerId', 'pocIds', 'collaboratorIds', 'regionId', 'data'],
     include: [
+      OWNER_INCLUDE,
       {
         model: SessionReportPilot,
         as: 'sessionReports',
@@ -543,24 +540,6 @@ export async function updateEvent(
 
   const { status } = data;
 
-  if (ownerId) {
-    const newOwner = await User.findOne({
-      where: { id: ownerId },
-      attributes: ['id', 'fullName', 'email', 'name'],
-      include: [
-        {
-          model: db.Role,
-          as: 'roles',
-        },
-      ],
-    });
-
-    if (newOwner) {
-      // update the owner in the data.
-      data.owner = newOwner.toJSON();
-    }
-  }
-
   const evt = await EventReportPilot.findByPk(id);
 
   if (status === TRS.COMPLETE && event.status !== status) {
@@ -571,8 +550,14 @@ export async function updateEvent(
   // eventId is an immutable identifier stored in the dedicated `eventId` column,
   // which is the single source of truth. Reject any attempt to change it, and
   // never persist it back into the JSONB `data`.
-  const { eventId: requestedEventId, ...incomingData } = data as {
+  // The owner is the ownerId association and is never stored in data.
+  const {
+    eventId: requestedEventId,
+    owner: _incomingOwner,
+    ...incomingData
+  } = data as {
     eventId?: string;
+    owner?: unknown;
   } & Record<string, unknown>;
 
   if (requestedEventId && requestedEventId !== evt.eventId) {
@@ -596,6 +581,7 @@ export async function updateEvent(
     updatedAt: _storedUpdatedAt,
     createdAt: _storedCreatedAt,
     eventId: _storedEventId,
+    owner: _storedOwner,
     ...storedData
   } = (evt.data ?? {}) as Record<string, unknown>;
 

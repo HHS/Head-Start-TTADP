@@ -12,21 +12,7 @@ import ReadOnlyContent from '../../components/ReadOnlyContent';
 import './index.css';
 import { EVENT_PARTNERSHIP, TRAINING_EVENT_ORGANIZER } from '../../Constants';
 
-export const formatOwnerName = (event) => {
-  try {
-    if (event && event.owner && event.owner.fullName) {
-      return event.owner.fullName;
-    }
-
-    if (event.data.owner.name) {
-      return event.data.owner.name;
-    }
-
-    return '';
-  } catch (err) {
-    return '';
-  }
-};
+export const formatOwnerName = (event) => event?.owner?.fullName || '';
 
 const displayStatus = (status) => {
   if (status) {
@@ -373,12 +359,9 @@ TrainingReportV2.propTypes = {
       vision: PropTypes.string,
       status: PropTypes.string,
       eventSubmitted: PropTypes.bool,
-      owner: PropTypes.shape({
-        id: PropTypes.number,
-        name: PropTypes.string,
-      }),
     }),
     owner: PropTypes.shape({
+      id: PropTypes.number,
       fullName: PropTypes.string,
     }),
     sessionReports: PropTypes.arrayOf(

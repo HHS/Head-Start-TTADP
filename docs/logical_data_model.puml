@@ -3525,6 +3525,7 @@ Users "1" --[#black,dashed,thickness=2]--{  "n" CollabReportSpecialists : specia
 Users "1" --[#black,dashed,thickness=2]--{  "n" CommunicationLogStaff : user, communicationLogStaff
 Users "1" --[#black,dashed,thickness=2]--{  "n" CommunicationLogs : author, communicationLogs
 Users "1" --[#black,dashed,thickness=2]--{  "n" EventReportPilotNationalCenterUsers : user, eventReportPilotNationalCenterUsers
+Users "1" --[#black,dashed,thickness=2]--{  "n" EventReportPilots : owner, ownedEventReportPilots
 Users "1" --[#black,dashed,thickness=2]--{  "n" GoalCollaborators : user, goalCollaborators
 Users "1" --[#black,dashed,thickness=2]--{  "n" GoalStatusChanges : user, goalStatusChanges
 Users "1" --[#black,dashed,thickness=2]--{  "n" GroupCollaborators : user, groupCollaborators

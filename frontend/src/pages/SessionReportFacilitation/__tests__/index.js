@@ -26,9 +26,7 @@ describe('SessionReportFacilitation', () => {
     id: 1,
     collaboratorIds: [],
     pocIds: [],
-    owner: {
-      id: 1,
-    },
+    ownerId: 1,
     eventId: 'R01-TR-1234',
     data: {
       eventId: 'R01-TR-1234',
@@ -198,9 +196,7 @@ describe('SessionReportFacilitation', () => {
     beforeEach(() => {
       fetchMock.get(`/api/events/id/${trainingReportId}`, {
         ...mockTrainingReport,
-        owner: {
-          id: 3,
-        },
+        ownerId: 3,
         collaboratorIds: [],
       });
     });
@@ -221,9 +217,7 @@ describe('SessionReportFacilitation', () => {
     beforeEach(() => {
       fetchMock.get(`/api/events/id/${trainingReportId}`, {
         ...mockTrainingReport,
-        owner: {
-          id: 3,
-        },
+        ownerId: 3,
         collaboratorIds: [1],
       });
     });

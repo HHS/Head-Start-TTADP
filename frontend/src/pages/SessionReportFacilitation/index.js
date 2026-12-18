@@ -49,7 +49,7 @@ export default function SessionReportFacilitation({ match }) {
 
     const trUsers = [
       ...trainingReport.collaboratorIds,
-      trainingReport.owner.id,
+      trainingReport.ownerId,
       ...trainingReport.pocIds,
     ];
 
@@ -74,7 +74,7 @@ export default function SessionReportFacilitation({ match }) {
       // we can infer that the user is an the owner, or collaborator
       // since they'd be forwarded out otherwise (POC cannot create sessions)
 
-      const isOwner = trainingReport.owner.id === user.id;
+      const isOwner = trainingReport.ownerId === user.id;
       const isCollaborator = trainingReport.collaboratorIds.includes(user.id);
       const { facilitation } = data;
 

@@ -200,7 +200,8 @@ export default function TrainingReportForm({ match }) {
       setIsAppLoading(true);
 
       // grab the newest data from the form
-      const { ownerId, pocIds, collaboratorIds, regionId, sessionReports, ...data } =
+      // owner is display-only (loaded from the ownerId association), so it isn't sent back
+      const { ownerId, owner, pocIds, collaboratorIds, regionId, sessionReports, ...data } =
         hookForm.getValues();
 
       const dataToPut = {
@@ -233,7 +234,8 @@ export default function TrainingReportForm({ match }) {
       setIsAppLoading(true);
 
       // grab the newest data from the form
-      const { ownerId, pocIds, collaboratorIds, regionId, sessionReports, ...data } =
+      // owner is display-only (loaded from the ownerId association), so it isn't sent back
+      const { ownerId, owner, pocIds, collaboratorIds, regionId, sessionReports, ...data } =
         hookForm.getValues();
 
       // PUT it to the backend
