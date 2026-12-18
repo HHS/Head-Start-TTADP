@@ -8,7 +8,7 @@ import { createMemoryHistory } from 'history';
 import React from 'react';
 import { Router } from 'react-router-dom';
 import AriaLiveContext from '../../../AriaLiveContext';
-import { mockRSSData } from '../../../testHelpers';
+import { mockRSSData, withFeedbackSurveyAccess } from '../../../testHelpers';
 import UserContext from '../../../UserContext';
 import { filtersToQueryString } from '../../../utils';
 import QADashboard from '../index';
@@ -234,6 +234,34 @@ describe('QA Dashboard page', () => {
         expect(screen.getByText('55.35%')).toBeVisible();
       });
     });
+  });
+
+  it('hides the feedback survey for non-admins', async () => {
+    renderQADashboard();
+
+    expect(await screen.findByText('Quality assurance dashboard')).toBeVisible();
+    expect(fetchMock.called('begin:/api/feedback/survey/active')).toBe(false);
+    expect(
+      screen.queryByRole('button', { name: /was this page helpful\?/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows the feedback survey for admins', async () => {
+    fetchMock.get('/api/feedback/survey/active?pageId=qa-dashboard', {
+      pageId: 'qa-dashboard',
+      survey: {
+        id: 1,
+        pageId: 'qa-dashboard',
+        endDate: null,
+        questions: [{ id: 1, questionText: 'Did you find this page helpful?', order: 1 }],
+      },
+      completed: false,
+    });
+    renderQADashboard(withFeedbackSurveyAccess(defaultUser));
+
+    expect(
+      await screen.findByRole('button', { name: /was this page helpful\?/i })
+    ).toBeInTheDocument();
   });
 
   it('only offers the supported filters', async () => {

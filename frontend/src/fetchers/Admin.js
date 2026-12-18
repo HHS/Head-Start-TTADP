@@ -7,6 +7,39 @@ export const getUsers = async () => {
   return users.json();
 };
 
+const feedbackSurveysUrl = join('/', 'api', 'admin', 'feedback-surveys');
+
+// Drops empty filter values so the API only sees the filters that are set
+const feedbackSurveysQuery = (params = {}) => {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') {
+      query.append(key, value);
+    }
+  });
+  const queryString = query.toString();
+  return queryString ? `?${queryString}` : '';
+};
+
+export const getFeedbackSurveys = async (params = {}) => {
+  const response = await get(`${feedbackSurveysUrl}${feedbackSurveysQuery(params)}`);
+  return response.json();
+};
+
+export const getFeedbackSurveysCsv = async (params = {}) => {
+  const response = await get(
+    `${feedbackSurveysUrl}${feedbackSurveysQuery({ ...params, format: 'csv' })}`
+  );
+  return response.blob();
+};
+
+export const getFeedbackSurveySummary = async (params = {}) => {
+  const response = await get(
+    `${join(feedbackSurveysUrl, 'summary')}${feedbackSurveysQuery(params)}`
+  );
+  return response.json();
+};
+
 export const getFeatures = async () => {
   const features = await get(join('/', 'api', 'admin', 'users', 'features'));
   return features.json();
@@ -37,6 +70,28 @@ export const getRoles = async () => {
 export const saveRoles = async (roles) => {
   const updatedRoles = await put(join('/', 'api', 'admin', 'roles'), { roles });
   return updatedRoles.json();
+};
+
+const feedbackSurveyDefinitionsUrl = join('/', 'api', 'admin', 'feedback-survey-definitions');
+
+export const getFeedbackSurveyDefinitions = async () => {
+  const surveys = await get(feedbackSurveyDefinitionsUrl);
+  return surveys.json();
+};
+
+export const createFeedbackSurveyDefinition = async (survey) => {
+  const created = await post(feedbackSurveyDefinitionsUrl, survey);
+  return created.json();
+};
+
+export const closeFeedbackSurveyDefinition = async (surveyId) => {
+  const closed = await put(join(feedbackSurveyDefinitionsUrl, String(surveyId), 'close'), {});
+  return closed.json();
+};
+
+export const reopenFeedbackSurveyDefinition = async (surveyId, dates) => {
+  const reopened = await put(join(feedbackSurveyDefinitionsUrl, String(surveyId), 'reopen'), dates);
+  return reopened.json();
 };
 
 export const getSiteAlerts = async () => {

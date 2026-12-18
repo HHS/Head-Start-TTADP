@@ -23,26 +23,13 @@ import {
   updateTtaRequest,
 } from '../../services/ttaRequests';
 import { userById } from '../../services/users';
-import { onTransactionCommitted } from '../transactionWrapper';
+import { respondOnceCommitted } from '../transactionWrapper';
 
 const namespace = 'SERVICE:TTA_REQUESTS';
 
 const logContext = {
   namespace,
 };
-
-/**
- * The form reads the request, or the list it is in, again as soon as it has a write's
- * response, so inside the transaction wrapper the response waits until the write has
- * committed; sent before, those reads could still see the request as it was
- */
-function respondOnceCommitted(req: Request, respond: () => void) {
-  if ((req as Request & { inTransactionWrapper?: boolean }).inTransactionWrapper) {
-    onTransactionCommitted(req, respond);
-    return;
-  }
-  respond();
-}
 
 /** the regions' requests the user can read, as the list's table shows them */
 async function listTtaRequests(req: Request, res: Response, list: TtaRequestList) {

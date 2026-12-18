@@ -1,5 +1,5 @@
 import httpContext from 'express-http-context';
-import handleErrors from '../lib/apiErrorHandler';
+import handleErrors, { hasAnonymousBody } from '../lib/apiErrorHandler';
 import { captureSnapshot, hasModifiedData } from '../lib/programmaticTransaction';
 import { auditLogger } from '../logger';
 import { sequelize } from '../models';
@@ -27,6 +27,22 @@ export function onTransactionCommitted(req, callback) {
     throw new Error('onTransactionCommitted must be called from within transactionWrapper');
   }
   req.transactionCommittedCallbacks = [...(req.transactionCommittedCallbacks || []), callback];
+}
+
+/**
+ * Sends a write's response only once the request's transaction has committed, so a client
+ * that reads again right away sees the write, and never gets a success for a write that
+ * then failed to commit. Responds immediately when called outside transactionWrapper, and
+ * returns what respond returns so the caller can await it.
+ * @param {object} req
+ * @param {() => unknown} respond
+ */
+export function respondOnceCommitted(req, respond) {
+  if (req?.inTransactionWrapper) {
+    onTransactionCommitted(req, respond);
+    return undefined;
+  }
+  return respond();
 }
 
 export default function transactionWrapper(
@@ -68,7 +84,9 @@ export default function transactionWrapper(
           auditLogger.info(`${originalFunction.name} ${context} execution time: ${duration}ms`);
           return result;
         } catch (err) {
-          auditLogger.error(`Error executing ${originalFunction.name} ${context}: ${err.message}`);
+          auditLogger.error(
+            `Error executing ${originalFunction.name} ${context}: ${hasAnonymousBody(req) ? '[REDACTED]' : err.message}`
+          );
           throw err;
         } finally {
           removeFromAuditedTransactions();
