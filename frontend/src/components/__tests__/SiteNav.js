@@ -6,6 +6,7 @@ import { createMemoryHistory } from 'history';
 import React from 'react';
 import { MemoryRouter, Router } from 'react-router';
 import join from 'url-join';
+import FeedbackSurveyContext from '../../FeedbackSurveyContext';
 import UserContext from '../../UserContext';
 import SiteNav from '../SiteNav';
 
@@ -46,6 +47,25 @@ describe('SiteNav', () => {
       history.push('/activity-reports');
       const surveyButton = await screen.findByText(/Please leave feedback/i);
       expect(surveyButton).toBeVisible();
+    });
+  });
+
+  describe('when a page feedback survey is showing', () => {
+    test('hides the Touchpoints feedback link on activity reports', async () => {
+      const user = { name: 'name', id: 1, flags: [], roles: [], permissions: [] };
+      render(
+        <MemoryRouter initialEntries={['/activity-reports']}>
+          <FeedbackSurveyContext.Provider
+            value={{ isSurveyShowing: true, setIsSurveyShowing: () => {} }}
+          >
+            <UserContext.Provider value={{ user, authenticated: true, logout: () => {} }}>
+              <SiteNav authenticated user={user} hasAlerts={false} />
+            </UserContext.Provider>
+          </FeedbackSurveyContext.Provider>
+        </MemoryRouter>
+      );
+
+      expect(await screen.findByText(/Please leave feedback/i)).toHaveClass('display-none');
     });
   });
 

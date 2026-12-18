@@ -1,16 +1,22 @@
 import '@testing-library/jest-dom';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import fetchMock from 'fetch-mock';
 import { createMemoryHistory } from 'history';
 import React from 'react';
 import { Router } from 'react-router-dom';
 import { SUPPORT_LINK } from '../../../Constants';
+import { mockActiveFeedbackSurvey, withFeedbackSurveyAccess } from '../../../testHelpers';
 import UserContext from '../../../UserContext';
 import Home from '..';
 
 const USER_GUIDE_LINK = 'https://acf-ohs.atlassian.net/wiki/spaces/OHSTTA/';
 
-function renderHome(user: { name?: string | null } = { name: 'Annika Lewis' }) {
+function renderHome(
+  user: { name?: string | null; flags?: string[]; permissions?: unknown[] } = {
+    name: 'Annika Lewis',
+  }
+) {
   const history = createMemoryHistory({ initialEntries: ['/'] });
   const result = render(
     <Router history={history}>
@@ -170,5 +176,18 @@ describe('New Home page', () => {
     expect(container.querySelectorAll('[tabindex]')).toHaveLength(0);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  describe('feedback survey', () => {
+    afterEach(() => fetchMock.restore());
+
+    test('shows the feedback survey for admins', async () => {
+      mockActiveFeedbackSurvey('home');
+      renderHome(withFeedbackSurveyAccess({ name: 'Annika Lewis' }));
+
+      expect(
+        await screen.findByRole('button', { name: /was this page helpful\?/i })
+      ).toBeInTheDocument();
+    });
   });
 });
