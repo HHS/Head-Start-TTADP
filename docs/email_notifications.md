@@ -208,7 +208,6 @@ When the Session Approver requests changes, `src/routes/sessionReports/handlers.
 |------------|-------------|------------|-----------|
 | `noSessionsCreated` | End date | Owner, collaborators | `tr_owner_reminder_no_sessions`, `tr_collaborator_reminder_no_sessions` |
 | `missingSessionInfo` | Start date | Owner, collaborators, POCs | `tr_owner_reminder_session`, `tr_collaborator_reminder_session`, `tr_poc_reminder_session` |
-| `eventNotCompleted` | End date | Owner | `tr_owner_reminder_event_not_completed` |
 
 Reminders are sent at day +20 (subject: "Reminder:"), day +40, and every 10 days after (subject: "Past due:").
 
@@ -306,7 +305,6 @@ email_templates/
 ├── tr_event_complete/
 ├── tr_event_imported/
 ├── tr_owner_reminder_event/
-├── tr_owner_reminder_event_not_completed/
 ├── tr_owner_reminder_no_sessions/
 ├── tr_owner_reminder_session/
 ├── tr_poc_reminder_session/

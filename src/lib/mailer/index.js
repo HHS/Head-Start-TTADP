@@ -1516,19 +1516,6 @@ const TR_NOTIFICATION_CONFIG_DICT = {
       },
     ],
   },
-  eventNotCompleted: {
-    toDiff: 'endDate',
-    debug: (email, eventId) =>
-      `MAILER: Notifying ${email} that they need to complete event ${eventId}`,
-    emails: [
-      {
-        templatePath: 'tr_owner_reminder_event_not_completed',
-        reportPath: ({ eventId }) =>
-          `${process.env.TTA_SMART_HUB_URI}/training-report/view/${eventId}`,
-        users: 'ownerId',
-      },
-    ],
-  },
 };
 
 export async function trainingReportTaskDueNotifications(freq) {
