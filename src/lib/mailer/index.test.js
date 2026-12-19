@@ -525,6 +525,34 @@ describe('mailer tests', () => {
   });
 
   describe('Report Approved', () => {
+    it.each([
+      ['for your approval', 'the approver (TR-3b)', true],
+      ['for approval', 'collaborators (TR-3d)', undefined],
+    ])('renders the session submitted email "%s" for %s', async (wording, _, isApprover) => {
+      process.env.SEND_NOTIFICATIONS = 'true';
+      process.env.CI = '';
+      const email = await sendTrainingReportNotification(
+        {
+          data: {
+            emailTo: [mockNewCollaborator.email],
+            templatePath: 'tr_session_submitted',
+            isApprover,
+            displayId: 'R01-TR-25-2345',
+            eventName: 'Health Webinar',
+            sessionName: 'Day 1',
+            reportPath: '/training-report/view/R01-TR-25-2345',
+            report: { displayId: 'R01-TR-25-2345' },
+          },
+        },
+        jsonTransport
+      );
+      const message = JSON.parse(email.message);
+      expect(message.subject).toBe('Training Report R01-TR-25-2345: Day 1 submitted for approval.');
+      expect(message.text).toContain(`A Training Report session was submitted ${wording}.`);
+      expect(message.text).toContain(
+        'Event: Health Webinar\nEvent ID: R01-TR-25-2345\nSession: Day 1'
+      );
+    });
     it('Tests that an email is sent', async () => {
       process.env.SEND_NOTIFICATIONS = 'true';
       const email = await notifyReportApproved(
@@ -1029,6 +1057,7 @@ describe('mailer tests', () => {
             emailTo: [mockNewCollaborator.email],
             templatePath: 'tr_poc_added',
             displayId: 'R01-TR-25-2345',
+            eventName: 'Health Webinar',
             reportPath: '/training-report/view/R01-TR-25-2345',
             report: { displayId: 'R01-TR-25-2345' },
           },
@@ -1038,8 +1067,9 @@ describe('mailer tests', () => {
       const message = JSON.parse(email.message);
       expect(message.subject).toBe('Training Report R01-TR-25-2345: Added as a Point of contact');
       expect(message.text).toContain(
-        'You have been added as a Point of contact on Training Report R01-TR-25-2345.'
+        'You have been added as a Point of contact on a Training Report.'
       );
+      expect(message.text).toContain('Event: Health Webinar\nEvent ID: R01-TR-25-2345');
       expect(message.text).toContain('Access this report in the TTA Hub.');
       expect(message.text).toContain('/training-report/view/R01-TR-25-2345');
     });
@@ -1052,6 +1082,7 @@ describe('mailer tests', () => {
             emailTo: [mockNewCollaborator.email],
             templatePath: 'tr_event_imported',
             displayId: 'R01-TR-25-2345',
+            eventName: 'Health Webinar',
             reportPath: '/training-report/R01-TR-25-2345/event-summary',
             report: { displayId: 'R01-TR-25-2345' },
           },
@@ -1060,7 +1091,8 @@ describe('mailer tests', () => {
       );
       const message = JSON.parse(email.message);
       expect(message.subject).toBe('Training Report R01-TR-25-2345: Available in the TTA Hub');
-      expect(message.text).toContain('Training Report R01-TR-25-2345 is available in the Hub.');
+      expect(message.text).toContain('A new Training Report is available in the Hub.');
+      expect(message.text).toContain('Event: Health Webinar\nEvent ID: R01-TR-25-2345');
       expect(message.text).toContain('Submit the event details in the TTA Hub.');
       expect(message.text).toContain('/training-report/R01-TR-25-2345/event-summary');
     });
@@ -1073,6 +1105,7 @@ describe('mailer tests', () => {
             emailTo: [mockNewCollaborator.email],
             templatePath: 'tr_collaborator_added',
             displayId: 'R01-TR-25-2345',
+            eventName: 'Health Webinar',
             reportPath: '/training-report/view/R01-TR-25-2345',
             report: { displayId: 'R01-TR-25-2345' },
           },
@@ -1081,9 +1114,8 @@ describe('mailer tests', () => {
       );
       const message = JSON.parse(email.message);
       expect(message.subject).toBe('Training Report R01-TR-25-2345: Added as Collaborator');
-      expect(message.text).toContain(
-        'You have been added as a collaborator on Training Report R01-TR-25-2345.'
-      );
+      expect(message.text).toContain('You have been added as a collaborator on a Training Report.');
+      expect(message.text).toContain('Event: Health Webinar\nEvent ID: R01-TR-25-2345');
       expect(message.text).toContain('Access this report in the TTA Hub.');
       expect(message.text).toContain('/training-report/view/R01-TR-25-2345');
     });
@@ -1829,7 +1861,11 @@ describe('mailer tests', () => {
   });
 
   describe('Training report POC added digest', () => {
-    const trReport = { id: 99, displayId: 'R01-TR-25-1796' };
+    const trReport = {
+      id: 99,
+      displayId: 'R01-TR-25-1796',
+      eventName: 'Health Webinar',
+    };
     const trReportPath = `${process.env.TTA_SMART_HUB_URI}/training-report/view/R01-TR-25-1796`;
 
     it('renders the populated digest with links to the training reports', async () => {
@@ -1852,7 +1888,7 @@ describe('mailer tests', () => {
       expect(message.text).toContain(
         'You were added as a regional point of contact on these Training Reports:'
       );
-      expect(message.text).toContain(`* ${trReport.displayId}`);
+      expect(message.text).toContain(`* Health Webinar: ${trReport.displayId}`);
       expect(message.text).toContain(trReportPath);
       expect(message.text).not.toContain('/activity-reports/');
     });
@@ -1882,7 +1918,11 @@ describe('mailer tests', () => {
   });
 
   describe('Training report collaborator added digest', () => {
-    const trReport = { id: 98, displayId: 'R01-TR-25-1797' };
+    const trReport = {
+      id: 98,
+      displayId: 'R01-TR-25-1797',
+      eventName: 'Health Webinar',
+    };
 
     it('renders the populated digest with links to the training reports', async () => {
       process.env.SEND_NOTIFICATIONS = 'true';
@@ -1903,7 +1943,7 @@ describe('mailer tests', () => {
       expect(message.text).toContain(
         'You were added as an Event Collaborator on these Training Reports:'
       );
-      expect(message.text).toContain(`* ${trReport.displayId}`);
+      expect(message.text).toContain(`* Health Webinar: ${trReport.displayId}`);
       expect(message.text).toContain(
         `${process.env.TTA_SMART_HUB_URI}/training-report/view/R01-TR-25-1797`
       );
@@ -2030,8 +2070,8 @@ describe('mailer tests', () => {
 
   describe('Training report event imported digest', () => {
     const imported = [
-      { id: 98, displayId: 'R01-TR-25-1796' },
-      { id: 99, displayId: 'R01-TR-25-1797' },
+      { id: 98, displayId: 'R01-TR-25-1796', eventName: 'Event one' },
+      { id: 99, displayId: 'R01-TR-25-1797', eventName: 'Event two' },
     ];
 
     it('renders the populated digest with links to the event summaries', async () => {
@@ -2054,8 +2094,8 @@ describe('mailer tests', () => {
       expect(message.text).toContain('New Training Reports are available in the TTA Hub.');
       expect(message.text).toContain('Select the link below to submit the event details:');
       expect(message.text).not.toContain('Select the report number to view it in the Hub.');
-      imported.forEach(({ displayId }) => {
-        expect(message.text).toContain(`* ${displayId}`);
+      imported.forEach(({ displayId, eventName }) => {
+        expect(message.text).toContain(`* ${eventName}: ${displayId}`);
         expect(message.text).toContain(
           `${process.env.TTA_SMART_HUB_URI}/training-report/${displayId}/event-summary`
         );
@@ -2686,7 +2726,7 @@ describe('mailer tests', () => {
       collaboratorIds: [2, 3],
       pocIds: [4, 5],
       eventId: 'tr-1234',
-      data: {},
+      data: { eventName: 'Event one' },
     };
     it('trSessionCreated success', async () => {
       userById.mockImplementation(() => Promise.resolve({ email: 'user@user.com' }));
@@ -2774,6 +2814,7 @@ describe('mailer tests', () => {
             sessionName: 'Session one',
             emailTo: ['approver@test.gov'],
             templatePath: 'tr_session_submitted',
+            eventName: 'Event one',
             reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/tr-1234/session/7`,
           })
         );
@@ -2858,6 +2899,7 @@ describe('mailer tests', () => {
               sessionName: 'Session one',
               emailTo: [`collab${id}@test.gov`],
               templatePath: 'tr_session_submitted',
+              eventName: 'Event one',
               reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/view/tr-1234`,
             })
           );
@@ -2920,6 +2962,7 @@ describe('mailer tests', () => {
               displayId: 'tr-1234',
               emailTo: [`poc${id}@test.gov`],
               templatePath: 'tr_poc_added',
+              eventName: 'Event one',
               reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/view/tr-1234`,
             })
           );
@@ -3211,7 +3254,7 @@ describe('mailer tests', () => {
         userSettingOverridesById.mockResolvedValue(ownerImmediately);
         userById.mockImplementationOnce(() => Promise.resolve({ email: 'test.owner@govtest.gov' }));
 
-        await trOwnerAdded({ id: 123, eventId: 'tr-1234' }, 7);
+        await trOwnerAdded({ id: 123, eventId: 'tr-1234', data: { eventName: 'Event one' } }, 7);
 
         expect(userSettingOverridesById).toHaveBeenCalledWith(
           7,
@@ -3223,6 +3266,7 @@ describe('mailer tests', () => {
             displayId: 'tr-1234',
             emailTo: ['test.owner@govtest.gov'],
             templatePath: 'tr_event_imported',
+            eventName: 'Event one',
             reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/tr-1234/event-summary`,
           })
         );
@@ -3368,7 +3412,7 @@ describe('mailer tests', () => {
         {
           id: 1,
           eventId: 'tr-1234',
-          data: {},
+          data: { eventName: 'Event one' },
         },
         1
       );
@@ -3378,6 +3422,7 @@ describe('mailer tests', () => {
         expect.objectContaining({
           displayId: 'tr-1234',
           templatePath: 'tr_collaborator_added',
+          eventName: 'Event one',
           reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/view/tr-1234`,
         })
       );

@@ -45,6 +45,8 @@ case type
 ul
   for report in reports
     li
+      if report.eventName
+        = `${report.eventName}: `
       a(href=report.link)= report.displayId
 if type !== 'monitoringDetailsAddedDigest'
     p That's it!
