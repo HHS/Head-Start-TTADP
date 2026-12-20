@@ -477,6 +477,48 @@ class EventReportPilots{
  version : integer
 }
 
+class FeedbackSurveyCompletions{
+ * id : integer : <generated>
+ * surveyId : integer : REFERENCES "FeedbackSurveyDefinitions".id
+ * userId : integer : REFERENCES "Users".id
+ * completedAt : timestamp with time zone
+ * createdAt : timestamp with time zone
+ * pageId : varchar(255)
+ * updatedAt : timestamp with time zone
+}
+
+class FeedbackSurveyDefinitions{
+ * id : integer : <generated>
+ createdBy : integer : REFERENCES "Users".id
+ * createdAt : timestamp with time zone
+ * pageId : varchar(255)
+ * startDate : date
+ * status : enum : 'active'::"enum_FeedbackSurveyDefinitions_status"
+ * updatedAt : timestamp with time zone
+ closedAt : timestamp with time zone
+ endDate : date
+}
+
+class FeedbackSurveyQuestions{
+ * id : integer : <generated>
+ * surveyId : integer : REFERENCES "FeedbackSurveyDefinitions".id
+ * createdAt : timestamp with time zone
+ * order : integer
+ * questionText : text
+ * updatedAt : timestamp with time zone
+}
+
+class FeedbackSurveys{
+ * id : uuid : gen_random_uuid()
+ * questionId : integer : REFERENCES "FeedbackSurveyQuestions".id
+ * surveyId : integer : REFERENCES "FeedbackSurveyDefinitions".id
+ * pageId : varchar(255)
+ * response : enum
+ * submittedAt : date
+ comment : text
+ regionId : integer
+}
+
 class FileDeletions{
  * id : integer : <generated>
  * attempts : integer : 0
@@ -2088,6 +2130,48 @@ class ZALEventReportPilots{
  session_sig : text
 }
 
+class ZALFeedbackSurveyCompletions{
+ * id : bigint : <generated>
+ * data_id : bigint
+ * dml_as : bigint
+ * dml_by : bigint
+ * dml_timestamp : timestamp with time zone
+ * dml_txid : uuid
+ * dml_type : enum
+ descriptor_id : integer
+ new_row_data : jsonb
+ old_row_data : jsonb
+ session_sig : text
+}
+
+class ZALFeedbackSurveyDefinitions{
+ * id : bigint : <generated>
+ * data_id : bigint
+ * dml_as : bigint
+ * dml_by : bigint
+ * dml_timestamp : timestamp with time zone
+ * dml_txid : uuid
+ * dml_type : enum
+ descriptor_id : integer
+ new_row_data : jsonb
+ old_row_data : jsonb
+ session_sig : text
+}
+
+class ZALFeedbackSurveyQuestions{
+ * id : bigint : <generated>
+ * data_id : bigint
+ * dml_as : bigint
+ * dml_by : bigint
+ * dml_timestamp : timestamp with time zone
+ * dml_txid : uuid
+ * dml_type : enum
+ descriptor_id : integer
+ new_row_data : jsonb
+ old_row_data : jsonb
+ session_sig : text
+}
+
 class ZALFileDeletions{
  * id : bigint : <generated>
  * data_id : bigint
@@ -3400,6 +3484,10 @@ DeliveredReviews "1" --[#black,dashed,thickness=2]--{  "n" GrantDeliveredReviews
 DeliveredReviews "1" --[#black,dashed,thickness=2]--{  "n" MonitoringReportDeliveries : monitoringReportDeliveries, deliveredReview
 EventReportPilots "1" --[#black,dashed,thickness=2]--{  "n" EventReportPilotNationalCenterUsers : event, eventReportPilotNationalCenterUsers
 EventReportPilots "1" --[#black,dashed,thickness=2]--{  "n" SessionReportPilots : sessionReports, event
+FeedbackSurveyDefinitions "1" --[#black,dashed,thickness=2]--{  "n" FeedbackSurveyCompletions : survey, completions
+FeedbackSurveyDefinitions "1" --[#black,dashed,thickness=2]--{  "n" FeedbackSurveyQuestions : questions, survey
+FeedbackSurveyDefinitions "1" --[#black,dashed,thickness=2]--{  "n" FeedbackSurveys : responses, survey
+FeedbackSurveyQuestions "1" --[#black,dashed,thickness=2]--{  "n" FeedbackSurveys : responses, question
 Files "1" --[#black,dashed,thickness=2]--{  "n" ActivityReportFiles : file, reportFiles
 Files "1" --[#black,dashed,thickness=2]--{  "n" ActivityReportObjectiveFiles : file, reportObjectiveFiles
 Files "1" --[#black,dashed,thickness=2]--{  "n" CommunicationLogFiles : file, communicationLogFiles
@@ -3525,6 +3613,8 @@ Users "1" --[#black,dashed,thickness=2]--{  "n" CollabReportSpecialists : specia
 Users "1" --[#black,dashed,thickness=2]--{  "n" CommunicationLogStaff : user, communicationLogStaff
 Users "1" --[#black,dashed,thickness=2]--{  "n" CommunicationLogs : author, communicationLogs
 Users "1" --[#black,dashed,thickness=2]--{  "n" EventReportPilotNationalCenterUsers : user, eventReportPilotNationalCenterUsers
+Users "1" --[#black,dashed,thickness=2]--{  "n" FeedbackSurveyCompletions : user, feedbackSurveyCompletions
+Users "1" --[#black,dashed,thickness=2]--{  "n" FeedbackSurveyDefinitions : creator, createdFeedbackSurveys
 Users "1" --[#black,dashed,thickness=2]--{  "n" GoalCollaborators : user, goalCollaborators
 Users "1" --[#black,dashed,thickness=2]--{  "n" GoalStatusChanges : user, goalStatusChanges
 Users "1" --[#black,dashed,thickness=2]--{  "n" GroupCollaborators : user, groupCollaborators

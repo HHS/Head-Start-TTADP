@@ -7,6 +7,7 @@ import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import useFilters from '../../../hooks/useFilters';
 import { allRegionsUserHasTtaRequestPermissionTo } from '../../../permissions';
+import { mockActiveFeedbackSurvey, withFeedbackSurveyAccess } from '../../../testHelpers';
 import UserContext from '../../../UserContext';
 import TtaRequests from '../index';
 
@@ -228,5 +229,13 @@ describe('TTA Requests', () => {
       expect(fetchMock.calls('begin:/api/tta-requests?')).toHaveLength(2);
       expect(fetchMock.calls('begin:/api/tta-requests/approved')).toHaveLength(2);
     });
+  });
+
+  it('shows the feedback survey for admins', async () => {
+    mockActiveFeedbackSurvey('tta-requests');
+    renderTtaRequests(undefined, withFeedbackSurveyAccess(user));
+    expect(
+      await screen.findByRole('button', { name: /was this page helpful\?/i })
+    ).toBeInTheDocument();
   });
 });

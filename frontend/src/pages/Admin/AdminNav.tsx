@@ -85,6 +85,11 @@ export const getAdminSections = (showEmailTesting: boolean): AdminSection[] => [
         to: '/admin/feed-preview',
         description: 'Preview how a Confluence RSS feed renders in the app.',
       },
+      {
+        label: 'Feedback surveys',
+        to: '/admin/feedback-surveys',
+        description: 'Create and manage page feedback surveys and view responses.',
+      },
     ],
   },
   {

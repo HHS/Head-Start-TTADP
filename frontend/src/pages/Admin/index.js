@@ -16,6 +16,7 @@ import CourseEdit from './CourseEdit';
 import Courses from './Courses';
 import Diag from './diag';
 import EmailTesting from './EmailTesting';
+import FeedbackSurveys from './FeedbackSurveys';
 import FeedPreview from './FeedPreview';
 import Flags from './Flags';
 import Goals from './Goals';
@@ -93,6 +94,7 @@ function Admin() {
               render={({ match }) => <CourseEdit match={match} />}
             />
             <Route path="/admin/feed-preview" render={() => <FeedPreview />} />
+            <Route path="/admin/feedback-surveys" render={() => <FeedbackSurveys />} />
           </Switch>
         </div>
       </div>

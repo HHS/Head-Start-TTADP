@@ -1,11 +1,13 @@
 import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
+import FeedbackSurvey from '../../components/FeedbackSurvey';
 import FilterPanel from '../../components/filter/FilterPanel';
 import FilterPanelContainer from '../../components/filter/FilterPanelContainer';
 import LandingMessage from '../../components/LandingMessage';
 import NewReportButton from '../../components/NewReportButton';
 import RegionPermissionModal from '../../components/RegionPermissionModal';
 import FilterContext from '../../FilterContext';
+import { submitSurveyFeedback } from '../../fetchers/feedback';
 import useFilters from '../../hooks/useFilters';
 import UserContext from '../../UserContext';
 import { expandFilters, filtersToQueryString } from '../../utils';
@@ -110,6 +112,7 @@ const CollabReportsContent = () => {
         resetPagination={resetPagination}
         setResetPagination={setResetPagination}
       />
+      <FeedbackSurvey pageId="collaboration-reports-landing" onSubmit={submitSurveyFeedback} />
     </div>
   );
 };
