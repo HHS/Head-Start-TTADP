@@ -1818,10 +1818,19 @@ describe('standardGoal service', () => {
         toJSON: () => ({ id: 3, title: 'Objective title 1', goalId: goal.id }),
       });
 
-      const result = await createObjectivesForGoal(goal, [objectives[0]], 1);
+      // The submitted objective may be a copy of one already on an approved AR.
+      const result = await createObjectivesForGoal(
+        goal,
+        [{ ...objectives[0], onApprovedAR: true }],
+        1
+      );
 
       expect(Objective.create).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'Objective title 1', goalId: goal.id })
+        expect.objectContaining({
+          title: 'Objective title 1',
+          goalId: goal.id,
+          onApprovedAR: false,
+        })
       );
       expect(result).toHaveLength(1);
     });

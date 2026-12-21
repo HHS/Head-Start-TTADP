@@ -7,16 +7,22 @@ import { removeFromAuditedTransactions } from '../models/auditModelGenerator';
 import transactionWrapper, {
   onTransactionCommitted,
   readOnlyTransactionWrapper,
+  respondOnceCommitted,
 } from './transactionWrapper';
 
-jest.mock('../lib/apiErrorHandler', () =>
-  jest.fn((req, _res, err, context) => {
-    if (req?.inTransactionWrapper) {
-      throw err;
-    }
-    return context;
-  })
-);
+jest.mock('../lib/apiErrorHandler', () => {
+  const actual = jest.requireActual('../lib/apiErrorHandler');
+  return {
+    __esModule: true,
+    ...actual,
+    default: jest.fn((req, _res, err, context) => {
+      if (req?.inTransactionWrapper) {
+        throw err;
+      }
+      return context;
+    }),
+  };
+});
 jest.mock('../lib/programmaticTransaction', () => ({
   captureSnapshot: jest.fn(),
   hasModifiedData: jest.fn(),
@@ -290,6 +296,24 @@ describe('transactionWrapper', () => {
       expect(() => onTransactionCommitted({}, jest.fn())).toThrow(
         'onTransactionCommitted must be called from within transactionWrapper'
       );
+    });
+  });
+
+  describe('respondOnceCommitted', () => {
+    it('defers the response until the transaction commits inside the wrapper', () => {
+      const req = { inTransactionWrapper: true };
+      const respond = jest.fn();
+
+      respondOnceCommitted(req, respond);
+
+      expect(respond).not.toHaveBeenCalled();
+      expect(req.transactionCommittedCallbacks).toEqual([respond]);
+    });
+
+    it('responds immediately outside the wrapper', () => {
+      const respond = jest.fn();
+      respondOnceCommitted({}, respond);
+      expect(respond).toHaveBeenCalled();
     });
   });
 });

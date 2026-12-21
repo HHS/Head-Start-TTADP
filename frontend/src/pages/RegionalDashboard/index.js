@@ -21,6 +21,8 @@ import {
 } from './constants';
 import { formatMonitoringFiltersForQuery } from './monitoringFilters';
 import './index.css';
+import FeedbackSurvey from '../../components/FeedbackSurvey';
+import { submitSurveyFeedback } from '../../fetchers/feedback';
 
 const filterConfiguration = {
   'recipient-spotlight': {
@@ -208,6 +210,7 @@ function RegionalDashboardContent({ match }) {
         resetPagination={resetPagination}
         userHasOnlyOneRegion={userHasOnlyOneRegion}
       />
+      <FeedbackSurvey pageId="regional-dashboard" onSubmit={submitSurveyFeedback} />
     </div>
   );
 }

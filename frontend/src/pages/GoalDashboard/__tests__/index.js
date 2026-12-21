@@ -5,6 +5,7 @@ import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import AriaLiveContext from '../../../AriaLiveContext';
 import { fetchGoalDashboardGoalsCsvByIds } from '../../../fetchers/goals';
+import { mockActiveFeedbackSurvey, withFeedbackSurveyAccess } from '../../../testHelpers';
 import UserContext from '../../../UserContext';
 import { blobToCsvDownload } from '../../../utils';
 import GoalDashboard from '../index';
@@ -150,7 +151,7 @@ const mockUser = {
   ],
 };
 
-const renderGoalDashboard = (state = undefined) => {
+const renderGoalDashboard = (state = undefined, user = mockUser) => {
   fetchMock.get(
     '/api/feeds/item?tag=ttahub-goal-dash-filters',
     '<feed><entry><summary>Filter guidance</summary></entry></feed>',
@@ -167,7 +168,7 @@ const renderGoalDashboard = (state = undefined) => {
       ]}
     >
       <AriaLiveContext.Provider value={{ announce: jest.fn() }}>
-        <UserContext.Provider value={{ user: mockUser }}>
+        <UserContext.Provider value={{ user }}>
           <GoalDashboard />
         </UserContext.Provider>
       </AriaLiveContext.Provider>
@@ -202,7 +203,9 @@ describe('GoalDashboard page', () => {
 
     expect(await screen.findByText('TTA goals and objectives')).toBeVisible();
     await waitForGoalCardsFetch();
-    expect(screen.getByText('Data reflects standard goals created on or after 09/01/2025.')).toBeVisible();
+    expect(
+      screen.getByText('Data reflects standard goals created on or after 09/01/2025.')
+    ).toBeVisible();
 
     const sort = screen.getByLabelText('Sort by');
     expect(sort).toHaveValue('goalStatus-asc');
@@ -692,5 +695,17 @@ describe('GoalDashboard page', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toBeVisible();
     expect(alert).toHaveTextContent('Unable to fetch goal dashboard data');
+  });
+
+  it('shows the feedback survey for admins', async () => {
+    fetchMock.get('/api/widgets/goalDashboard', { goalStatusWithReasons: mockLiveResponse });
+    mockGoalDashboardGoals();
+    mockActiveFeedbackSurvey('goal-dashboard');
+    renderGoalDashboard(undefined, withFeedbackSurveyAccess(mockUser));
+
+    expect(
+      await screen.findByRole('button', { name: /was this page helpful\?/i })
+    ).toBeInTheDocument();
+    await waitForGoalCardsFetch();
   });
 });

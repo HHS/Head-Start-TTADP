@@ -19,6 +19,8 @@ import { buildDefaultRegionFilters, showFilterWithMyRegions } from '../regionHel
 import RegionalCommLogTable from './components/RegionalCommLogTable';
 import { DASHBOARD_FILTER_CONFIG } from './constants';
 import './index.scss';
+import FeedbackSurvey from '../../components/FeedbackSurvey';
+import { submitSurveyFeedback } from '../../fetchers/feedback';
 
 const defaultDate = formatDateRange({
   forDateTime: true,
@@ -184,6 +186,7 @@ function RegionalCommunicationLogContent() {
           />
         </Grid>
       </Grid>
+      <FeedbackSurvey pageId="communication-log" onSubmit={submitSurveyFeedback} />
     </div>
   );
 }

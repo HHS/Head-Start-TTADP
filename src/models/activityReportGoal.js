@@ -96,6 +96,13 @@ export default (sequelize, DataTypes) => {
     {
       sequelize,
       modelName: 'ActivityReportGoal',
+      indexes: [
+        {
+          unique: true,
+          name: 'activity_report_goals_activity_report_id_goal_id_uniq',
+          fields: ['activityReportId', 'goalId'],
+        },
+      ],
       hooks: {
         beforeValidate: async (instance, options) => beforeValidate(sequelize, instance, options),
         afterCreate: async (instance, options) => afterCreate(sequelize, instance, options),

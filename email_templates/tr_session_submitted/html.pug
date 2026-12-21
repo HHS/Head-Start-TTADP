@@ -1,7 +1,11 @@
 style
   include ../email.css
 p Hello,
-p Training Report #{displayId} session #{sessionName} was submitted for approval.
+if isApprover
+  p A Training Report session was submitted for your approval.
+else
+  p A Training Report session was submitted for approval.
+include ../tr_details.pug
 p
   a(href=reportPath) Access this report in the TTA Hub.
 p Best wishes,

@@ -10,7 +10,11 @@ import join from 'url-join';
 import AppLoadingContext from '../../../AppLoadingContext';
 import AriaLiveContext from '../../../AriaLiveContext';
 import { generateXFakeReports } from '../../../components/ActivityReportsTable/mocks';
-import { convertToResponse } from '../../../testHelpers';
+import {
+  convertToResponse,
+  mockActiveFeedbackSurvey,
+  withFeedbackSurveyAccess,
+} from '../../../testHelpers';
 import UserContext from '../../../UserContext';
 import { formatDateRange } from '../../../utils';
 import RegionalDashboard from '../index';
@@ -691,7 +695,7 @@ describe('Regional Dashboard page', () => {
 
     // Seed the activity-reports table sort config with a stale page-2 offset
     // so the bug pre-condition is in place at mount.
-    const sessionFilterKey = 'regional-dashboard-filters-activityReports-1';
+    const sessionFilterKey = 'regional-dashboard-filters-activityReports-2';
     const sortKey = `${sessionFilterKey}-activityReportsTable-sorting`;
     window.sessionStorage.setItem(sessionFilterKey, JSON.stringify([]));
     window.sessionStorage.setItem(
@@ -815,5 +819,31 @@ describe('Regional Dashboard page', () => {
     act(() => userEvent.click(open));
 
     expect(document.querySelector('option[value="region"]')).toBeTruthy();
+  });
+
+  it('shows the feedback survey for admins', async () => {
+    const user = withFeedbackSurveyAccess({
+      homeRegionId: 1,
+      permissions: [{ regionId: 1, scopeId: SCOPE_IDS.READ_ACTIVITY_REPORTS }],
+    });
+    fetchMock.get(`${overViewUrl}?${regionInParams}&${lastThirtyDaysParams}`, overViewResponse);
+    fetchMock.get(
+      `${totalHrsAndRecipientGraphUrl}?${regionInParams}&${lastThirtyDaysParams}`,
+      totalHoursResponse
+    );
+    fetchMock.get(
+      `${topicFrequencyGraphUrl}?${regionInParams}&${lastThirtyDaysParams}`,
+      topicFrequencyResponse
+    );
+    fetchMock.get(
+      `${activityReportsUrl}?sortBy=updatedAt&sortDir=desc&offset=0&limit=10&${regionInParams}&${lastThirtyDaysParams}`,
+      activityReportsResponse
+    );
+    mockActiveFeedbackSurvey('regional-dashboard');
+    renderDashboard(user);
+
+    expect(
+      await screen.findByRole('button', { name: /was this page helpful\?/i })
+    ).toBeInTheDocument();
   });
 });

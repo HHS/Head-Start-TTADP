@@ -1,16 +1,11 @@
 import _ from 'lodash';
 import PropTypes from 'prop-types';
 import React from 'react';
-import { Editor } from 'react-draft-wysiwyg';
 import { useFormContext } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import ExternalLink from '../../../../components/ExternalResourceModal';
-import {
-  getEditorState,
-  isExternalURL,
-  isInternalGovernmentLink,
-  isValidURL,
-} from '../../../../utils';
+import RichTextContent from '../../../../components/RichTextContent';
+import { isExternalURL, isInternalGovernmentLink, isValidURL } from '../../../../utils';
 
 const noneProvided = 'None provided';
 
@@ -98,15 +93,7 @@ const ReviewItem = ({
     // except for several values
     if (!isValidURL(v)) {
       if (isRichText) {
-        return (
-          <Editor
-            key={`editor_${label}${v}_readonly`}
-            readOnly
-            toolbarHidden
-            defaultEditorState={getEditorState(v)}
-            ariaLabel={label}
-          />
-        );
+        return <RichTextContent key={`editor_${label}${v}_readonly`} value={v} ariaLabel={label} />;
       }
       return mapUrlValue(v);
     }

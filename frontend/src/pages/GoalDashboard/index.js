@@ -4,9 +4,11 @@ import { Helmet } from 'react-helmet';
 import ContentFromFeedByTag from '../../components/ContentFromFeedByTag';
 import Drawer from '../../components/Drawer';
 import DrawerTriggerButton from '../../components/DrawerTriggerButton';
+import FeedbackSurvey from '../../components/FeedbackSurvey';
 import FilterPanel from '../../components/filter/FilterPanel';
 import FilterPanelContainer from '../../components/filter/FilterPanelContainer';
 import RegionPermissionModal from '../../components/RegionPermissionModal';
+import { submitSurveyFeedback } from '../../fetchers/feedback';
 import { fetchGoalDashboardData } from '../../fetchers/goals';
 import useFetch from '../../hooks/useFetch';
 import useFilters from '../../hooks/useFilters';
@@ -28,13 +30,7 @@ export default function GoalDashboard() {
     filterConfig,
     regions,
     allRegionsFilters,
-  } = useFilters(
-    user,
-    GOAL_DASHBOARD_FILTER_KEY,
-    true,
-    [],
-    GOAL_DASHBOARD_FILTER_CONFIG
-  );
+  } = useFilters(user, GOAL_DASHBOARD_FILTER_KEY, true, [], GOAL_DASHBOARD_FILTER_CONFIG);
 
   const filterQuery = filtersToQueryString(filters);
 
@@ -54,7 +50,9 @@ export default function GoalDashboard() {
       <RegionPermissionModal
         filters={filters}
         user={user}
-        showFilterWithMyRegions={() => showFilterWithMyRegions(allRegionsFilters, filters, setFilters)}
+        showFilterWithMyRegions={() =>
+          showFilterWithMyRegions(allRegionsFilters, filters, setFilters)
+        }
       />
       <Helmet>
         <title>Goal Dashboard</title>
@@ -93,6 +91,7 @@ export default function GoalDashboard() {
           filters={filters}
         />
       )}
+      <FeedbackSurvey pageId="goal-dashboard" onSubmit={submitSurveyFeedback} />
     </div>
   );
 }
