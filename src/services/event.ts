@@ -131,7 +131,12 @@ const runNow: RunAfterCommit = (work) => work();
  * (TR-1b). A notification failure must never fail the save.
  */
 async function notifyNewPocs(
-  event: { id: number; eventId: string; ownerId: number; data: { eventOrganizer?: string } },
+  event: {
+    id: number;
+    eventId: string;
+    ownerId: number;
+    data: { eventName?: string; eventOrganizer?: string };
+  },
   previousPocIds: number[] | null | undefined,
   currentPocIds: number[] | null | undefined,
   runAfterCommit: RunAfterCommit
@@ -151,7 +156,7 @@ async function notifyNewPocs(
  * A notification failure must never fail the save.
  */
 async function notifyNewCollaborators(
-  event: { id: number; eventId: string; ownerId: number },
+  event: { id: number; eventId: string; ownerId: number; data: { eventName?: string } },
   previousCollaboratorIds: number[] | null | undefined,
   currentCollaboratorIds: number[] | null | undefined,
   runAfterCommit: RunAfterCommit
@@ -179,7 +184,7 @@ async function notifyNewCollaborators(
  * (TR-28a) and by email (TR-28b). A notification failure must never fail the import.
  */
 async function notifyEventImported(
-  event: { id: number; eventId: string; ownerId: number },
+  event: { id: number; eventId: string; ownerId: number; data: { eventName?: string } },
   runAfterCommit: RunAfterCommit
 ): Promise<void> {
   await runInSavepoint(
@@ -616,13 +621,13 @@ export async function updateEvent(
   );
 
   await notifyNewPocs(
-    { id: evt.id, eventId: evt.eventId, ownerId, data: persistedData },
+    { id: evt.id, eventId: evt.eventId, ownerId, data: evt.data },
     previousPocIds,
     pocIds,
     runAfterCommit
   );
   await notifyNewCollaborators(
-    { id: evt.id, eventId: evt.eventId, ownerId },
+    { id: evt.id, eventId: evt.eventId, ownerId, data: evt.data },
     previousCollaboratorIds,
     collaboratorIds,
     runAfterCommit
