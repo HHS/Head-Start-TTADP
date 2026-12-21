@@ -3,7 +3,7 @@
 import '@testing-library/jest-dom';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { REPORT_STATUSES } from '@ttahub/common';
+import { REPORT_STATUSES, SCOPE_IDS } from '@ttahub/common';
 import fetchMock from 'fetch-mock';
 import React from 'react';
 import reactSelectEvent from 'react-select-event';
@@ -87,6 +87,35 @@ describe('ActivityReport', () => {
   });
 
   describe('allow approvers to edit', () => {
+    it.each([
+      { permissions: [] },
+      { permissions: [{ regionId: 2, scopeId: SCOPE_IDS.APPROVE_ACTIVITY_REPORTS }] },
+    ])(
+      'hides Edit controls without approval permission in the report region ($permissions)',
+      async ({ permissions }) => {
+        fetchMock.get('/api/activity-reports/1', {
+          ...formData(),
+          submissionStatus: REPORT_STATUSES.SUBMITTED,
+          calculatedStatus: REPORT_STATUSES.SUBMITTED,
+          approvers: [{ status: null, user: { id: 3, fullName: 'Manager' } }],
+        });
+        render(<ReportComponent id={1} currentPage="review" userId={3} permissions={permissions} />);
+
+        await screen.findByRole('heading', { name: 'Review and approve' });
+        const sections = [
+          'activity-summary',
+          'goals-objectives',
+          'supporting-attachments',
+          'next-steps',
+        ];
+        sections.forEach((section) => {
+          userEvent.click(screen.getByTestId(`accordionButton_${section}`));
+          expect(screen.getByTestId(`accordionItem_${section}`)).toBeVisible();
+        });
+        expect(screen.queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument();
+      }
+    );
+
     describe('unsent review fields', () => {
       beforeEach(() => {
         jest.spyOn(RichEditor, 'default').mockImplementation(

@@ -65,6 +65,8 @@ open a section with its Edit control, change a report field, and return to Revie
 Verify the unsent notes and status survive the report-save reset, including clearing
 previous notes. Section-save requests must exclude these review-only fields; the
 review submission must send the retained choices.
+Also verify assigned approvers without approval permission in the report's region
+can expand review sections but do not see Edit controls.
 
 ### Handling async/promises
 

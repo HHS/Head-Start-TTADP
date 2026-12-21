@@ -11,6 +11,7 @@ import FormItem from '../../../../../components/FormItem';
 import HookFormRichEditor from '../../../../../components/HookFormRichEditor';
 import IncompletePages from '../../../../../components/IncompletePages';
 import IndicatesRequiredField from '../../../../../components/IndicatesRequiredField';
+import { hasApproveActivityReportInRegion } from '../../../../../permissions';
 import UserContext from '../../../../../UserContext';
 import { getEditorState } from '../../../../../utils';
 import ApproverStatusList from '../../components/ApproverStatusList';
@@ -63,7 +64,13 @@ const Review = ({
       <IndicatesRequiredField />
       {reviewItems && reviewItems.length > 0 && (
         <div className="margin-bottom-3">
-          <Accordion bordered items={reviewItems} pages={pages} multiselectable canEdit />
+          <Accordion
+            bordered
+            items={reviewItems}
+            pages={pages}
+            multiselectable
+            canEdit={!!hasApproveActivityReportInRegion(user, watch('regionId'))}
+          />
         </div>
       )}
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: requires aria-label for accessibility */}
