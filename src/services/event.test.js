@@ -441,17 +441,55 @@ describe('event service', () => {
         pocIds: [98_989],
         regionId: 98_989,
         collaboratorIds: [98_989, 11_111, 11_112],
-        data: { status: 'active', owner: { id: 98_989, name: 'test' } },
+        data: {
+          status: 'active',
+          eventName: 'Health Webinar',
+          owner: { id: 98_989, name: 'test' },
+        },
       });
 
       expect(trCollaboratorAddedSpy).toHaveBeenCalledTimes(2);
       [11_111, 11_112].forEach((id) => {
         expect(trCollaboratorAddedSpy).toHaveBeenCalledWith(
-          expect.objectContaining({ id: created.id, eventId: created.eventId }),
+          expect.objectContaining({
+            id: created.id,
+            eventId: created.eventId,
+            data: expect.objectContaining({ eventName: 'Health Webinar' }),
+          }),
           id
         );
       });
 
+      trCollaboratorAddedSpy.mockRestore();
+      await destroyEvent(created.id);
+    });
+
+    it('emails new POCs and collaborators the event name as saved, after sanitizing', async () => {
+      const created = await createAnEvent(98_989);
+      const trPocAddedSpy = jest.spyOn(mailer, 'trPocAdded').mockResolvedValue();
+      const trCollaboratorAddedSpy = jest.spyOn(mailer, 'trCollaboratorAdded').mockResolvedValue();
+
+      await updateEvent(created.id, {
+        ownerId: 98_989,
+        pocIds: [98_989, 11_111],
+        regionId: 98_989,
+        collaboratorIds: [98_989, 11_112],
+        data: {
+          status: 'active',
+          eventName: 'Health <draft>Webinar',
+          owner: { id: 98_989, name: 'test' },
+        },
+      });
+
+      const saved = await db.EventReportPilot.findByPk(created.id);
+      expect(saved.data.eventName).toBe('Health Webinar');
+
+      expect(trPocAddedSpy).toHaveBeenCalledTimes(1);
+      expect(trPocAddedSpy.mock.calls[0][0].data.eventName).toBe(saved.data.eventName);
+      expect(trCollaboratorAddedSpy).toHaveBeenCalledTimes(1);
+      expect(trCollaboratorAddedSpy.mock.calls[0][0].data.eventName).toBe(saved.data.eventName);
+
+      trPocAddedSpy.mockRestore();
       trCollaboratorAddedSpy.mockRestore();
       await destroyEvent(created.id);
     });
