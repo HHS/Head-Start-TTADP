@@ -62,11 +62,12 @@ yarn test:all                               # Run both backend and frontend test
 
 When testing approver section editing, enter manager notes and an approval status,
 open a section with its Edit control, change a report field, and return to Review.
+Review accordions are expanded by default; verify their contents without toggling them.
 Verify the unsent notes and status survive the report-save reset, including clearing
 previous notes. Section-save requests must exclude these review-only fields; the
 review submission must send the retained choices.
 Also verify assigned approvers without approval permission in the report's region
-can expand review sections but do not see Edit controls.
+can view review sections but do not see Edit controls.
 
 ### Handling async/promises
 

@@ -67,17 +67,10 @@ const ReviewSubmit = ({
     }
   };
 
-  const editing =
-    calculatedStatus === REPORT_STATUSES.DRAFT || calculatedStatus === REPORT_STATUSES.NEEDS_ACTION;
-  const items = editing || (isApprover && !isDraft)
-    ? reviewItems.map((ri) => ({
-        ...ri,
-        expanded: false,
-      }))
-    : reviewItems.map((ri) => ({
-        ...ri,
-        expanded: true,
-      }));
+  const items = reviewItems.map((ri) => ({
+    ...ri,
+    expanded: true,
+  }));
 
   const formData = getValues();
 

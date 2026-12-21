@@ -109,7 +109,6 @@ describe('ActivityReport', () => {
           'next-steps',
         ];
         sections.forEach((section) => {
-          userEvent.click(screen.getByTestId(`accordionButton_${section}`));
           expect(screen.getByTestId(`accordionItem_${section}`)).toBeVisible();
         });
         expect(screen.queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument();
@@ -184,7 +183,6 @@ describe('ActivityReport', () => {
           expect(notesInput).toHaveValue('<p>Previously submitted notes</p>');
           userEvent.clear(notesInput);
           if (note) userEvent.type(notesInput, note);
-          userEvent.click(screen.getByTestId('accordionButton_activity-summary'));
           userEvent.click(screen.getByRole('button', { name: 'Edit Activity summary' }));
           await waitFor(() =>
             expect(history.location.pathname).toBe('/activity-reports/1/activity-summary')
@@ -200,7 +198,6 @@ describe('ActivityReport', () => {
           rerender(<ReportComponent id={1} currentPage="review" userId={3} />);
           expect(await screen.findByLabelText(/choose approval status/i)).toHaveValue(status);
           expect(screen.getByRole('textbox', { name: 'Manager notes' })).toHaveValue(note);
-          userEvent.click(screen.getByTestId('accordionButton_activity-summary'));
           expect(screen.getByTestId('accordionItem_activity-summary')).toHaveTextContent(
             'Number of participants2'
           );
@@ -232,7 +229,7 @@ describe('ActivityReport', () => {
       ['Supporting attachments', 'supporting-attachments', REPORT_STATUSES.NEEDS_ACTION, null],
       ['Next steps', 'next-steps', REPORT_STATUSES.NEEDS_ACTION, REPORT_STATUSES.APPROVED],
     ])(
-      'opens %s from the collapsed review accordion',
+      'edits %s from the expanded review accordion',
       async (label, path, calculatedStatus, approverStatus) => {
         const data = {
           ...formData(),
@@ -254,12 +251,11 @@ describe('ActivityReport', () => {
         sections.forEach((section) => {
           expect(screen.getByTestId(`accordionButton_${section}`)).toHaveAttribute(
             'aria-expanded',
-            'false'
+            'true'
           );
+          expect(screen.getByTestId(`accordionItem_${section}`)).toBeVisible();
         });
-        expect(screen.queryByRole('button', { name: `Edit ${label}` })).not.toBeInTheDocument();
 
-        userEvent.click(screen.getByTestId(`accordionButton_${path}`));
         userEvent.click(screen.getByRole('button', { name: `Edit ${label}` }));
         await waitFor(() => expect(history.location.pathname).toBe(`/activity-reports/1/${path}`));
         rerender(<ReportComponent id={1} currentPage={path} userId={3} />);
@@ -277,8 +273,7 @@ describe('ActivityReport', () => {
       fetchMock.get('/api/activity-reports/1', data);
       const { rerender } = render(<ReportComponent id={1} currentPage="review" userId={3} />);
 
-      userEvent.click(await screen.findByTestId('accordionButton_activity-summary'));
-      userEvent.click(screen.getByRole('button', { name: 'Edit Activity summary' }));
+      userEvent.click(await screen.findByRole('button', { name: 'Edit Activity summary' }));
       await waitFor(() =>
         expect(history.location.pathname).toBe('/activity-reports/1/activity-summary')
       );
