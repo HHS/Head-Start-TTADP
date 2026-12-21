@@ -1,0 +1,52 @@
+get:
+  tags:
+    - admin
+  summary: Summarize feedback survey responses
+  operationId: summarizeFeedbackSurveyResponses
+  description: Yes/no totals and monthly counts for the matching answers, plus the region and role values available to filter on.
+  parameters:
+    - $ref: './responses-filters.yaml#/pageId'
+    - $ref: './responses-filters.yaml#/surveyId'
+    - $ref: './responses-filters.yaml#/response'
+    - $ref: './responses-filters.yaml#/q'
+    - $ref: './responses-filters.yaml#/regionId'
+    - $ref: './responses-filters.yaml#/submittedFrom'
+    - $ref: './responses-filters.yaml#/submittedTo'
+  responses:
+    200:
+      description: Summary of matching answers
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              totals:
+                type: object
+                properties:
+                  yes:
+                    type: integer
+                  no:
+                    type: integer
+              byMonth:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    month:
+                      type: string
+                      example: '2026-11'
+                    yes:
+                      type: integer
+                    no:
+                      type: integer
+              filterOptions:
+                type: object
+                properties:
+                  regionIds:
+                    type: array
+                    items:
+                      type: integer
+    400:
+      description: Invalid query parameter
+    403:
+      description: User is not an admin

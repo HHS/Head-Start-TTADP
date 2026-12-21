@@ -61,6 +61,7 @@ jest.mock('../../../components/RegionPermissionModal', () => () => (
   <div data-testid="region-modal" />
 ));
 jest.mock('../../../components/TabsNav', () => () => <div data-testid="tabs" />);
+jest.mock('../../../components/FeedbackSurvey', () => () => null);
 
 describe('RegionalDashboard monitoring filter query format', () => {
   beforeEach(() => {

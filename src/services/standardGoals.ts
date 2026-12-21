@@ -327,6 +327,7 @@ export async function createObjectivesForGoal(goal, objectives, reportId) {
               ...updatedObjective,
               title: objectiveTitle,
               status: OBJECTIVE_STATUS.NOT_STARTED, // Only the hook should set status.
+              onApprovedAR: false, // A new objective cannot be on an approved AR yet.
               createdVia: 'activityReport',
               createdViaActivityReportId: reportId, // AR ID if created via AR.
             });

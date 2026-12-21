@@ -167,4 +167,40 @@ describe('Controlled Date Picker', () => {
     // Check that end date is pushed beyond start date for same number of days.
     expect(setEndDate).toHaveBeenCalled();
   });
+
+  describe('disabled', () => {
+    // eslint-disable-next-line react/prop-types
+    const DisabledDatePicker = ({ onSubmit }) => {
+      const { control, errors, handleSubmit } = useForm({ mode: 'all' });
+
+      return (
+        <form onSubmit={handleSubmit(onSubmit)}>
+          {errors.startDate ? errors.startDate.message : ''}
+          <label htmlFor="startDate">Start date</label>
+          <ControlledDatePicker
+            control={control}
+            name="startDate"
+            value=""
+            inputId="startDate"
+            required
+            disabled
+          />
+          <button type="submit">Submit</button>
+        </form>
+      );
+    };
+
+    it('disables the input and skips validation', async () => {
+      const onSubmit = jest.fn();
+      render(<DisabledDatePicker onSubmit={onSubmit} />);
+
+      expect(screen.getByRole('textbox', { name: /start date/i })).toBeDisabled();
+
+      userEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+      await act(async () => {});
+      expect(screen.queryByText('Enter valid date')).not.toBeInTheDocument();
+      expect(onSubmit).toHaveBeenCalled();
+    });
+  });
 });

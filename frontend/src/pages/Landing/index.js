@@ -7,6 +7,7 @@ import { v4 as uuidv4 } from 'uuid';
 import AriaLiveContext from '../../AriaLiveContext';
 import { ALERTS_PER_PAGE } from '../../Constants';
 import ActivityReportsTable from '../../components/ActivityReportsTable';
+import FeedbackSurvey from '../../components/FeedbackSurvey';
 import { specialistNameFilter } from '../../components/filter/activityReportFilters';
 import FilterPanel from '../../components/filter/FilterPanel';
 import LandingMessage from '../../components/LandingMessage';
@@ -14,6 +15,7 @@ import NewActivityReportButton from '../../components/NewActivityReportButton';
 import RegionPermissionModal from '../../components/RegionPermissionModal';
 import FilterContext from '../../FilterContext';
 import { downloadReports, getReportAlerts } from '../../fetchers/activityReports';
+import { submitSurveyFeedback } from '../../fetchers/feedback';
 import { getAllAlertsDownloadURL } from '../../fetchers/helpers';
 import useSessionFiltersAndReflectInUrl from '../../hooks/useSessionFiltersAndReflectInUrl';
 import {
@@ -29,7 +31,7 @@ import { LANDING_FILTER_CONFIG } from './constants';
 import MyAlerts from './MyAlerts';
 import './index.scss';
 
-const FILTER_KEY = 'landing-filters';
+const FILTER_KEY = 'landing-filters-v2';
 
 export function getAppliedRegion(filters) {
   const regionFilters = filters.filter((f) => f.topic === 'region').map((r) => r.query);
@@ -285,6 +287,7 @@ function Landing() {
             setResetPagination={setResetPagination}
           />
         </FilterContext.Provider>
+        <FeedbackSurvey pageId="activity-reports-landing" onSubmit={submitSurveyFeedback} />
       </>
     </>
   );

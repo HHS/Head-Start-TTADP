@@ -63,17 +63,12 @@ describe('RecipientTabs', () => {
       'Communication',
       'TTA History',
       'Monitoring',
+      'TTA Timeline',
     ]);
   });
 
-  it('hides the TTA Timeline tab without the feature flag', () => {
+  it('shows the TTA Timeline tab', () => {
     renderRecipientTabs();
-
-    expect(screen.queryByRole('link', { name: 'TTA Timeline' })).not.toBeInTheDocument();
-  });
-
-  it('shows the TTA Timeline tab with the feature flag', () => {
-    renderRecipientTabs(null, { ...DEFAULT_USER, flags: ['tta_timeline'] });
 
     expect(screen.getByRole('link', { name: 'TTA Timeline' })).toHaveAttribute(
       'href',

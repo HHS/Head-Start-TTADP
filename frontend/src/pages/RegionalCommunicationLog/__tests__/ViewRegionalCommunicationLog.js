@@ -57,6 +57,10 @@ describe('ViewRegionalCommunicationLog', () => {
         purpose: 'Monitoring',
         duration: '1',
         notes: '<p>This is a note</p>',
+        goals: [
+          { label: 'CQI and Data', value: 1 },
+          { label: 'Fiscal Management', value: 2 },
+        ],
         specialistNextSteps: [
           {
             note: 'next step 1',
@@ -92,6 +96,8 @@ describe('ViewRegionalCommunicationLog', () => {
 
     expect(await screen.findByText('Ted User')).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.getByText('Supporting goals')).toBeInTheDocument();
+    expect(screen.getByText('CQI and Data, Fiscal Management')).toBeInTheDocument();
   });
 
   it('shows error message', async () => {
@@ -166,10 +172,12 @@ describe('ViewRegionalCommunicationLog', () => {
         purpose: 'Monitoring',
         duration: '1',
         notes: '',
+        goals: [],
         specialistNextSteps: [],
         recipientNextSteps: [],
         otherStaff: [],
       },
+      otherStaff: [],
     };
 
     const url = `${communicationLogUrl}/region/${REGION_ID}/log/${LOG_ID}`;
@@ -181,5 +189,7 @@ describe('ViewRegionalCommunicationLog', () => {
 
     expect(await screen.findByText('Ted User')).toBeInTheDocument();
     expect(screen.queryByText('Notes')).toBeNull();
+    expect(screen.queryByText('Supporting goals')).toBeNull();
+    expect(screen.queryByText('Other TTA staff')).toBeNull();
   });
 });

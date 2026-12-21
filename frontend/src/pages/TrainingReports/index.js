@@ -10,6 +10,7 @@ import './index.scss';
 import { Alert, Button, Grid } from '@trussworks/react-uswds';
 import AppLoadingContext from '../../AppLoadingContext';
 import colors from '../../colors';
+import FeedbackSurvey from '../../components/FeedbackSurvey';
 import FilterPanel from '../../components/filter/FilterPanel';
 import RegionPermissionModal from '../../components/RegionPermissionModal';
 import StaffProvider from '../../components/StaffProvider';
@@ -18,6 +19,7 @@ import TrainingReportAlerts from '../../components/TrainingReportAlerts';
 import WidgetContainer from '../../components/WidgetContainer';
 import FilterContext from '../../FilterContext';
 import { deleteEvent, getEventsByStatus } from '../../fetchers/event';
+import { submitSurveyFeedback } from '../../fetchers/feedback';
 import { deleteSession } from '../../fetchers/session';
 import useFilters from '../../hooks/useFilters';
 import useSessionSort from '../../hooks/useSessionSort';
@@ -372,6 +374,7 @@ function TrainingReportsContent({ match }) {
             </WidgetContainer>
           </Grid>
         </Grid>
+        <FeedbackSurvey pageId="training-reports" onSubmit={submitSurveyFeedback} />
       </div>
     </StaffProvider>
   );

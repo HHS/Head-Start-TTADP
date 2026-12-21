@@ -42,24 +42,6 @@
       "notes": "Not declared in manifest.yml and invisible to release-manifest.json before ADR 0029. Reached through CLAMAV_ENDPOINT in deployment_config."
     },
     {
-      "id": "app.similarityApi",
-      "class": "application",
-      "name": "tta-similarity-api-((env))",
-      "description": "Python similarity API used to identify duplicate goals. Currently stopped in production.",
-      "owner": "TTA Hub Engineering",
-      "tier": "reconciled",
-      "locator": {
-        "type": "cloudFoundryApp",
-        "value": "tta-similarity-api-((env))"
-      },
-      "authorization": {
-        "type": "adr",
-        "reference": "docs/adr/0017-python-analytics-processing.md",
-        "note": "No longer shown in docs/boundary_diagram.md. The application is stopped in production and remains authorized by this ADR."
-      },
-      "notes": "Stopped in production and no longer bound to the production database service. See disposition INV-2026-0001."
-    },
-    {
       "id": "app.automation",
       "class": "application",
       "name": "tta-automation",
@@ -473,23 +455,6 @@
       }
     },
     {
-      "id": "route.similarityApi",
-      "class": "route",
-      "name": "tta-similarity-api-((env)).app.cloud.gov",
-      "description": "Route mapped to the similarity API application.",
-      "owner": "TTA Hub Engineering",
-      "tier": "reconciled",
-      "locator": {
-        "type": "cloudFoundryRoute",
-        "value": "tta-similarity-api-((env)).app.cloud.gov"
-      },
-      "boundAppName": "tta-similarity-api-((env))",
-      "authorization": {
-        "type": "adr",
-        "reference": "docs/adr/0017-python-analytics-processing.md"
-      }
-    },
-    {
       "id": "platform.stack",
       "class": "platformRuntime",
       "name": "cflinuxfs4",
@@ -623,7 +588,7 @@
         "type": "repositoryFile",
         "value": "deployment_config/dev_vars.yml"
       },
-      "sha256": "4638294bced9297ab15cfbf9054509e40426c5dc361d8fd3142a88dac6bf1871",
+      "sha256": "04d2d9c27512dad39596b217d0eccb190d38e8686e0d896e50cbbcd8eb8a8ef4",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0003-configuration-by-environment-variable.md"
@@ -640,7 +605,7 @@
         "type": "repositoryFile",
         "value": "yarn.lock"
       },
-      "sha256": "38a5441e05fbea0e8bef2eecf043d7b675ad701f39042dea54d1aceb3f783f3f",
+      "sha256": "d9361b0a381d7125390492ac4bea792f6cb92b9ce9b94941e3a7f66c5c703d28",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0029-release-inventory-baseline-reconciliation.md",
@@ -658,7 +623,7 @@
         "type": "repositoryFile",
         "value": "frontend/yarn.lock"
       },
-      "sha256": "adcf25d95e111c8dc399a441bb12aefb40f3190f199d643811c80dfd15761cb0",
+      "sha256": "37c58d2cb522a0394ff536a0719a44e2f085aa29a71740f742e9eadd2835a068",
       "authorization": {
         "type": "adr",
         "reference": "docs/adr/0029-release-inventory-baseline-reconciliation.md",

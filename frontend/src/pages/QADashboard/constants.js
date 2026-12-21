@@ -10,13 +10,13 @@ import {
   topicsFilter,
   ttaTypeFilter,
 } from '../../components/filter/activityReportFilters';
-import { goalNameFilter } from '../../components/filter/goalFilters';
+import { goalCategoryFilter } from '../../components/filter/goalFilters';
 
 const QA_DASHBOARD_FILTER_KEY = 'qa-dashboard';
 
 const QA_DASHBOARD_FILTER_CONFIG = [
   activityReportGoalResponseFilter,
-  goalNameFilter,
+  goalCategoryFilter,
   groupsFilter,
   programTypeFilter,
   regionFilter,

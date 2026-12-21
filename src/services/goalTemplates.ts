@@ -177,15 +177,8 @@ export async function getBlockingActivityReportsForGoals(
     ],
   });
 
-  const seenGoalReports = new Set<string>();
   activityReportGoals.forEach((activityReportGoal) => {
     const report = activityReportGoal.activityReport;
-    const deduplicationKey = `${activityReportGoal.goalId}:${report.id}`;
-    if (seenGoalReports.has(deduplicationKey)) {
-      return;
-    }
-    seenGoalReports.add(deduplicationKey);
-
     const reports = reportsByGoalId.get(activityReportGoal.goalId) || [];
     const canViewReport = user ? new ActivityReportPolicy(user, report).canGet() : false;
     reports.push({
