@@ -58,6 +58,14 @@ yarn test:all                               # Run both backend and frontend test
 
 ## Writing Tests
 
+### Activity Report review navigation
+
+When testing approver section editing, enter manager notes and an approval status,
+open a section with its Edit control, change a report field, and return to Review.
+Verify the unsent notes and status survive the report-save reset, including clearing
+previous notes. Section-save requests must exclude these review-only fields; the
+review submission must send the retained choices.
+
 ### Handling async/promises
 
 When writing tests that rely on asynchronous operations, such as writing to the database, take care to make sure that those operations are resolved before any tests that rely on them run. If you need to create database records in a setup function such as `beforeAll`, you will want to make sure all async/promise operations resolve before subsequent tests run. You can make sure multiple await (promise) operations resolve by using [`Promise.all()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all) (which takes an iterable of promises).

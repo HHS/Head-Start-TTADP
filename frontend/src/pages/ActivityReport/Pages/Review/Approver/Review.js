@@ -30,6 +30,7 @@ const Review = ({
 }) => {
   const { handleSubmit, register, watch } = useFormContext();
   const watchTextValue = watch('note');
+  const reviewStatus = watch('status');
   const textAreaClass = watchTextValue !== '' ? 'yes-print' : 'no-print';
   const { user } = useContext(UserContext);
 
@@ -113,7 +114,7 @@ const Review = ({
               <Dropdown
                 id="status"
                 name="status"
-                defaultValue={hasBeenReviewed ? thisApprovingManager[0].status : ''}
+                defaultValue={reviewStatus ?? (hasBeenReviewed ? thisApprovingManager[0].status : '')}
                 inputRef={register({ required: true })}
               >
                 <option name="default" value="" disabled hidden>

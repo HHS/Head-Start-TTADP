@@ -7,6 +7,7 @@ import { REPORT_STATUSES } from '@ttahub/common';
 import fetchMock from 'fetch-mock';
 import React from 'react';
 import reactSelectEvent from 'react-select-event';
+import * as RichEditor from '../../../components/RichEditor';
 import { HTTPError } from '../../../fetchers';
 import { mockRSSData, mockWindowProperty } from '../../../testHelpers';
 import { formatReportWithSaveBeforeConversion } from '..';
@@ -86,6 +87,116 @@ describe('ActivityReport', () => {
   });
 
   describe('allow approvers to edit', () => {
+    describe('unsent review fields', () => {
+      beforeEach(() => {
+        jest.spyOn(RichEditor, 'default').mockImplementation(
+          ({ ariaLabel, value, onChange, onBlur }) => (
+            <textarea
+              aria-label={ariaLabel}
+              value={value || ''}
+              onChange={(event) => onChange(event.target.value)}
+              onBlur={onBlur}
+            />
+          )
+        );
+      });
+
+      afterEach(() => {
+        RichEditor.default.mockRestore();
+      });
+
+      it.each([
+        [REPORT_STATUSES.APPROVED, REPORT_STATUSES.NEEDS_ACTION, 'Unsent manager notes'],
+        [REPORT_STATUSES.NEEDS_ACTION, REPORT_STATUSES.APPROVED, ''],
+        [null, REPORT_STATUSES.NEEDS_ACTION, 'First review notes'],
+      ])(
+        'preserves a change from %s to %s through editing and returning to review',
+        async (previousStatus, status, note) => {
+          const data = {
+            ...formData(),
+            activityReason: 'Training',
+            language: ['English'],
+            pageState: { 1: 'Complete', 2: 'Complete', 3: 'Complete', 4: 'Complete' },
+            submissionStatus: REPORT_STATUSES.SUBMITTED,
+            calculatedStatus: REPORT_STATUSES.SUBMITTED,
+            goalsAndObjectives: mockGoalsAndObjectives().map((goal) => ({
+              ...goal,
+              objectives: [
+                {
+                  id: 1,
+                  title: 'Test objective',
+                  ttaProvided: '<p>TTA provided</p>',
+                  topics: [{ name: 'Test topic' }],
+                  resources: [],
+                  supportType: 'Planning',
+                },
+              ],
+            })),
+            approvers: [
+              {
+                status: previousStatus,
+                note: '<p>Previously submitted notes</p>',
+                user: { id: 3, fullName: 'Manager' },
+              },
+            ],
+          };
+          fetchMock.get('/api/activity-reports/1', data);
+          fetchMock.put('/api/activity-reports/1', (_url, options) => ({
+            ...data,
+            ...JSON.parse(options.body),
+          }));
+          fetchMock.put('/api/activity-reports/1/review', {});
+          const { rerender } = render(<ReportComponent id={1} currentPage="review" userId={3} />);
+
+          const statusInput = await screen.findByLabelText(/choose approval status/i);
+          expect(statusInput).toHaveValue(previousStatus || '');
+          userEvent.selectOptions(statusInput, status);
+          const notesInput = screen.getByRole('textbox', { name: 'Manager notes' });
+          expect(notesInput).toHaveValue('<p>Previously submitted notes</p>');
+          userEvent.clear(notesInput);
+          if (note) userEvent.type(notesInput, note);
+          userEvent.click(screen.getByTestId('accordionButton_activity-summary'));
+          userEvent.click(screen.getByRole('button', { name: 'Edit Activity summary' }));
+          await waitFor(() =>
+            expect(history.location.pathname).toBe('/activity-reports/1/activity-summary')
+          );
+
+          rerender(<ReportComponent id={1} currentPage="activity-summary" userId={3} />);
+          const participants = await screen.findByLabelText(/number of participants/i);
+          userEvent.clear(participants);
+          userEvent.type(participants, '2');
+          userEvent.click(screen.getByRole('button', { name: /review and submit/i }));
+          await waitFor(() => expect(history.location.pathname).toBe('/activity-reports/1/review'));
+
+          rerender(<ReportComponent id={1} currentPage="review" userId={3} />);
+          expect(await screen.findByLabelText(/choose approval status/i)).toHaveValue(status);
+          expect(screen.getByRole('textbox', { name: 'Manager notes' })).toHaveValue(note);
+          userEvent.click(screen.getByTestId('accordionButton_activity-summary'));
+          expect(screen.getByTestId('accordionItem_activity-summary')).toHaveTextContent(
+            'Number of participants2'
+          );
+          const reportSaves = fetchMock.calls('/api/activity-reports/1', { method: 'PUT' });
+          expect(reportSaves.length).toBeGreaterThan(0);
+          reportSaves.forEach(([, options]) => {
+            const savedFields = JSON.parse(options.body);
+            expect(savedFields).not.toHaveProperty('status');
+            expect(savedFields).not.toHaveProperty('note');
+          });
+
+          userEvent.click(
+            screen.getByRole('button', {
+              name: previousStatus === null ? 'Submit' : 'Update report',
+            })
+          );
+          await waitFor(() =>
+            expect(fetchMock.called('/api/activity-reports/1/review', { method: 'PUT' })).toBe(true)
+          );
+          const [, reviewOptions] = fetchMock.lastCall('/api/activity-reports/1/review');
+          expect(JSON.parse(reviewOptions.body)).toMatchObject({ status, note });
+        }
+      );
+    });
+
     it.each([
       ['Activity summary', 'activity-summary', REPORT_STATUSES.SUBMITTED, null],
       ['Goals and objectives', 'goals-objectives', REPORT_STATUSES.SUBMITTED, REPORT_STATUSES.APPROVED],
