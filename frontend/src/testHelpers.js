@@ -1,3 +1,6 @@
+import { SCOPE_IDS } from '@ttahub/common';
+import fetchMock from 'fetch-mock';
+
 export const readBlobAsText = (blob) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -433,3 +436,23 @@ export function mockRSSData() {
   </feed>  
   `;
 }
+
+// Serves an open, unanswered feedback survey for a page so its "Was this page helpful?" button shows
+export function mockActiveFeedbackSurvey(pageId) {
+  fetchMock.get(`/api/feedback/survey/active?pageId=${pageId}`, {
+    pageId,
+    survey: {
+      id: 1,
+      pageId,
+      endDate: null,
+      questions: [{ id: 1, questionText: 'Did you find this page helpful?', order: 1 }],
+    },
+    completed: false,
+  });
+}
+
+// Feedback surveys are an admin-only pilot; adds an admin permission so a test user can see one
+export const withFeedbackSurveyAccess = (user = {}) => ({
+  ...user,
+  permissions: [...(user.permissions || []), { regionId: 14, scopeId: SCOPE_IDS.ADMIN }],
+});

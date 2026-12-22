@@ -9,7 +9,11 @@ import { act } from 'react-dom/test-utils';
 import { Router } from 'react-router';
 import join from 'url-join';
 import AppLoadingContext from '../../../AppLoadingContext';
-import { mockWindowProperty } from '../../../testHelpers';
+import {
+  mockActiveFeedbackSurvey,
+  mockWindowProperty,
+  withFeedbackSurveyAccess,
+} from '../../../testHelpers';
 import UserContext from '../../../UserContext';
 import RecipientSearch, { determineDefaultSort } from '../index';
 
@@ -420,5 +424,14 @@ describe('the recipient search page', () => {
 
     const major = await screen.findByText('major barack');
     expect(major).toBeInTheDocument();
+  });
+
+  it('shows the feedback survey for admins', async () => {
+    mockActiveFeedbackSurvey('recipient-tta-records');
+    renderRecipientSearch(withFeedbackSurveyAccess(userBluePrint));
+
+    expect(
+      await screen.findByRole('button', { name: /was this page helpful\?/i })
+    ).toBeInTheDocument();
   });
 });

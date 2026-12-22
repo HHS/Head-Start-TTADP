@@ -39,6 +39,13 @@ export default (sequelize, DataTypes) => {
     {
       sequelize,
       modelName: 'ActivityReportGoalFieldResponse',
+      indexes: [
+        {
+          unique: true,
+          name: 'activity_report_goal_field_responses_arg_id_prompt_id_uniq',
+          fields: ['activityReportGoalId', 'goalTemplateFieldPromptId'],
+        },
+      ],
       hooks: {
         afterCreate: async (instance, options) => afterCreate(sequelize, instance, options),
         afterDestroy: async (instance, options) => afterDestroy(sequelize, instance, options),

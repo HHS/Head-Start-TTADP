@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Redirect, Route, Switch, useLocation } from 'react-router-dom';
 import AriaLiveContext from './AriaLiveContext';
 import AppWrapper from './components/AppWrapper';
@@ -12,6 +12,7 @@ import RequestPermissions from './components/RequestPermissions';
 import ScrollToTop from './components/ScrollToTop';
 import SiteNav from './components/SiteNav';
 import SomethingWentWrong from './components/SomethingWentWrong';
+import FeedbackSurveyContext from './FeedbackSurveyContext';
 import useGaPageView from './hooks/useGaPageView';
 import AccountManagement from './pages/AccountManagement';
 import Group from './pages/AccountManagement/Group';
@@ -74,6 +75,12 @@ export default function Routes({
   const admin = isAdmin(user);
 
   const locationRef = useLocation();
+  // Lets SiteNav hide its Touchpoints link while a page's feedback survey button is showing
+  const [isSurveyShowing, setIsSurveyShowing] = useState(false);
+  const feedbackSurveyContext = useMemo(
+    () => ({ isSurveyShowing, setIsSurveyShowing }),
+    [isSurveyShowing]
+  );
   const isLogoutPage = locationRef.pathname === '/logout';
 
   // Track page views and content groups for Google Analytics
@@ -490,7 +497,7 @@ export default function Routes({
   );
 
   return (
-    <>
+    <FeedbackSurveyContext.Provider value={feedbackSurveyContext}>
       <ScrollToTop />
       {authenticated && !hideSideNav(locationRef.pathname) && (
         <>
@@ -533,7 +540,7 @@ export default function Routes({
           </UserContext.Provider>
         </MyGroupsProvider>
       </AriaLiveContext.Provider>
-    </>
+    </FeedbackSurveyContext.Provider>
   );
 }
 Routes.propTypes = {

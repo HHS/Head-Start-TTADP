@@ -35,7 +35,7 @@ describe('training report digests', () => {
       collaboratorIds,
       regionId: 1,
       eventId: `R01-TR-${faker.string.numeric(8)}`,
-      data: { eventOrganizer },
+      data: { eventOrganizer, eventName: 'Health Webinar' },
     });
     eventIds.push(event.id);
     return event;
@@ -75,6 +75,7 @@ describe('training report digests', () => {
       expect(reports.find((r) => r.id === added.id)).toEqual({
         id: added.id,
         displayId: added.eventId,
+        eventName: 'Health Webinar',
       });
     });
 
@@ -124,6 +125,7 @@ describe('training report digests', () => {
       expect(reports.find((r) => r.id === added.id)).toEqual({
         id: added.id,
         displayId: added.eventId,
+        eventName: 'Health Webinar',
       });
     });
 
@@ -150,7 +152,11 @@ describe('training report digests', () => {
         collaboratorIds: [],
         regionId: 1,
         eventId: `R01-TR-${faker.string.numeric(8)}`,
-        data: { eventOrganizer: REGIONAL_TTA_NO_NATIONAL_CENTERS, ...(status ? { status } : {}) },
+        data: {
+          eventOrganizer: REGIONAL_TTA_NO_NATIONAL_CENTERS,
+          eventName: 'Health Webinar',
+          ...(status ? { status } : {}),
+        },
       });
       eventIds.push(event.id);
       return event;
@@ -175,7 +181,9 @@ describe('training report digests', () => {
 
       const reports = await trainingReportsImportedByDate(poc.id, since);
 
-      expect(reports).toEqual([{ id: imported.id, displayId: imported.eventId }]);
+      expect(reports).toEqual([
+        { id: imported.id, displayId: imported.eventId, eventName: 'Health Webinar' },
+      ]);
       expect(reports.map((r) => r.id)).not.toContain(before.id);
       expect(reports.map((r) => r.id)).not.toContain(someoneElses.id);
     });
