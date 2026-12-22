@@ -39,7 +39,7 @@ const grantPatches = new Map([
   [12128, { stateCode: 'OH' }],
   [10291, { stateCode: 'PW' }],
   [14869, { stateCode: 'PW' }],
-  [16662, { stateCode: 'SC' }], // 90CI010223
+  [16662, { stateCode: 'SD' }], // 90CI010223
 ]);
 
 function valueFromXML(value) {

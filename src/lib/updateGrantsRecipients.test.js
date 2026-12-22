@@ -1604,7 +1604,7 @@ describe('getPersonnelField', () => {
 
 describe('getStateCode', () => {
   it('applies the patch for grant 16662 (90CI010223)', () => {
-    expect(getStateCode(16662, 'FC')).toBe('SC');
+    expect(getStateCode(16662, 'FC')).toBe('SD');
   });
 
   it('applies an existing grant id patch', () => {
