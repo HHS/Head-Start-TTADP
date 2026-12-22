@@ -1,6 +1,6 @@
 {
   "baselineDate": "2026-12-22",
-  "generatedAt": "2026-12-22T21:16:40.160Z",
+  "generatedAt": "2026-12-22T21:36:59.484Z",
   "scope": "backend",
   "scanner": {
     "name": "yarn-audit",
@@ -44,6 +44,29 @@
       "advisoryId": 1254459,
       "advisoryUrl": "https://github.com/advisories/GHSA-5pwf-qwq7-cwxj",
       "vulnerableVersions": ">=1.0.0 <=4.0.2",
+      "patchedVersions": null,
+      "recommendation": null,
+      "cves": [],
+      "cwe": [],
+      "cvss": null,
+      "paths": [
+        "cheerio@1.2.0"
+      ]
+    },
+    {
+      "id": "SCA-BACKEND-GHSA-67qx-9g9r-35qr-domutils-3.2.2",
+      "scope": "backend",
+      "scannerFindingId": "GHSA-67qx-9g9r-35qr",
+      "module": "domutils",
+      "affectedVersion": "3.2.2",
+      "title": "domutils: Nested feed items multiply media objects in getFeed()",
+      "sourceSeverity": "high",
+      "severity": "high",
+      "firstDetected": "2026-12-22",
+      "lastObserved": "2026-12-22",
+      "advisoryId": 1254538,
+      "advisoryUrl": "https://github.com/advisories/GHSA-67qx-9g9r-35qr",
+      "vulnerableVersions": ">=2.8.0 <=4.0.2",
       "patchedVersions": null,
       "recommendation": null,
       "cves": [],

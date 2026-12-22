@@ -24,12 +24,16 @@ The audit command is `yarn npm audit --recursive --environment <all|production> 
 
 ### Temporary domutils exceptions
 
-The backend and frontend audit exception lists include the five current advisories
+The backend and frontend audit exception lists include the six current advisories
 affecting `domutils@3.2.2`. Remediation is deferred pending compatible upstream
 releases: Cheerio 1.2.0 and htmlparser2 10.1.0 require domutils 3.x, while the fixes
 are in 4.1.x, which is ESM-only and removes deprecated APIs. The
 [upstream advisory](https://github.com/advisories/GHSA-42h4-gpjh-8xhf) explicitly
 warns that Cheerio 1.2.0 is incompatible with domutils 4.
+
+The exceptions include
+[GHSA-67qx-9g9r-35qr](https://github.com/advisories/GHSA-67qx-9g9r-35qr),
+which reports nested feed items multiplying media objects in `getFeed()`.
 
 These are temporary audit suppressions, not fixes or claims that the affected
 paths are unreachable. HTML parsing remains in the dependency graphs. Remove each
