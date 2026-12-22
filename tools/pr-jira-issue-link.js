@@ -54,7 +54,7 @@ function extractIssuesSection(body = '') {
   );
 }
 
-function validatePullRequestBody(body = '') {
+function validatePullRequestBody(body = '', title = '') {
   const issuesSection = extractIssuesSection(body);
   const issuesSectionWithoutComments = stripHtmlComments(issuesSection);
   const bodyWithoutComments = stripHtmlComments(body);
@@ -93,6 +93,18 @@ function validatePullRequestBody(body = '') {
       valid: false,
       jiraKeys: [],
       message: `PR validation failed: the \`Jira Issue(s)\` section must include at least one Jira issue link.${keyFormatHint}${locationHint}`,
+    };
+  }
+
+  const titleKeysNotLinked = extractJiraKeys(title).filter(
+    (key) => key !== PLACEHOLDER_JIRA_KEY && !linkedIssues.includes(key)
+  );
+
+  if (titleKeysNotLinked.length) {
+    return {
+      valid: false,
+      jiraKeys: linkedIssues,
+      message: `PR validation failed: the PR title mentions ${titleKeysNotLinked.join(', ')}, which ${titleKeysNotLinked.length > 1 ? 'are' : 'is'} not linked in the \`Jira Issue(s)\` section. Link ${titleKeysNotLinked.length > 1 ? 'them' : 'it'} there or fix the title.`,
     };
   }
 
