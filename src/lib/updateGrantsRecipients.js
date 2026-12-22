@@ -33,12 +33,13 @@ const parser = new xml2js.Parser({
 
 // TTAHUB-2126 TTAHUB-2334
 // Update the specific attribute (e.g., state code) for each grant,
-// identified by its grant number, in the map below.
+// identified by its Grants table id, in the map below.
 // This patch sets the new value for the grant to ensure data accuracy.
 const grantPatches = new Map([
   [12128, { stateCode: 'OH' }],
   [10291, { stateCode: 'PW' }],
   [14869, { stateCode: 'PW' }],
+  [16662, { stateCode: 'SD' }], // 90CI010223
 ]);
 
 function valueFromXML(value) {
@@ -91,15 +92,14 @@ export async function resolveRecipientNames(recipients, transaction) {
  * If a patch exists, it returns the patched state code. Otherwise, it defaults to the
  * original state code provided, processed through valueFromXML.
  *
- * @param {number} grantId - The unique identifier for the grant.
+ * @param {number} grantId - The Grants table id (primary key) of the grant being imported.
  * @param {string} stateCode - The original state code from the XML data.
  * @return {string} The corrected state code, either from the patch or the original XML.
  */
-function getStateCode(grantId, stateCode) {
-  if (grantPatches.has(grantId)) {
-    const patch = grantPatches.get(grantId);
-    // Apply the patch
-    return patch.stateCode ? patch.stateCode : valueFromXML(stateCode);
+export function getStateCode(grantId, stateCode) {
+  const patch = grantPatches.get(grantId);
+  if (patch?.stateCode) {
+    return patch.stateCode;
   }
   return valueFromXML(stateCode);
 }
