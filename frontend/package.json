@@ -115,6 +115,7 @@
     "vite": "^7.3.8"
   },
   "resolutions": {
+    "decode-uri-component": "patch:decode-uri-component@npm%3A0.5.1#~/.yarn/patches/decode-uri-component-npm-0.5.1.patch",
     "dompurify": "^3.5.1",
     "domutils": "^4.1.2",
     "draft-js/immutable": "~3.8.4",
@@ -136,7 +137,7 @@
     "test-exclude": "^8.0.0",
     "tar": "^8.0.5",
     "ws": "^8.23.0",
-    "node-gyp": "patch:node-gyp@npm%3A13.1.0#~/.yarn/patches/node-gyp-npm-13.1.0-f9d5b0b5a3.patch",
+    "node-gyp": "^13.2.0",
     "@figma/code-connect/minimatch": "^11.0.10",
     "@figma/code-connect/glob": "^14.0.6",
     "@ts-morph/common/minimatch": "^11.0.10",
