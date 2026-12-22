@@ -143,6 +143,34 @@ describe('Widget Container', () => {
     expect(exportRows).toHaveBeenCalledWith('selected');
   });
 
+  it('renders the title slot, actions, and top pagination together', () => {
+    const exportRows = jest.fn();
+    render(
+      <WidgetContainer
+        title="A long widget title"
+        subtitle={<p>Widget description</p>}
+        titleSlot={<button type="button">Title control</button>}
+        menuItems={[{ label: 'Export', onClick: exportRows }]}
+        showPagingTop
+        currentPage={1}
+        totalCount={100}
+        perPage={10}
+        handlePageChange={() => {}}
+        loading={false}
+      >
+        Widget content
+      </WidgetContainer>
+    );
+
+    expect(screen.getByRole('heading', { name: 'A long widget title' })).toBeInTheDocument();
+    expect(screen.getByText('Widget description')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Title control' })).toBeInTheDocument();
+    expect(screen.getByText('1-10 of 100')).toBeInTheDocument();
+    userEvent.click(screen.getByRole('button', { name: 'Open Actions for A long widget title' }));
+    userEvent.click(screen.getByRole('button', { name: 'Export' }));
+    expect(exportRows).toHaveBeenCalledTimes(1);
+  });
+
   it('renders foot note', async () => {
     renderWidgetContainer(
       'Widget Container Title',
