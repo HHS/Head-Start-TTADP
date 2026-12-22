@@ -1,0 +1,31 @@
+diff --git a/index.js b/index.js
+index 4dfca40..670b687 100644
+--- a/index.js
++++ b/index.js
+@@ -136,7 +136,7 @@ function customDecodeURIComponent(input) {
+ 	return input.replace(multiMatcher, run => decode(run));
+ }
+ 
+-export default function decodeUriComponent(encodedURI) {
++module.exports = function decodeUriComponent(encodedURI) {
+ 	if (typeof encodedURI !== 'string') {
+ 		throw new TypeError(`Expected \`encodedURI\` to be of type \`string\`, got \`${typeof encodedURI}\``);
+ 	}
+@@ -148,4 +148,4 @@ export default function decodeUriComponent(encodedURI) {
+ 		// Fallback to a more advanced decoder
+ 		return customDecodeURIComponent(encodedURI);
+ 	}
+-}
++};
+diff --git a/package.json b/package.json
+index 5991062..d5b6a8d 100644
+--- a/package.json
++++ b/package.json
+@@ -10,7 +10,6 @@
+ 		"email": "sam.verschueren@gmail.com",
+ 		"url": "github.com/SamVerschueren"
+ 	},
+-	"type": "module",
+ 	"exports": {
+ 		"types": "./index.d.ts",
+ 		"default": "./index.js"
