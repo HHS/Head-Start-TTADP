@@ -1,3 +1,30 @@
 .approved-ar-tr-goal-category-table .smarthub-horizontal-table-first-column-border::after {
   border: none;
 }
+
+/* The graph scrolls sideways inside the widget, and the scrollbar stays
+   visible (not overlay-only) so users can see there is more to the right. */
+.approved-ar-tr-goal-category-scroll {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.approved-ar-tr-goal-category-scroll::-webkit-scrollbar {
+  height: 0.5rem;
+}
+
+.approved-ar-tr-goal-category-scroll::-webkit-scrollbar-track {
+  background-color: #f0f0f0;
+}
+
+.approved-ar-tr-goal-category-scroll::-webkit-scrollbar-thumb {
+  background-color: #a9aeb1;
+  border-radius: 0.25rem;
+}
+
+@supports (-moz-appearance: none) {
+  .approved-ar-tr-goal-category-scroll {
+    scrollbar-color: #a9aeb1 #f0f0f0;
+  }
+}

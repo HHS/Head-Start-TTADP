@@ -5,7 +5,10 @@ import {
   buildPlotlyTraces,
   computeChartDimensions,
   buildPlotlyChartLayout,
-  buildPlotlyBottomAxisLayout,
+  buildPlotlyLeftAxisLayout,
+  wrapLabel,
+  CATEGORY_WIDTH,
+  LEFT_AXIS_WIDTH,
 } from '../approvedARAndTRByGoalCategoryHelpers';
 
 const mockData = [
@@ -21,6 +24,13 @@ const mockData = [
 
 describe('approvedARAndTRByGoalCategoryHelpers', () => {
   describe('sortDataForChart', () => {
+    const tied = [
+      { category: 'Governance', activityReportCount: 1, sessionReportCount: 0, total: 1 },
+      { category: 'Child Safety', activityReportCount: 1, sessionReportCount: 0, total: 1 },
+      { category: 'Fiscal Management', activityReportCount: 1, sessionReportCount: 0, total: 1 },
+      { category: 'Family Engagement', activityReportCount: 1, sessionReportCount: 0, total: 1 },
+    ];
+
     it('returns empty array for null data', () => {
       expect(sortDataForChart(null, 'total-desc')).toEqual([]);
     });
@@ -29,57 +39,52 @@ describe('approvedARAndTRByGoalCategoryHelpers', () => {
       expect(sortDataForChart('not-an-array', 'total-desc')).toEqual([]);
     });
 
-    it('sorts total-desc: lowest total first so highest appears at chart top', () => {
+    it('sorts total-desc: highest total first so it appears at the far left', () => {
       const result = sortDataForChart(mockData, 'total-desc');
-      expect(result[0].total).toBe(60);
-      expect(result[result.length - 1].total).toBe(150);
+      expect(result.map((d) => d.total)).toEqual([150, 95, 60]);
     });
 
-    it('sorts total-desc: breaks ties with Z-first so A appears at chart top', () => {
-      const tied = [
-        { category: 'Governance', activityReportCount: 1, sessionReportCount: 0, total: 1 },
-        { category: 'Child Safety', activityReportCount: 1, sessionReportCount: 0, total: 1 },
-        { category: 'Fiscal Management', activityReportCount: 1, sessionReportCount: 0, total: 1 },
-        { category: 'Family Engagement', activityReportCount: 1, sessionReportCount: 0, total: 1 },
-      ];
+    it('sorts total-desc: breaks ties A-Z', () => {
       const result = sortDataForChart(tied, 'total-desc');
-      // Z (Governance) should be first (bottom of chart), A (Child Safety) should be last (top of chart)
-      expect(result[0].category).toBe('Governance');
-      expect(result[result.length - 1].category).toBe('Child Safety');
+      expect(result.map((d) => d.category)).toEqual([
+        'Child Safety', 'Family Engagement', 'Fiscal Management', 'Governance',
+      ]);
     });
 
-    it('sorts total-asc: highest total first so lowest appears at chart top', () => {
+    it('sorts total-asc: lowest total first', () => {
       const result = sortDataForChart(mockData, 'total-asc');
-      expect(result[0].total).toBe(150);
-      expect(result[result.length - 1].total).toBe(60);
+      expect(result.map((d) => d.total)).toEqual([60, 95, 150]);
     });
 
-    it('sorts total-asc: breaks ties with Z-first so A appears at chart top', () => {
-      const tied = [
-        { category: 'Governance', activityReportCount: 1, sessionReportCount: 0, total: 1 },
-        { category: 'Child Safety', activityReportCount: 1, sessionReportCount: 0, total: 1 },
-        { category: 'Fiscal Management', activityReportCount: 1, sessionReportCount: 0, total: 1 },
-        { category: 'Family Engagement', activityReportCount: 1, sessionReportCount: 0, total: 1 },
-      ];
+    it('sorts total-asc: breaks ties A-Z', () => {
       const result = sortDataForChart(tied, 'total-asc');
-      expect(result[0].category).toBe('Governance');
-      expect(result[result.length - 1].category).toBe('Child Safety');
+      expect(result[0].category).toBe('Child Safety');
+      expect(result[result.length - 1].category).toBe('Governance');
     });
 
-    it('sorts category-asc: Z first so A appears at chart top', () => {
+    it('sorts category-asc: A first', () => {
       const result = sortDataForChart(mockData, 'category-asc');
-      expect(result[result.length - 1].category).toBe('Mental Health');
+      expect(result.map((d) => d.category)).toEqual([
+        'Mental Health', 'Professional Development', 'School Readiness',
+      ]);
     });
 
-    it('sorts category-desc: A first so Z appears at chart top', () => {
+    it('sorts category-desc: Z first', () => {
       const result = sortDataForChart(mockData, 'category-desc');
-      expect(result[result.length - 1].category).toBe('School Readiness');
+      expect(result.map((d) => d.category)).toEqual([
+        'School Readiness', 'Professional Development', 'Mental Health',
+      ]);
     });
 
     it('defaults to total-desc sort for unknown sort option', () => {
       const result = sortDataForChart(mockData, 'unknown-option');
-      expect(result[0].total).toBe(60);
-      expect(result[result.length - 1].total).toBe(150);
+      expect(result.map((d) => d.total)).toEqual([150, 95, 60]);
+    });
+
+    it('does not mutate the input', () => {
+      const input = [...mockData];
+      sortDataForChart(input, 'category-desc');
+      expect(input).toEqual(mockData);
     });
   });
 
@@ -112,28 +117,58 @@ describe('approvedARAndTRByGoalCategoryHelpers', () => {
     });
   });
 
+  describe('wrapLabel', () => {
+    it('keeps a short name on one line', () => {
+      expect(wrapLabel('FEI')).toEqual(['FEI']);
+      expect(wrapLabel('Mental Health')).toEqual(['Mental Health']);
+    });
+
+    it('wraps a long name onto more than one line at word breaks', () => {
+      expect(wrapLabel('Professional Development')).toEqual(['Professional', 'Development']);
+      expect(wrapLabel('Child Safety and Health Services')).toEqual([
+        'Child Safety', 'and Health', 'Services',
+      ]);
+    });
+
+    it('keeps a single word longer than the limit whole', () => {
+      expect(wrapLabel('Supercalifragilistic')).toEqual(['Supercalifragilistic']);
+    });
+
+    it('honors a custom limit', () => {
+      expect(wrapLabel('Mental Health', 6)).toEqual(['Mental', 'Health']);
+    });
+  });
+
   describe('buildPlotlyTraces', () => {
-    it('includes both AR and TR traces when both are enabled', () => {
+    it('includes Activity Reports first (left) and Training Sessions second (right)', () => {
       const traces = buildPlotlyTraces(mockData, true, true);
-      expect(traces).toHaveLength(2);
-      expect(traces.some((t) => t.name === 'Training Sessions')).toBe(true);
-      expect(traces.some((t) => t.name === 'Activity Reports')).toBe(true);
+      expect(traces.map((t) => t.name)).toEqual(['Activity Reports', 'Training Sessions']);
+    });
+
+    it('draws vertical bars with categories along the bottom', () => {
+      const traces = buildPlotlyTraces(mockData, true, true);
+      traces.forEach((t) => {
+        expect(t.orientation).toBeUndefined();
+        expect(t.x).toEqual(['Mental Health', 'School Readiness', 'Professional Development']);
+        expect(t.hovertemplate).toBe('%{y}<extra></extra>');
+      });
+    });
+
+    it('uses the existing colors', () => {
+      const [arTrace, trTrace] = buildPlotlyTraces(mockData, true, true);
+      expect(arTrace.marker.color.toLowerCase()).toBe('#264a64');
+      expect(trTrace.marker.color.toLowerCase()).toBe('#336a90');
     });
 
     it('hides AR trace (opacity 0) when showAR is false', () => {
-      const traces = buildPlotlyTraces(mockData, false, true);
-      expect(traces).toHaveLength(2);
-      const arTrace = traces.find((t) => t.name === 'Activity Reports');
-      const trTrace = traces.find((t) => t.name === 'Training Sessions');
+      const [arTrace, trTrace] = buildPlotlyTraces(mockData, false, true);
       expect(arTrace.opacity).toBe(0);
+      expect(arTrace.hoverinfo).toBe('skip');
       expect(trTrace.opacity).toBeUndefined();
     });
 
     it('hides TR trace (opacity 0) when showTR is false', () => {
-      const traces = buildPlotlyTraces(mockData, true, false);
-      expect(traces).toHaveLength(2);
-      const arTrace = traces.find((t) => t.name === 'Activity Reports');
-      const trTrace = traces.find((t) => t.name === 'Training Sessions');
+      const [arTrace, trTrace] = buildPlotlyTraces(mockData, true, false);
       expect(trTrace.opacity).toBe(0);
       expect(arTrace.opacity).toBeUndefined();
     });
@@ -144,72 +179,92 @@ describe('approvedARAndTRByGoalCategoryHelpers', () => {
       expect(traces.every((t) => t.opacity === 0)).toBe(true);
     });
 
-    it('TR trace x values are sessionReportCounts', () => {
-      const traces = buildPlotlyTraces(mockData, false, true);
-      const trTrace = traces.find((t) => t.name === 'Training Sessions');
-      expect(trTrace.x).toEqual([30, 10, 15]);
-    });
-
-    it('AR trace x values are activityReportCounts', () => {
-      const traces = buildPlotlyTraces(mockData, true, false);
-      const arTrace = traces.find((t) => t.name === 'Activity Reports');
-      expect(arTrace.x).toEqual([120, 50, 80]);
+    it('uses report counts as y values', () => {
+      const [arTrace, trTrace] = buildPlotlyTraces(mockData, true, true);
+      expect(arTrace.y).toEqual([120, 50, 80]);
+      expect(trTrace.y).toEqual([30, 10, 15]);
     });
   });
 
   describe('computeChartDimensions', () => {
-    it('computes positive height and xRangeMax', () => {
-      const { height, xRangeMax } = computeChartDimensions(mockData, true, true);
-      expect(height).toBeGreaterThan(0);
-      expect(xRangeMax).toBeGreaterThan(120);
+    it('sizes the y range above the largest visible count', () => {
+      expect(computeChartDimensions(mockData, true, true, 800).yRangeMax).toBe(132);
     });
 
     it('uses only AR counts when showTR is false', () => {
-      const { xRangeMax } = computeChartDimensions(mockData, true, false);
-      // max AR count is 120; xRangeMax should be > 120
-      expect(xRangeMax).toBeGreaterThan(120);
+      expect(computeChartDimensions(mockData, true, false, 800).yRangeMax).toBe(132);
     });
 
     it('uses only TR counts when showAR is false', () => {
-      const { xRangeMax } = computeChartDimensions(mockData, false, true);
-      // max TR count is 30; xRangeMax should be > 30 but not related to 120
-      expect(xRangeMax).toBeGreaterThan(30);
-      expect(xRangeMax).toBeLessThan(50);
+      expect(computeChartDimensions(mockData, false, true, 800).yRangeMax).toBe(33);
     });
 
-    it('falls back to minimum xRangeMax of 2 when both series are empty', () => {
-      const { xRangeMax } = computeChartDimensions(mockData, false, false);
-      expect(xRangeMax).toBeGreaterThanOrEqual(2);
+    it('falls back to a minimum y range of 2 when both series are hidden', () => {
+      expect(computeChartDimensions(mockData, false, false, 800).yRangeMax).toBe(2);
+    });
+
+    it('fills the available width when every category fits', () => {
+      expect(computeChartDimensions(mockData, true, true, 800).width).toBe(800);
+    });
+
+    it('grows wider than the available width when categories do not fit', () => {
+      const many = Array.from({ length: 20 }, (_, i) => ({
+        category: `Category ${i}`, activityReportCount: 1, sessionReportCount: 1, total: 2,
+      }));
+      expect(computeChartDimensions(many, true, true, 800).width).toBe(20 * CATEGORY_WIDTH);
+    });
+
+    it('adds bottom room for each wrapped label line', () => {
+      const oneLine = computeChartDimensions([mockData[0]], true, true, 800);
+      const twoLines = computeChartDimensions([mockData[2]], true, true, 800);
+      expect(twoLines.bottomMargin).toBeGreaterThan(oneLine.bottomMargin);
+      expect(twoLines.height - oneLine.height).toBe(twoLines.bottomMargin - oneLine.bottomMargin);
     });
   });
 
   describe('buildPlotlyChartLayout', () => {
-    it('returns layout with correct width, height, and xaxis range', () => {
-      const layout = buildPlotlyChartLayout(100, 800, 400);
+    const dimensions = computeChartDimensions(mockData, true, true, 800);
+    const layout = buildPlotlyChartLayout(mockData, dimensions);
+
+    it('returns a grouped bar layout with the computed size', () => {
       expect(layout.barmode).toBe('group');
       expect(layout.width).toBe(800);
-      expect(layout.height).toBe(400);
-      expect(layout.xaxis.range).toEqual([0, 100]);
+      expect(layout.height).toBe(dimensions.height);
+      expect(layout.margin).toEqual({
+        l: 0, r: 0, t: 10, b: dimensions.bottomMargin,
+      });
     });
 
-    it('includes required margin and yaxis config', () => {
-      const layout = buildPlotlyChartLayout(50, 600, 300);
-      expect(layout.margin.l).toBe(200);
-      expect(layout.yaxis.zeroline).toBe(false);
+    it('wraps long category names', () => {
+      expect(layout.xaxis.tickvals).toEqual(mockData.map((d) => d.category));
+      expect(layout.xaxis.ticktext).toContain('Professional<br>Development');
+    });
+
+    it('hides the y axis numbers, which the fixed left axis draws instead', () => {
+      expect(layout.yaxis.range).toEqual([0, dimensions.yRangeMax]);
+      expect(layout.yaxis.showticklabels).toBe(false);
     });
   });
 
-  describe('buildPlotlyBottomAxisLayout', () => {
-    it('returns layout with correct width and xaxis range', () => {
-      const layout = buildPlotlyBottomAxisLayout(100, 800);
-      expect(layout.width).toBe(800);
-      expect(layout.height).toBe(80);
-      expect(layout.xaxis.range).toEqual([0, 100]);
+  describe('buildPlotlyLeftAxisLayout', () => {
+    const dimensions = computeChartDimensions(mockData, true, true, 800);
+    const layout = buildPlotlyLeftAxisLayout(dimensions);
+
+    it('matches the bars chart height, margins and y range so the axes line up', () => {
+      const chartLayout = buildPlotlyChartLayout(mockData, dimensions);
+      expect(layout.height).toBe(chartLayout.height);
+      expect(layout.margin.t).toBe(chartLayout.margin.t);
+      expect(layout.margin.b).toBe(chartLayout.margin.b);
+      expect(layout.yaxis.range).toEqual(chartLayout.yaxis.range);
     });
 
-    it('includes number-of-approved-reports axis title', () => {
-      const layout = buildPlotlyBottomAxisLayout(50, 600);
-      expect(layout.xaxis.title.text).toBe('Number of approved reports');
+    it('is only as wide as the axis', () => {
+      expect(layout.width).toBe(LEFT_AXIS_WIDTH);
+      expect(layout.xaxis.visible).toBe(false);
+    });
+
+    it('labels the left axis "Number of approved reports"', () => {
+      expect(layout.yaxis.title.text).toBe('Number of approved reports');
     });
   });
 });

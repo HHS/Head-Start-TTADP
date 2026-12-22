@@ -12,13 +12,13 @@ import useWidgetExport from '../hooks/useWidgetExport';
 import HorizontalTableWidget from './HorizontalTableWidget';
 import withWidgetData from './withWidgetData';
 import {
-  buildPlotlyBottomAxisLayout,
   buildPlotlyChartLayout,
+  buildPlotlyLeftAxisLayout,
   buildPlotlyTraces,
   buildTabularData,
   computeChartDimensions,
   FIRST_COLUMN,
-  LEFT_MARGIN,
+  LEFT_AXIS_WIDTH,
   SORT_OPTIONS,
   sortDataForChart,
   sortTabularData,
@@ -35,8 +35,9 @@ export function ApprovedARAndTRByGoalCategory({ data, loading }) {
   const widgetRef = useRef(null);
   const drawerTriggerRef = useRef(null);
   const parentRef = useRef(null);
+  const scrollRef = useRef(null);
   const chartRef = useRef(null);
-  const bottomAxisRef = useRef(null);
+  const leftAxisRef = useRef(null);
   const plotlyRef = useRef(null);
   const capture = useMediaCapture(widgetRef, EXPORT_NAME);
 
@@ -52,21 +53,33 @@ export function ApprovedARAndTRByGoalCategory({ data, loading }) {
     [data, sortOption],
   );
 
+  const hasResults = !!data?.some((d) => d.total > 0);
+
+  // Measure again once the graph is on screen (after loading or leaving the table view).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure when the graph mounts
   useLayoutEffect(() => {
     function updateSize() {
       if (parentRef.current) {
-        setWidth(parentRef.current.offsetWidth - 24);
+        setWidth(parentRef.current.offsetWidth - LEFT_AXIS_WIDTH);
       }
     }
     window.addEventListener('resize', updateSize);
     updateSize();
     return () => window.removeEventListener('resize', updateSize);
-  }, []);
+  }, [hasResults, showTabularData]);
 
   const sortedDataForChart = useMemo(
     () => sortDataForChart(data, sortOption),
     [data, sortOption],
   );
+
+  // A new sort order starts the graph back at the far left.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the sort changes
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollLeft = 0;
+    }
+  }, [sortOption]);
 
   const { exportRows } = useWidgetExport(
     tabularData,
@@ -76,7 +89,6 @@ export function ApprovedARAndTRByGoalCategory({ data, loading }) {
     EXPORT_NAME,
   );
 
-  const hasResults = data && data.some((d) => d.total > 0);
 
   const menuItems = useMemo(() => {
     if (!hasResults) return [];
@@ -100,9 +112,9 @@ export function ApprovedARAndTRByGoalCategory({ data, loading }) {
 
     let cancelled = false;
     const traces = buildPlotlyTraces(sortedDataForChart, showAR, showTR);
-    const { height, xRangeMax } = computeChartDimensions(sortedDataForChart, showAR, showTR);
-    const layout = buildPlotlyChartLayout(xRangeMax, width, height);
-    const bottomAxisLayout = buildPlotlyBottomAxisLayout(xRangeMax, width);
+    const dimensions = computeChartDimensions(sortedDataForChart, showAR, showTR, width);
+    const layout = buildPlotlyChartLayout(sortedDataForChart, dimensions);
+    const leftAxisLayout = buildPlotlyLeftAxisLayout(dimensions);
 
     import('plotly.js-basic-dist').then((Plotly) => {
       if (cancelled) return;
@@ -110,10 +122,10 @@ export function ApprovedARAndTRByGoalCategory({ data, loading }) {
       if (chartRef.current) {
         Plotly.react(chartRef.current, traces, layout, { displayModeBar: false });
       }
-      if (bottomAxisRef.current) {
-        Plotly.react(bottomAxisRef.current, [{ mode: 'bar' }], bottomAxisLayout, {
+      if (leftAxisRef.current) {
+        Plotly.react(leftAxisRef.current, [{ type: 'bar' }], leftAxisLayout, {
           displayModeBar: false,
-          responsive: true,
+          staticPlot: true,
         });
       }
     });
@@ -124,7 +136,7 @@ export function ApprovedARAndTRByGoalCategory({ data, loading }) {
   useEffect(() => () => {
     if (plotlyRef.current) {
       if (chartRef.current) plotlyRef.current.purge(chartRef.current);
-      if (bottomAxisRef.current) plotlyRef.current.purge(bottomAxisRef.current);
+      if (leftAxisRef.current) plotlyRef.current.purge(leftAxisRef.current);
     }
   }, []);
 
@@ -202,7 +214,7 @@ export function ApprovedARAndTRByGoalCategory({ data, loading }) {
                 <NoResultsFound hideFilterHelp />
               ) : (
                 <>
-                  <div className="display-flex flex-row flex-wrap margin-bottom-2 margin-top-0 flex-gap-1" style={{ paddingLeft: `min(${LEFT_MARGIN}px, calc(100% - 290px))`, rowGap: '0.5rem' }} data-testid="graph-checkboxes">
+                  <div className="display-flex flex-row flex-wrap flex-justify-center margin-bottom-2 margin-top-0 flex-gap-1" style={{ rowGap: '0.5rem' }} data-testid="graph-checkboxes">
                     <Checkbox
                       id="show-ar"
                       name="show-ar"
@@ -219,18 +231,33 @@ export function ApprovedARAndTRByGoalCategory({ data, loading }) {
                       onChange={(e) => setShowTR(e.target.checked)}
                     />
                   </div>
-                  <div ref={parentRef}>
+                  <div ref={parentRef} className="display-flex">
                     <div
-                      // biome-ignore lint/a11y/noNoninteractiveTabindex: requires focusable
+                      ref={leftAxisRef}
+                      style={{ flex: `0 0 ${LEFT_AXIS_WIDTH}px` }}
+                      data-testid="goal-category-left-axis"
+                    />
+                    <section
+                      ref={scrollRef}
+                      className="approved-ar-tr-goal-category-scroll flex-1"
+                      aria-label="Approved reports by goal category"
+                      // biome-ignore lint/a11y/noNoninteractiveTabindex: scroll region needs keyboard focus
                       tabIndex={0}
-                      ref={chartRef}
+                      data-testid="goal-category-scroll"
                     >
                       <span className="usa-sr-only">
-                        Use the arrow keys to scroll graph
+                        Use the arrow keys to scroll the graph
                       </span>
-                    </div>
+                      <div ref={chartRef} />
+                    </section>
                   </div>
-                  <div className="height-card-sm width-full" ref={bottomAxisRef} />
+                  {/* Outside the scroll region so it stays centered under the visible bars */}
+                  <p
+                    className="margin-y-1 text-center"
+                    style={{ paddingLeft: LEFT_AXIS_WIDTH }}
+                  >
+                    Goal Category
+                  </p>
                 </>
               )}
             </div>
