@@ -291,7 +291,10 @@
     "rimraf/glob": "^14.0.6",
     "@cucumber/cucumber/glob": "^14.0.6",
     "@cucumber/cucumber/semver": "^7.8.6",
-    "@rushstack/node-core-library/semver": "^7.8.6"
+    "@rushstack/node-core-library/semver": "^7.8.6",
+    "bull": "patch:bull@npm%3A4.16.5#~/.yarn/patches/bull-npm-4.16.5-85c99f243e.patch",
+    "parse5": "^8.1.1",
+    "bull/cron-parser": "^5.11.0"
   },
   "jest": {
     "modulePathIgnorePatterns": [
@@ -301,7 +304,7 @@
       "^file-type$": "<rootDir>/src/__mocks__/file-type.js"
     },
     "transformIgnorePatterns": [
-      "/node_modules/(?!(uuid|@faker-js/faker|css-what)/)"
+      "/node_modules/(?!(uuid|@faker-js/faker|css-what|parse5|entities)/)"
     ],
     "transform": {
       "^.+\\.[jt]sx?$": [
