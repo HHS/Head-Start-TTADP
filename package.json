@@ -292,6 +292,7 @@
     "@cucumber/cucumber/glob": "^14.0.6",
     "@cucumber/cucumber/semver": "^7.8.6",
     "@rushstack/node-core-library/semver": "^7.8.6",
+    "glob@npm:^7.1.3": "patch:glob@npm%3A14.0.6#~/.yarn/patches/glob-npm-14.0.6-e7f23e98bc.patch",
     "bull": "patch:bull@npm%3A4.16.5#~/.yarn/patches/bull-npm-4.16.5-85c99f243e.patch",
     "parse5": "^8.1.1",
     "bull/cron-parser": "^5.11.0"

@@ -1,6 +1,6 @@
 {
-  "baselineDate": "2026-12-02",
-  "generatedAt": "2026-12-02T15:50:17.176Z",
+  "baselineDate": "2026-12-17",
+  "generatedAt": "2026-12-17T23:41:33.705Z",
   "scope": "frontend",
   "scanner": {
     "name": "yarn-audit",
@@ -16,8 +16,8 @@
       "title": "React Draft Wysiwyg Cross-Site Scripting (XSS) via the Embedded Button",
       "sourceSeverity": "low",
       "severity": "low",
-      "firstDetected": "2026-12-02",
-      "lastObserved": "2026-12-02",
+      "firstDetected": "2026-12-17",
+      "lastObserved": "2026-12-17",
       "advisoryId": 1103748,
       "advisoryUrl": "https://github.com/advisories/GHSA-fq5x-7292-2p5r",
       "vulnerableVersions": "<=1.15.0",
@@ -28,52 +28,6 @@
       "cvss": null,
       "paths": [
         "frontend"
-      ]
-    },
-    {
-      "id": "SCA-FRONTEND-GHSA-qr28-fpjm-wq7f-decode-uri-component-0.2.2",
-      "scope": "frontend",
-      "scannerFindingId": "GHSA-qr28-fpjm-wq7f",
-      "module": "decode-uri-component",
-      "affectedVersion": "0.2.2",
-      "title": "decode-uri-component vulnerable to denial of service via quadratic replacement of percent-encoded runs",
-      "sourceSeverity": "high",
-      "severity": "high",
-      "firstDetected": "2026-12-02",
-      "lastObserved": "2026-12-02",
-      "advisoryId": 1243857,
-      "advisoryUrl": "https://github.com/advisories/GHSA-qr28-fpjm-wq7f",
-      "vulnerableVersions": "<=0.5.0",
-      "patchedVersions": null,
-      "recommendation": null,
-      "cves": [],
-      "cwe": [],
-      "cvss": null,
-      "paths": [
-        "query-string@7.1.3"
-      ]
-    },
-    {
-      "id": "SCA-FRONTEND-GHSA-vcc3-ghjq-m6fr-decode-uri-component-0.2.2",
-      "scope": "frontend",
-      "scannerFindingId": "GHSA-vcc3-ghjq-m6fr",
-      "module": "decode-uri-component",
-      "affectedVersion": "0.2.2",
-      "title": "decode-uri-component: Denial of service via exponential decoding of malformed percent-encoded input",
-      "sourceSeverity": "moderate",
-      "severity": "moderate",
-      "firstDetected": "2026-12-02",
-      "lastObserved": "2026-12-02",
-      "advisoryId": 1147955,
-      "advisoryUrl": "https://github.com/advisories/GHSA-vcc3-ghjq-m6fr",
-      "vulnerableVersions": "<=0.4.2",
-      "patchedVersions": null,
-      "recommendation": null,
-      "cves": [],
-      "cwe": [],
-      "cvss": null,
-      "paths": [
-        "query-string@7.1.3"
       ]
     }
   ]
