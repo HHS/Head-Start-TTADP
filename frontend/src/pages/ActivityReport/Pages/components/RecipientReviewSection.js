@@ -3,7 +3,6 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import React from 'react';
 import { useFormContext } from 'react-hook-form';
 import { v4 as uuidv4 } from 'uuid';
-import { reportIsEditable } from '../../../../utils';
 import Section from '../Review/ReviewSection';
 import './RecipientReviewSection.scss';
 import ReviewItem from '../Review/ReviewItem';
@@ -14,9 +13,7 @@ const RecipientReviewSection = () => {
   // Pull both the server-sourced snapshot (goalsAndObjectives) and the live form state
   // (selected goals + goalForEditing) so the review reflects unsaved edits, e.g., TTA provided.
   const watched = watch();
-  const { goalsAndObjectives, calculatedStatus, goals: selectedGoals, goalForEditing } = watched;
-
-  const canEdit = reportIsEditable(calculatedStatus);
+  const { goalsAndObjectives, goals: selectedGoals, goalForEditing } = watched;
 
   // If there are goals in the form (selected or currently being edited),
   // use those for review; otherwise fall back to the server snapshot.
@@ -213,7 +210,7 @@ const RecipientReviewSection = () => {
               basePath="goals-objectives"
               anchor="goal-summary"
               title="Goal summary"
-              canEdit={canEdit} // Simply use canEdit without additional conditions for goals.
+              canEdit={false}
               isLastSection={false}
             >
               <div className="smart-hub-review-section margin-top-2 desktop:margin-top-0 margin-bottom-3">

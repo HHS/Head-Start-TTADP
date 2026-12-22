@@ -87,6 +87,24 @@ describe('ActivityReport', () => {
   });
 
   describe('allow approvers to edit', () => {
+    it('shows only the section-level Edit control for goals and objectives', async () => {
+      fetchMock.get('/api/activity-reports/1', {
+        ...formData(),
+        submissionStatus: REPORT_STATUSES.SUBMITTED,
+        calculatedStatus: REPORT_STATUSES.NEEDS_ACTION,
+        goalsAndObjectives: mockGoalsAndObjectives(),
+        approvers: [{ status: null, user: { id: 3, fullName: 'Manager' } }],
+      });
+      renderActivityReport(1, 'review', null, 3);
+
+      const section = await screen.findByTestId('accordionItem_goals-objectives');
+      expect(within(section).getByRole('heading', { name: 'Goal summary' })).toBeVisible();
+      expect(within(section).getByRole('button', { name: 'Edit Goals and objectives' })).toBeVisible();
+      expect(
+        within(section).queryByRole('link', { name: 'Edit form section "Goal summary"' })
+      ).not.toBeInTheDocument();
+    });
+
     it.each([
       { permissions: [] },
       { permissions: [{ regionId: 2, scopeId: SCOPE_IDS.APPROVE_ACTIVITY_REPORTS }] },
