@@ -1,6 +1,7 @@
 import { CronJob } from 'cron';
 import { auditLogger, logger } from '../logger';
 import { deleteExpiredArchivedNotifications } from '../services/notifications';
+import { createTrainingReportReminderNotifications } from '../services/notifications/trainingReport';
 import deleteOldRecords from '../tools/dbMaintenance';
 import { dailyNightSched, lastDayOfMonth, runCronJobs, sendEmailDigests } from './cron';
 import {
@@ -34,6 +35,9 @@ jest.mock('./updateGrantsRecipients');
 jest.mock('../tools/dbMaintenance');
 jest.mock('../services/notifications', () => ({
   deleteExpiredArchivedNotifications: jest.fn(),
+}));
+jest.mock('../services/notifications/trainingReport', () => ({
+  createTrainingReportReminderNotifications: jest.fn(),
 }));
 jest.mock('./mailer', () => ({
   DIGEST_CONFIG: {
@@ -437,6 +441,7 @@ describe('cron', () => {
       expect(recipientApprovedDigest).toHaveBeenCalledWith('this week', 'weekly');
       expect(trainingReportTaskDueNotifications).not.toHaveBeenCalled();
       expect(trainingReportReminderEmails).not.toHaveBeenCalled();
+      expect(createTrainingReportReminderNotifications).not.toHaveBeenCalled();
       expect(queued).toBe(Object.keys(DIGEST_CONFIG).length * 2 + 1);
     });
 
@@ -454,7 +459,7 @@ describe('cron', () => {
       expect(queued).toBe(2);
     });
 
-    it('does not send training report reminders when they are turned off', async () => {
+    it('only creates in-app training report reminders when the emails are turned off', async () => {
       process.env.SEND_TRAININGREPORTTASKDUENOTIFICATION = 'false';
       digestForSetting.mockResolvedValue([]);
       recipientApprovedDigest.mockResolvedValue([]);
@@ -463,6 +468,8 @@ describe('cron', () => {
 
       expect(trainingReportTaskDueNotifications).not.toHaveBeenCalled();
       expect(trainingReportReminderEmails).not.toHaveBeenCalled();
+      // in-app reminders don't depend on the email switch
+      expect(createTrainingReportReminderNotifications).toHaveBeenCalledTimes(1);
     });
 
     it('runs the remaining digests before rejecting when one fails', async () => {

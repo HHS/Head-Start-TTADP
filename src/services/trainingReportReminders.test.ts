@@ -107,6 +107,19 @@ describe('getEventDetailsReminders', () => {
     expect(await remindersFor(event, TODAY.clone().add(1, 'day'))).toEqual([]);
   });
 
+  it('checks a single event', async () => {
+    const [event, submitted] = await Promise.all([
+      createEvent(),
+      createEvent({ eventSubmitted: true }),
+      createEvent(),
+    ]);
+
+    expect((await getEventDetailsReminders(TODAY, event.id)).map((r) => r.event.id)).toEqual([
+      event.id,
+    ]);
+    expect(await getEventDetailsReminders(TODAY, submitted.id)).toEqual([]);
+  });
+
   it('is past due from day 40', async () => {
     const event = await createEvent({ startDate: daysAgo(40) });
 
