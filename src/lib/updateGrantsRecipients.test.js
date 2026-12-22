@@ -22,6 +22,7 @@ import db, {
 } from '../models';
 import updateGrantsRecipients, {
   getPersonnelField,
+  getStateCode,
   processFiles,
   syncGeoRegionGroups,
   updateCDIGrantsWithOldGrantData,
@@ -1598,5 +1599,23 @@ describe('getPersonnelField', () => {
   it('returns null when data is not an object', () => {
     const out = getPersonnelField('role', 'field', 'program');
     expect(out).toBeNull();
+  });
+});
+
+describe('getStateCode', () => {
+  it('applies the patch for grant 16662 (90CI010223)', () => {
+    expect(getStateCode(16662, 'FC')).toBe('SC');
+  });
+
+  it('applies an existing grant id patch', () => {
+    expect(getStateCode(10291, 'FC')).toBe('PW');
+  });
+
+  it('returns the XML state code for an unpatched grant', () => {
+    expect(getStateCode(1, 'MA')).toBe('MA');
+  });
+
+  it('returns null for an XML nil value', () => {
+    expect(getStateCode(1, { $: { 'xsi:nil': 'true' } })).toBeNull();
   });
 });
