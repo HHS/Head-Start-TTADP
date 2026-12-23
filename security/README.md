@@ -22,6 +22,23 @@ SCA is handled slightly differently from SAST and DAST. The SCA register represe
 
 The audit command is `yarn npm audit --recursive --environment <all|production> --no-deprecations --severity low --json`, which `tools/run-yarn-audit.js` runs and the `yarn-audit-known-issues` files store verbatim. The backend audits `all` dependency groups because its devDependencies are deployed (Yarn 4 has no production-only install); the frontend audits `production`. It emits one JSON object per line for each advisory, with the advisory ID, GHSA URL, severity, vulnerable range, installed versions, and the packages that depend on the vulnerable one. Unlike Yarn 1's `yarn audit`, it does not report CVE IDs, CWE IDs, CVSS scores, patched versions, or full dependency ancestry, so those baseline fields are empty or null. The scanner name remains `yarn-audit` so existing register identities do not change.
 
+### Temporary domutils exceptions
+
+The backend and frontend audit exception lists include the six current advisories
+affecting `domutils@3.2.2`. Remediation is deferred pending compatible upstream
+releases: Cheerio 1.2.0 and htmlparser2 10.1.0 require domutils 3.x, while the fixes
+are in 4.1.x, which is ESM-only and removes deprecated APIs. The
+[upstream advisory](https://github.com/advisories/GHSA-42h4-gpjh-8xhf) explicitly
+warns that Cheerio 1.2.0 is incompatible with domutils 4.
+
+The exceptions include
+[GHSA-67qx-9g9r-35qr](https://github.com/advisories/GHSA-67qx-9g9r-35qr),
+which reports nested feed items multiplying media objects in `getFeed()`.
+
+These are temporary audit suppressions, not fixes or claims that the affected
+paths are unreachable. HTML parsing remains in the dependency graphs. Remove each
+exception when its advisory no longer affects the installed version.
+
 ## Proposed repository structure
 
 ```text
