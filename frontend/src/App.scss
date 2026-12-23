@@ -526,6 +526,32 @@ button:not([disabled]):focus {
   border: none;
 }
 
+/* A scrollbar that is always visible, instead of the overlay scrollbar
+ * macOS hides until you scroll, so users can tell there is more content.
+ * The thumb has 3:1 contrast with the track.
+ * e.g. <div className="ttahub-scrollbar" style={{ overflowX: 'auto' }}>
+ */
+.ttahub-scrollbar::-webkit-scrollbar {
+  height: 0.5rem;
+  width: 0.5rem;
+}
+
+.ttahub-scrollbar::-webkit-scrollbar-track {
+  background-color: var(--base-lightest);
+}
+
+.ttahub-scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--base-medium);
+  border-radius: 0.25rem;
+}
+
+/* Firefox only: Chrome ignores the rules above when scrollbar-color is set. */
+@supports (-moz-appearance: none) {
+  .ttahub-scrollbar {
+    scrollbar-color: var(--base-medium) var(--base-lightest);
+  }
+}
+
 /* Like .usa-button--unstyled, but preserves spacing and
  * radius so that it fits next to other styled buttons.
  * e.g. <Button className="use-button--subtle" />

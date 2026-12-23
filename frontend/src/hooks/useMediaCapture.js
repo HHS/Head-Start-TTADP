@@ -20,6 +20,8 @@ export default function useMediaCapture(reference, title = 'download') {
               node.style.overflowX = 'visible';
               node.style.maxWidth = 'none';
               node.style.width = `${node.scrollWidth}px`;
+              // A flex item would otherwise keep its flex basis or shrink back to fit its row.
+              node.style.flex = 'none';
             }
             if (node.scrollHeight > node.clientHeight) {
               node.style.overflowY = 'visible';

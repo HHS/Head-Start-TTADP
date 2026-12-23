@@ -2,7 +2,12 @@ import colors from '../colors';
 
 export const AR_COLOR = colors.ttahubBlue;
 export const TR_COLOR = colors.ttahubMediumBlue;
-export const LEFT_MARGIN = 200;
+export const LEFT_AXIS_WIDTH = 72;
+export const CATEGORY_WIDTH = 108;
+export const PLOT_HEIGHT = 360;
+export const TOP_MARGIN = 10;
+export const LABEL_MAX_CHARS = 14;
+export const LABEL_LINE_HEIGHT = 18;
 
 export const SORT_OPTIONS = [
   { value: 'total-desc', label: 'Total (high to low)' },
@@ -17,24 +22,22 @@ export const TABLE_HEADINGS = ['Number of Activity Reports', 'Number of Training
 export const WIDGET_HEADINGS = ['Number of Activity Reports', 'Number of Training Report Sessions'];
 export const FIRST_COLUMN = 'Goal category';
 
-// Plotly renders horizontal bar charts bottom-to-top, so to show the
-// "first" item (e.g. highest total) at the TOP it must be LAST in the array.
+// Categories run left to right in array order, so the "first" item
+// (e.g. highest total) is first in the array and appears at the far left.
 export function sortDataForChart(data, sortOption) {
   if (!data || !Array.isArray(data)) return [];
   const sorted = [...data];
+  const byCategory = (a, b) => a.category.localeCompare(b.category);
   switch (sortOption) {
-    case 'total-desc':
-      // lowest total first → highest at top; ties broken Z→A so A appears at chart top
-      return sorted.sort((a, b) => (a.total - b.total) || b.category.localeCompare(a.category));
     case 'total-asc':
-      // highest total first → lowest at top; ties broken Z→A so A appears at chart top
-      return sorted.sort((a, b) => (b.total - a.total) || b.category.localeCompare(a.category));
+      return sorted.sort((a, b) => (a.total - b.total) || byCategory(a, b));
     case 'category-asc':
-      return sorted.sort((a, b) => b.category.localeCompare(a.category)); // Z first → A at top
+      return sorted.sort(byCategory);
     case 'category-desc':
-      return sorted.sort((a, b) => a.category.localeCompare(b.category)); // A first → Z at top
+      return sorted.sort((a, b) => byCategory(b, a));
     default:
-      return sorted.sort((a, b) => (a.total - b.total) || b.category.localeCompare(a.category));
+      // 'total-desc': highest total first, ties broken A-Z
+      return sorted.sort((a, b) => (b.total - a.total) || byCategory(a, b));
   }
 }
 
@@ -75,77 +78,134 @@ export function sortTabularData(tabularData, sortOption) {
   }
 }
 
+// Splits a category name into lines of at most maxChars characters so long
+// names wrap under their bars instead of overlapping their neighbors.
+export function wrapLabel(text, maxChars = LABEL_MAX_CHARS) {
+  const lines = [];
+  text.split(/\s+/).forEach((word) => {
+    const last = lines.length - 1;
+    if (last >= 0 && `${lines[last]} ${word}`.length <= maxChars) {
+      lines[last] = `${lines[last]} ${word}`;
+    } else {
+      lines.push(word);
+    }
+  });
+  return lines;
+}
+
 export function buildPlotlyTraces(sortedData, showAR, showTR) {
   // Always include both traces so Plotly reserves space for each in the group,
   // keeping bar widths consistent when one series is toggled off.
+  // Activity Reports come first so they sit on the left of each group.
+  const categories = sortedData.map((d) => d.category);
   return [
     {
       type: 'bar',
-      orientation: 'h',
-      name: 'Training Sessions',
-      x: sortedData.map((d) => d.sessionReportCount),
-      y: sortedData.map((d) => d.category),
-      marker: { color: TR_COLOR },
-      hovertemplate: '%{x}<extra></extra>',
-      ...(showTR ? {} : { opacity: 0, hoverinfo: 'skip' }),
+      name: 'Activity Reports',
+      x: categories,
+      y: sortedData.map((d) => d.activityReportCount),
+      marker: { color: AR_COLOR },
+      hovertemplate: '%{y}<extra></extra>',
+      ...(showAR ? {} : { opacity: 0, hoverinfo: 'skip' }),
     },
     {
       type: 'bar',
-      orientation: 'h',
-      name: 'Activity Reports',
-      x: sortedData.map((d) => d.activityReportCount),
-      y: sortedData.map((d) => d.category),
-      marker: { color: AR_COLOR },
-      hovertemplate: '%{x}<extra></extra>',
-      ...(showAR ? {} : { opacity: 0, hoverinfo: 'skip' }),
+      name: 'Training Sessions',
+      x: categories,
+      y: sortedData.map((d) => d.sessionReportCount),
+      marker: { color: TR_COLOR },
+      hovertemplate: '%{y}<extra></extra>',
+      ...(showTR ? {} : { opacity: 0, hoverinfo: 'skip' }),
     },
   ];
 }
 
-export function computeChartDimensions(sortedData, showAR, showTR) {
-  const height = sortedData.length * (2 * 24 + 20) + 40;
+// The bars chart and the fixed left axis chart share these dimensions so
+// their plot areas line up exactly.
+export function computeChartDimensions(sortedData, showAR, showTR, availableWidth) {
   const maxCount = sortedData.reduce(
     (acc, d) =>
       Math.max(acc, showAR ? d.activityReportCount : 0, showTR ? d.sessionReportCount : 0),
     1,
   );
-  const xRangeMax = maxCount + Math.ceil(maxCount * 0.1) + 1;
-  return { height, xRangeMax };
+  const yRangeMax = maxCount + Math.ceil(maxCount * 0.1);
+  const maxLines = sortedData.reduce(
+    (acc, d) => Math.max(acc, wrapLabel(d.category).length),
+    1,
+  );
+  const bottomMargin = maxLines * LABEL_LINE_HEIGHT + 16;
+  const height = TOP_MARGIN + PLOT_HEIGHT + bottomMargin;
+  const width = Math.max(availableWidth, sortedData.length * CATEGORY_WIDTH);
+  return {
+    yRangeMax,
+    bottomMargin,
+    height,
+    width,
+  };
 }
 
-export function buildPlotlyChartLayout(xRangeMax, width, height) {
+export function buildPlotlyChartLayout(sortedData, {
+  yRangeMax, bottomMargin, height, width,
+}) {
   return {
     barmode: 'group',
-    bargap: 0.5,
-    bargroupgap: 0.2,
+    // Without this, Plotly takes over touch gestures on the bars, so a swipe
+    // there neither scrolls the graph sideways nor scrolls the page.
+    dragmode: false,
+    bargap: 0.3,
+    bargroupgap: 0.1,
     height,
     width,
     hoverlabel: { bgcolor: '#000', bordercolor: '#000', font: { color: '#fff', size: 16 } },
     font: { color: colors.textInk },
-    margin: { l: LEFT_MARGIN, r: 20, t: 10, b: 0 },
-    xaxis: { range: [0, xRangeMax] },
+    margin: {
+      l: 0, r: 0, t: TOP_MARGIN, b: bottomMargin,
+    },
+    xaxis: {
+      type: 'category',
+      fixedrange: true,
+      automargin: false,
+      tickmode: 'array',
+      tickvals: sortedData.map((d) => d.category),
+      ticktext: sortedData.map((d) => wrapLabel(d.category).join('<br>')),
+      // Keep labels flat. Left to itself, Plotly tilts them when they look
+      // crowded, and tilted labels run past the bottom margin, which is sized
+      // for wrapped, flat lines.
+      tickangle: 0,
+      tickfont: { size: 14 },
+    },
     yaxis: {
-      zeroline: false,
-      ticklen: 4,
-      tickwidth: 1,
-      tickcolor: 'transparent',
-      ticklabelposition: 'outside top',
-      ticklabelstandoff: 6,
-      title: { text: 'Goal category', standoff: 20 },
+      range: [0, yRangeMax],
+      fixedrange: true,
+      automargin: false,
+      showticklabels: false,
+      gridcolor: colors.baseLighter,
+      zeroline: true,
+      zerolinecolor: colors.textInk,
     },
     showlegend: false,
   };
 }
 
-export function buildPlotlyBottomAxisLayout(xRangeMax, width) {
+// A narrow chart with only the left axis, drawn outside the scrolling area
+// so the numbers and label stay in place while the bars scroll.
+export function buildPlotlyLeftAxisLayout({ yRangeMax, bottomMargin, height }) {
   return {
-    width,
-    height: 80,
-    margin: { l: LEFT_MARGIN, t: 0, r: 20, b: 40 },
-    yaxis: { tickmode: 'array', tickvals: [] },
-    xaxis: {
-      range: [0, xRangeMax],
-      title: { text: 'Number of approved reports' },
+    width: LEFT_AXIS_WIDTH,
+    height,
+    font: { color: colors.textInk },
+    margin: {
+      l: LEFT_AXIS_WIDTH - 1, r: 0, t: TOP_MARGIN, b: bottomMargin,
     },
+    xaxis: { visible: false, fixedrange: true },
+    yaxis: {
+      range: [0, yRangeMax],
+      fixedrange: true,
+      automargin: false,
+      showgrid: false,
+      zeroline: false,
+      title: { text: 'Number of approved reports', standoff: 8 },
+    },
+    showlegend: false,
   };
 }

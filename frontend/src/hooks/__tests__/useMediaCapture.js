@@ -54,5 +54,9 @@ describe('useMediaCapture', () => {
     expect(scrollContainer.style.overflowX).toBe('visible');
     expect(scrollContainer.style.width).toBe('6000px');
     expect(reference.current.style.width).toBe('6000px');
+    // A flex item keeps the new width instead of its flex basis or shrinking to fit
+    expect(scrollContainer.style.flexGrow).toBe('0');
+    expect(scrollContainer.style.flexShrink).toBe('0');
+    expect(scrollContainer.style.flexBasis).toBe('auto');
   });
 });
