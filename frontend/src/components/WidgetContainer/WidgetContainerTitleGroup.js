@@ -38,21 +38,21 @@ const WidgetContainerTitleGroup = ({
     <div
       className={`smart-hub--table-widget-container  ${showHeaderBorder ? 'border-bottom smart-hub-border-base-lighter' : ''} ${className}`}
     >
-      <div className="desktop:display-flex flex-align-center flex-gap-2">
+      <div
+        className={`smart-hub--table-widget-title-layout ${menuItems.length > 0 ? 'smart-hub--table-widget-title-layout-with-menu' : ''}`}
+      >
         <div className="smart-hub--table-widget-heading-titles">
           <h2 className={`smart-hub--table-widget-heading ${h2Margins} font-sans-lg`}>{title}</h2>
           {renderSubtitle()}
         </div>
-        {children}
-      </div>
-      <div>
+        {children && <div className="smart-hub--table-widget-title-slot">{children}</div>}
         {menuItems.length > 0 && (
-          <div className={menuClassNames}>
+          <div className={`smart-hub--table-widget-actions ${menuClassNames}`}>
             <ContextMenu menuItems={menuItems} label={`Open Actions for ${title}`} />
           </div>
         )}
+        {pagination && <div className="smart-hub--table-widget-pagination">{pagination}</div>}
       </div>
-      {pagination}
     </div>
   );
 };
@@ -86,9 +86,8 @@ WidgetContainerTitleGroup.defaultProps = {
   subtitle: '',
   showHeaderBorder: false,
   menuItems: [],
-  className:
-    'padding-x-3 padding-top-3 position-relative desktop:display-flex flex-justify flex-align-center flex-gap-2',
-  menuClassNames: 'position-absolute right-0 margin-top-3 margin-right-3 top-0',
+  className: 'padding-x-3 padding-top-3',
+  menuClassNames: '',
   titleMargin: {
     bottom: 0,
     top: 0,
