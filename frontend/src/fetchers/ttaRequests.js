@@ -1,7 +1,7 @@
 import { DECIMAL_BASE } from '@ttahub/common';
 import join from 'url-join';
 import { filtersToQueryString } from '../utils';
-import { get, post, put } from './index';
+import { destroy, get, post, put } from './index';
 
 const ttaRequestsUrl = '/api/tta-requests';
 
@@ -88,6 +88,10 @@ export const approveTtaRequest = async (ttaRequestId, data) => {
     data
   );
   return ttaRequest.json();
+};
+
+export const deleteTtaRequest = async (ttaRequestId) => {
+  await destroy(join(ttaRequestsUrl, ttaRequestId.toString(DECIMAL_BASE)));
 };
 
 // the COR approves every request they selected, or none of them

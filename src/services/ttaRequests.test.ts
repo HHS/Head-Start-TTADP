@@ -23,6 +23,7 @@ import { getCitationsByGrantIds } from './citations';
 import {
   approveTtaRequest,
   createTtaRequest,
+  deleteTtaRequest,
   getTtaRequests,
   lockTtaRequest,
   lockTtaRequestGrants,
@@ -323,6 +324,22 @@ describe('ttaRequests service', () => {
       await expect(
         updateTtaRequest(created, { grantIds: [otherRecipientGrant.id] }, creator.id)
       ).rejects.toMatchObject({ statusCode: 400 });
+    });
+  });
+
+  describe('deleteTtaRequest', () => {
+    it('soft deletes the request, recording when', async () => {
+      const created = await createTtaRequest(
+        { regionId: 1, recipientId: recipient.id, grantIds: [grantOne.id] },
+        creator.id
+      );
+
+      await deleteTtaRequest(created.id);
+
+      expect(await TtaRequest.findByPk(created.id)).toBeNull();
+      expect(await ttaRequestById(created.id)).toBeNull();
+      const deleted = await TtaRequest.findByPk(created.id, { paranoid: false });
+      expect(deleted.deletedAt).toBeInstanceOf(Date);
     });
   });
 
