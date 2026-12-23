@@ -239,6 +239,10 @@ describe('approvedARAndTRByGoalCategoryHelpers', () => {
       expect(layout.dragmode).toBe(false);
     });
 
+    it('keeps category labels flat so they fit in the bottom margin', () => {
+      expect(layout.xaxis.tickangle).toBe(0);
+    });
+
     it('wraps long category names', () => {
       expect(layout.xaxis.tickvals).toEqual(mockData.map((d) => d.category));
       expect(layout.xaxis.ticktext).toContain('Professional<br>Development');

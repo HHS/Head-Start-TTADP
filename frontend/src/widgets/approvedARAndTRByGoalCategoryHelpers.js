@@ -168,6 +168,10 @@ export function buildPlotlyChartLayout(sortedData, {
       tickmode: 'array',
       tickvals: sortedData.map((d) => d.category),
       ticktext: sortedData.map((d) => wrapLabel(d.category).join('<br>')),
+      // Keep labels flat. Left to itself, Plotly tilts them when they look
+      // crowded, and tilted labels run past the bottom margin, which is sized
+      // for wrapped, flat lines.
+      tickangle: 0,
       tickfont: { size: 14 },
     },
     yaxis: {
