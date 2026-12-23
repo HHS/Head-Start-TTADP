@@ -19,12 +19,13 @@
 }
 
 .approved-ar-tr-goal-category-scroll::-webkit-scrollbar-thumb {
-  background-color: #a9aeb1;
+  /* base-medium, for 3:1 contrast with the track */
+  background-color: #71767a;
   border-radius: 0.25rem;
 }
 
 @supports (-moz-appearance: none) {
   .approved-ar-tr-goal-category-scroll {
-    scrollbar-color: #a9aeb1 #f0f0f0;
+    scrollbar-color: #71767a #f0f0f0;
   }
 }

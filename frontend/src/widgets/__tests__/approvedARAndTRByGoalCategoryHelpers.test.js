@@ -235,6 +235,10 @@ describe('approvedARAndTRByGoalCategoryHelpers', () => {
       });
     });
 
+    it('turns off dragging so touch gestures scroll instead', () => {
+      expect(layout.dragmode).toBe(false);
+    });
+
     it('wraps long category names', () => {
       expect(layout.xaxis.tickvals).toEqual(mockData.map((d) => d.category));
       expect(layout.xaxis.ticktext).toContain('Professional<br>Development');

@@ -149,6 +149,9 @@ export function buildPlotlyChartLayout(sortedData, {
 }) {
   return {
     barmode: 'group',
+    // Without this, Plotly takes over touch gestures on the bars, so a swipe
+    // there neither scrolls the graph sideways nor scrolls the page.
+    dragmode: false,
     bargap: 0.3,
     bargroupgap: 0.1,
     height,
