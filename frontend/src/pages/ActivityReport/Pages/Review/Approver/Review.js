@@ -11,9 +11,11 @@ import HookFormRichEditor from '../../../../../components/HookFormRichEditor';
 import IncompletePages from '../../../../../components/IncompletePages';
 import IndicatesRequiredField from '../../../../../components/IndicatesRequiredField';
 import RichTextContent from '../../../../../components/RichTextContent';
+import { hasApproveActivityReportInRegion } from '../../../../../permissions';
 import UserContext from '../../../../../UserContext';
 import ApproverStatusList from '../../components/ApproverStatusList';
 import DisplayApproverNotes from '../../components/DisplayApproverNotes';
+import { InlineReviewEditContext } from '../ReviewSection';
 import ApproverSelect from '../Submitter/components/ApproverSelect';
 
 const Review = ({
@@ -29,6 +31,7 @@ const Review = ({
 }) => {
   const { handleSubmit, register, watch } = useFormContext();
   const watchTextValue = watch('note');
+  const reviewStatus = watch('status');
   const textAreaClass = watchTextValue !== '' ? 'yes-print' : 'no-print';
   const { user } = useContext(UserContext);
 
@@ -60,7 +63,15 @@ const Review = ({
       <IndicatesRequiredField />
       {reviewItems && reviewItems.length > 0 && (
         <div className="margin-bottom-3">
-          <Accordion bordered items={reviewItems} multiselectable />
+          <InlineReviewEditContext.Provider value={false}>
+            <Accordion
+              bordered
+              items={reviewItems}
+              pages={pages}
+              multiselectable
+              canEdit={!!hasApproveActivityReportInRegion(user, watch('regionId'))}
+            />
+          </InlineReviewEditContext.Provider>
         </div>
       )}
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: requires aria-label for accessibility */}
@@ -106,7 +117,9 @@ const Review = ({
               <Dropdown
                 id="status"
                 name="status"
-                defaultValue={hasBeenReviewed ? thisApprovingManager[0].status : ''}
+                defaultValue={
+                  reviewStatus ?? (hasBeenReviewed ? thisApprovingManager[0].status : '')
+                }
                 inputRef={register({ required: true })}
               >
                 <option name="default" value="" disabled hidden>
