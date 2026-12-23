@@ -2020,6 +2020,54 @@ describe('mailer tests', () => {
     });
   });
 
+  describe('Training report session submitted digest for creators, collaborators and POCs', () => {
+    const sendDigest = async (reports, freq, subjectFreq) => {
+      process.env.SEND_NOTIFICATIONS = 'true';
+      const email = await notifyDigest(
+        {
+          data: {
+            reports,
+            user: mockNewCollaborator,
+            type: EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED_COLLABORATOR_DIGEST,
+            freq,
+            subjectFreq,
+          },
+        },
+        jsonTransport
+      );
+      return JSON.parse(email.message);
+    };
+
+    it('renders the populated digest with links to the Training Reports', async () => {
+      const message = await sendDigest(
+        [
+          { id: 94, eventId: 'R01-TR-25-1800', displayId: 'Session C' },
+          { id: 95, eventId: 'R01-TR-25-1801', displayId: 'Session D' },
+        ],
+        EMAIL_DIGEST_FREQ.DAILY,
+        DAILY
+      );
+      expect(message.subject).toBe(`TTA Hub ${DAILY} digest: session submitted for approval`);
+      expect(message.text).toContain('Below are your report notifications for today.');
+      expect(message.text).toContain('Select the session name to view it in the Hub.');
+      expect(message.text).toContain('The following sessions were submitted for approval:');
+      expect(message.text).toContain('* Session C');
+      expect(message.text).toContain('* Session D');
+      expect(message.text).toContain(
+        `${process.env.TTA_SMART_HUB_URI}/training-report/view/R01-TR-25-1800`
+      );
+      expect(message.text).toContain("That's it!");
+    });
+
+    it('renders the empty digest', async () => {
+      const message = await sendDigest([], EMAIL_DIGEST_FREQ.WEEKLY, WEEKLY);
+      expect(message.subject).toBe(
+        `TTA Hub ${WEEKLY} digest: no new sessions submitted for approval`
+      );
+      expect(message.text).toContain('No sessions were submitted for approval this week.');
+    });
+  });
+
   describe('Training report session changes requested digest', () => {
     const session = { id: 96, eventId: 'R01-TR-25-1799', displayId: 'Session B' };
 
@@ -2232,6 +2280,22 @@ describe('mailer tests', () => {
         expectedDigestActions.forEach((action) => {
           expect(registeredActions).toContain(action);
         });
+      });
+    });
+
+    describe('TR-21b digest config', () => {
+      it('uses the session submitted setting and links approvers to the session, others to the TR', () => {
+        const config =
+          DIGEST_CONFIG[EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED_COLLABORATOR_DIGEST];
+        expect(config.settingKey).toBe(
+          EMAIL_ACTIONS.SESSION_SUBMITTED_COLLABORATOR_TRAINING_REPORT
+        );
+        expect(config.reportLink({ id: 94, eventId: 'R01-TR-25-1800', isApprover: false })).toBe(
+          '/training-report/view/R01-TR-25-1800'
+        );
+        expect(config.reportLink({ id: 94, eventId: 'R01-TR-25-1800', isApprover: true })).toBe(
+          '/training-report/R01-TR-25-1800/session/94'
+        );
       });
     });
 

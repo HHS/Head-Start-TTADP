@@ -436,6 +436,8 @@ const EMAIL_ACTIONS = {
   TRAINING_REPORT_POC_ADDED_DIGEST: 'trainingReportPocAddedDigest',
   TRAINING_REPORT_COLLABORATOR_ADDED_DIGEST: 'trainingReportCollaboratorAddedDigest',
   TRAINING_REPORT_SESSION_SUBMITTED_DIGEST: 'trainingReportSessionSubmittedDigest',
+  TRAINING_REPORT_SESSION_SUBMITTED_COLLABORATOR_DIGEST:
+    'trainingReportSessionSubmittedCollaboratorDigest',
   TRAINING_REPORT_EVENT_IMPORTED_DIGEST: 'trainingReportEventImportedDigest',
   TRAINING_REPORT_SESSION_NEEDS_ACTION_DIGEST: 'trainingReportSessionNeedsActionDigest',
   COLLABORATOR_REPORT_SUBMITTED_FOR_REVIEW: 'emailWhenCollaboratorReportSubmittedForReview',
