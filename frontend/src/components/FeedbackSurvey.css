@@ -1,0 +1,345 @@
+.survey-feedback__dock {
+  /* Deep gold: white text on it is 5.17:1, meeting WCAG AA (4.5:1) for the small end date text */
+  --survey-gold: #8a6800;
+  /* The card only rises about its own height, so it moves at a constant speed to stay easy to follow */
+  --survey-gold-slide-duration: 500ms;
+  --survey-gold-shine-duration: 2000ms;
+  /* Quick confetti-style pop (~0.35s) once the card is up, followed by a long, slow dwindle */
+  --survey-sparkle-duration: 2400ms;
+
+  z-index: 1000;
+}
+
+.survey-feedback__trigger-button {
+  /* Sits above the end date card so the card appears to slide out from behind it */
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.survey-feedback__trigger-button:hover,
+.survey-feedback__trigger-button:focus {
+  text-decoration: none;
+}
+
+.survey-feedback__trigger-button.survey-feedback__trigger-button--pulse {
+  animation: survey-feedback-button-pulse 900ms ease-out;
+}
+
+.survey-feedback__trigger-button.survey-feedback__trigger-button--submitted {
+  background-color: var(--success);
+  border-color: var(--success);
+  color: white;
+  animation: survey-feedback-button-submitted 1200ms ease forwards;
+}
+
+.survey-feedback__trigger-button--submitted:hover,
+.survey-feedback__trigger-button--submitted:focus {
+  background-color: var(--success-darkest);
+  border-color: var(--success-darkest);
+  color: white;
+}
+
+@keyframes survey-feedback-button-pulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  }
+
+  35%,
+  55% {
+    transform: scale(1.035);
+    box-shadow:
+      0 0 0 0.4rem color-mix(in srgb, var(--ttahub-blue-light) 85%, transparent),
+      0 2px 8px rgba(0, 0, 0, 0.3);
+  }
+
+  100% {
+    transform: scale(1);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  }
+}
+
+@keyframes survey-feedback-button-submitted {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  35% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(0.4rem) scale(0.96);
+  }
+}
+
+/* Small flat gold tab that slides up from behind the trigger button, then catches a shine.
+   Its bottom edge stays tucked behind the button, and it is always narrower than the button. */
+.survey-feedback__end-date {
+  /* Behind the button (z-index 1), so the card and its sparkles slide out from behind it */
+  position: relative;
+  z-index: 0;
+  max-width: 85%;
+  margin-bottom: -0.25rem;
+  animation: survey-feedback-card-slide-in var(--survey-gold-slide-duration) linear both;
+}
+
+.survey-feedback__end-date-card {
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+  padding-bottom: 0.5rem;
+  background-color: var(--survey-gold);
+}
+
+.survey-feedback__end-date-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -75%;
+  width: 50%;
+  height: 100%;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.6) 50%,
+    transparent 100%
+  );
+  transform: skewX(-20deg);
+  /* Shine sweeps once the bar has finished sliding up */
+  animation: survey-feedback-card-shine var(--survey-gold-shine-duration) ease-in-out
+    var(--survey-gold-slide-duration) both;
+}
+
+/* Sparkles pop out of the card's top edge in a single confetti-style burst once the card has finished sliding up.
+   They live outside the card because the card clips its contents for the shine. */
+.survey-feedback__sparkles {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--survey-gold) 60%, transparent));
+}
+
+.survey-feedback__sparkle {
+  --sparkle-x: 0rem;
+  --sparkle-y: -1rem;
+
+  position: absolute;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  opacity: 0;
+  background-color: var(--survey-gold);
+  /* Four-point star */
+  clip-path: polygon(50% 0%, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0% 50%, 38% 38%);
+  /* Fast launch that decelerates, played once */
+  animation: survey-feedback-sparkle var(--survey-sparkle-duration)
+    cubic-bezier(0.15, 0.85, 0.35, 1) both;
+}
+
+/* Launch point along the top edge, x and y burst distance, size, tiny stagger.
+   Launch points cluster near the middle and fan out wide, like a confetti popper. */
+.survey-feedback__sparkle:nth-child(1) {
+  --sparkle-x: -3rem;
+  --sparkle-y: -0.9rem;
+
+  left: 30%;
+  width: 6px;
+  height: 6px;
+  animation-delay: var(--survey-gold-slide-duration);
+}
+
+.survey-feedback__sparkle:nth-child(2) {
+  --sparkle-x: -2.2rem;
+  --sparkle-y: -2rem;
+
+  left: 36%;
+  width: 7px;
+  height: 7px;
+  animation-delay: calc(var(--survey-gold-slide-duration) + 40ms);
+}
+
+.survey-feedback__sparkle:nth-child(3) {
+  --sparkle-x: -1.2rem;
+  --sparkle-y: -2.7rem;
+
+  left: 42%;
+  width: 5px;
+  height: 5px;
+  animation-delay: calc(var(--survey-gold-slide-duration) + 20ms);
+}
+
+.survey-feedback__sparkle:nth-child(4) {
+  --sparkle-x: -0.4rem;
+  --sparkle-y: -1.6rem;
+
+  left: 47%;
+  width: 8px;
+  height: 8px;
+  animation-delay: calc(var(--survey-gold-slide-duration) + 60ms);
+}
+
+.survey-feedback__sparkle:nth-child(5) {
+  --sparkle-x: 0rem;
+  --sparkle-y: -3rem;
+
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  animation-delay: var(--survey-gold-slide-duration);
+}
+
+.survey-feedback__sparkle:nth-child(6) {
+  --sparkle-x: 0.4rem;
+  --sparkle-y: -1.6rem;
+
+  left: 53%;
+  width: 8px;
+  height: 8px;
+  animation-delay: calc(var(--survey-gold-slide-duration) + 50ms);
+}
+
+.survey-feedback__sparkle:nth-child(7) {
+  --sparkle-x: 1.2rem;
+  --sparkle-y: -2.7rem;
+
+  left: 58%;
+  width: 5px;
+  height: 5px;
+  animation-delay: calc(var(--survey-gold-slide-duration) + 30ms);
+}
+
+.survey-feedback__sparkle:nth-child(8) {
+  --sparkle-x: 2.2rem;
+  --sparkle-y: -2rem;
+
+  left: 64%;
+  width: 7px;
+  height: 7px;
+  animation-delay: calc(var(--survey-gold-slide-duration) + 10ms);
+}
+
+.survey-feedback__sparkle:nth-child(9) {
+  --sparkle-x: 3rem;
+  --sparkle-y: -0.9rem;
+
+  left: 70%;
+  width: 6px;
+  height: 6px;
+  animation-delay: calc(var(--survey-gold-slide-duration) + 45ms);
+}
+
+/* Pop: burst out to the peak quickly, then slowly dwindle (shrink and fade) while drifting down */
+@keyframes survey-feedback-sparkle {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(0.2) rotate(0deg);
+  }
+
+  6% {
+    opacity: 1;
+    transform: translate(calc(var(--sparkle-x) * 0.6), calc(var(--sparkle-y) * 0.6)) scale(1.2)
+      rotate(60deg);
+  }
+
+  15% {
+    opacity: 1;
+    transform: translate(var(--sparkle-x), var(--sparkle-y)) scale(1) rotate(120deg);
+  }
+
+  55% {
+    opacity: 0.6;
+    transform: translate(calc(var(--sparkle-x) * 1.05), calc(var(--sparkle-y) + 0.5rem)) scale(0.7)
+      rotate(200deg);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--sparkle-x) * 1.1), calc(var(--sparkle-y) + 1.2rem)) scale(0.3)
+      rotate(270deg);
+  }
+}
+
+/* Starts fully hidden behind the (taller) button and rises into view */
+@keyframes survey-feedback-card-slide-in {
+  0% {
+    transform: translateY(100%);
+  }
+
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes survey-feedback-card-shine {
+  0% {
+    left: -75%;
+  }
+
+  100% {
+    left: 125%;
+  }
+}
+
+/* Product decision: the end date card's slide, shine, and sparkles always play, including for
+   users with prefers-reduced-motion. Only the button pulse is turned off for them. */
+@media (prefers-reduced-motion: reduce) {
+  .survey-feedback__trigger-button {
+    animation: none;
+  }
+}
+
+.survey-feedback__modal .usa-modal__content {
+  max-width: 38rem;
+}
+
+.survey-feedback__modal .usa-modal__main {
+  padding-top: 0;
+}
+
+.survey-feedback__modal .usa-modal__heading {
+  padding-top: 0;
+}
+
+.survey-feedback__modal .survey-feedback__optional-comments-label {
+  display: block;
+  width: 100%;
+  padding-bottom: 0.25rem;
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+
+.survey-feedback__modal .usa-radio {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 0.75rem;
+  margin-bottom: 0;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--base-lighter);
+  border-radius: 0.5rem;
+}
+
+.survey-feedback__modal .usa-radio__label {
+  display: flex;
+  align-items: center;
+  min-height: 1.25rem;
+  margin-top: 0;
+}
+
+.survey-feedback__modal .usa-radio__label::before {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.survey-feedback__modal textarea {
+  min-height: 5rem;
+}
