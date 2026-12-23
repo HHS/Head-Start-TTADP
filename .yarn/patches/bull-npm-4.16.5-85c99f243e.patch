@@ -1,0 +1,22 @@
+diff --git a/lib/repeatable.js b/lib/repeatable.js
+index 824fb522e15cb1e63af2679bd848645a719e6bbd..889c5810376ee1ffd81f89f3bb62a11420f70aca 100644
+--- a/lib/repeatable.js
++++ b/lib/repeatable.js
+@@ -1,7 +1,7 @@
+ 'use strict';
+ 
+ const _ = require('lodash');
+-const parser = require('cron-parser');
++const { CronExpressionParser } = require('cron-parser');
+ const crypto = require('crypto');
+ 
+ const Job = require('./job');
+@@ -211,7 +211,7 @@ module.exports = function(Queue) {
+       opts.startDate && new Date(opts.startDate) > new Date(millis)
+         ? new Date(opts.startDate)
+         : new Date(millis);
+-    const interval = parser.parseExpression(
++    const interval = CronExpressionParser.parse(
+       opts.cron,
+       _.defaults(
+         {

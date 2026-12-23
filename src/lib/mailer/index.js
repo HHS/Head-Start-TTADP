@@ -711,11 +711,13 @@ export const trSessionSubmittedForApproval = async (event, session) => {
 
     const data = {
       displayId: eventId,
+      eventName: event.data?.eventName,
       sessionName: session.data.sessionName,
       reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/${eventId}/session/${session.id}`,
       emailTo,
       debugMessage: `MAILER: Notifying ${approver.email} that session ${session.id} for TR ${event.id} was submitted for approval`,
       templatePath: 'tr_session_submitted',
+      isApprover: true,
       report: {
         displayId: eventId,
       },
@@ -765,6 +767,7 @@ export const trSessionSubmittedToCollaborators = async (event, session) => {
 
         const data = {
           displayId: eventId,
+          eventName: event.data?.eventName,
           sessionName: session.data.sessionName,
           reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/view/${eventId}`,
           emailTo,
@@ -979,6 +982,7 @@ export const trCollaboratorAdded = async (report, newCollaboratorId) => {
 
     const data = {
       displayId: eventId,
+      eventName: report.data?.eventName,
       user: collaborator,
       reportPath,
       emailTo,
@@ -1001,7 +1005,7 @@ export const trCollaboratorAdded = async (report, newCollaboratorId) => {
  * opted in to receiving this email immediately. Callers pass only the new POCs (see
  * `getNewPocIds`).
  *
- * @param {{ id: number, eventId: string }} event
+ * @param {{ id: number, eventId: string, data?: { eventName?: string } }} event
  * @param {number[]} newPocIds
  */
 export const trPocAdded = async (event, newPocIds) => {
@@ -1030,6 +1034,7 @@ export const trPocAdded = async (event, newPocIds) => {
 
         const data = {
           displayId: eventId,
+          eventName: event.data?.eventName,
           reportPath: `${process.env.TTA_SMART_HUB_URI}/training-report/view/${eventId}`,
           emailTo,
           debugMessage: `MAILER: Notifying ${poc.email} that they were added as a POC to TR ${event.id}`,
@@ -1053,7 +1058,7 @@ export const trPocAdded = async (event, newPocIds) => {
  * (TR-28b), provided they have opted in to receiving this email immediately. Digest
  * subscribers are covered by TRAINING_REPORT_EVENT_IMPORTED_DIGEST (TR-28c).
  *
- * @param {{ id: number, eventId: string }} report
+ * @param {{ id: number, eventId: string, data?: { eventName?: string } }} report
  * @param {number} ownerId
  */
 export const trOwnerAdded = async (report, ownerId) => {
@@ -1090,6 +1095,7 @@ export const trOwnerAdded = async (report, ownerId) => {
     const reportPath = `${process.env.TTA_SMART_HUB_URI}/training-report/${eventId}/event-summary`;
     const data = {
       displayId: eventId,
+      eventName: report.data?.eventName,
       reportPath,
       report: {
         displayId: eventId,
