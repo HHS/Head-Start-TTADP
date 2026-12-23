@@ -5,6 +5,9 @@
 /* The graph scrolls sideways inside the widget, and the scrollbar stays
    visible (not overlay-only) so users can see there is more to the right. */
 .approved-ar-tr-goal-category-scroll {
+  /* Positioned so its focus outline paints over the left axis chart, which
+     Plotly positions, instead of being hidden behind it on the left side. */
+  position: relative;
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
