@@ -68,6 +68,9 @@ previous notes. Section-save requests must exclude these review-only fields; the
 review submission must send the retained choices.
 Also verify assigned approvers without approval permission in the report's region
 can view review sections but do not see Edit controls.
+On needs-action reports, approvers should see only the accordion-level Edit control
+in each section, not the inline section links. Creators and collaborators should
+retain the inline Goal summary Edit link on draft and needs-action reports.
 
 ### Handling async/promises
 

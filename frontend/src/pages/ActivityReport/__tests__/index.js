@@ -87,7 +87,7 @@ describe('ActivityReport', () => {
   });
 
   describe('allow approvers to edit', () => {
-    it('shows only the section-level Edit control for goals and objectives', async () => {
+    it('shows only one Edit control per section on needs-action reports', async () => {
       fetchMock.get('/api/activity-reports/1', {
         ...formData(),
         submissionStatus: REPORT_STATUSES.SUBMITTED,
@@ -103,6 +103,16 @@ describe('ActivityReport', () => {
       expect(
         within(section).queryByRole('link', { name: 'Edit form section "Goal summary"' })
       ).not.toBeInTheDocument();
+      [
+        ['activity-summary', 'Activity summary'],
+        ['goals-objectives', 'Goals and objectives'],
+        ['supporting-attachments', 'Supporting attachments'],
+        ['next-steps', 'Next steps'],
+      ].forEach(([id, title]) => {
+        const content = within(screen.getByTestId(`accordionItem_${id}`));
+        expect(content.getAllByRole('button', { name: `Edit ${title}` })).toHaveLength(1);
+        expect(content.queryByRole('link', { name: /^Edit form section/ })).not.toBeInTheDocument();
+      });
     });
 
     it.each([
@@ -132,6 +142,45 @@ describe('ActivityReport', () => {
         expect(screen.queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument();
       }
     );
+
+    it('hides inline and accordion Edit controls on needs-action reports without regional approval permission', async () => {
+      fetchMock.get('/api/activity-reports/1', {
+        ...formData(),
+        submissionStatus: REPORT_STATUSES.SUBMITTED,
+        calculatedStatus: REPORT_STATUSES.NEEDS_ACTION,
+        goalsAndObjectives: mockGoalsAndObjectives(),
+        approvers: [{ status: null, user: { id: 3, fullName: 'Manager' } }],
+      });
+      render(<ReportComponent id={1} currentPage="review" userId={3} permissions={[]} />);
+
+      await screen.findByRole('heading', { name: 'Review and approve' });
+      expect(screen.queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /^Edit form section/ })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['creator', 1, REPORT_STATUSES.DRAFT],
+      ['creator', 1, REPORT_STATUSES.NEEDS_ACTION],
+      ['collaborator', 2, REPORT_STATUSES.DRAFT],
+      ['collaborator', 2, REPORT_STATUSES.NEEDS_ACTION],
+    ])('retains the goals Edit link for a %s (user %s) on a %s report', async (_role, userId, status) => {
+      fetchMock.get('/api/activity-reports/1', {
+        ...formData(),
+        calculatedStatus: status,
+        submissionStatus:
+          status === REPORT_STATUSES.DRAFT ? REPORT_STATUSES.DRAFT : REPORT_STATUSES.SUBMITTED,
+        goalsAndObjectives: mockGoalsAndObjectives(),
+        activityReportCollaborators: [{ userId: 2, user: { id: 2, fullName: 'Collaborator' } }],
+        approvers: [{ status: REPORT_STATUSES.NEEDS_ACTION, user: { id: 3, fullName: 'Manager' } }],
+      });
+      renderActivityReport(1, 'review', null, userId);
+
+      const section = await screen.findByTestId('accordionItem_goals-objectives');
+      expect(
+        within(section).getByRole('link', { name: 'Edit form section "Goal summary"' })
+      ).toHaveAttribute('href', '/goals-objectives#goal-summary');
+      expect(within(section).queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument();
+    });
 
     describe('unsent review fields', () => {
       beforeEach(() => {

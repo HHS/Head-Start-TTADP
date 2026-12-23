@@ -15,6 +15,7 @@ import { hasApproveActivityReportInRegion } from '../../../../../permissions';
 import UserContext from '../../../../../UserContext';
 import ApproverStatusList from '../../components/ApproverStatusList';
 import DisplayApproverNotes from '../../components/DisplayApproverNotes';
+import { InlineReviewEditContext } from '../ReviewSection';
 import ApproverSelect from '../Submitter/components/ApproverSelect';
 
 const Review = ({
@@ -62,13 +63,15 @@ const Review = ({
       <IndicatesRequiredField />
       {reviewItems && reviewItems.length > 0 && (
         <div className="margin-bottom-3">
-          <Accordion
-            bordered
-            items={reviewItems}
-            pages={pages}
-            multiselectable
-            canEdit={!!hasApproveActivityReportInRegion(user, watch('regionId'))}
-          />
+          <InlineReviewEditContext.Provider value={false}>
+            <Accordion
+              bordered
+              items={reviewItems}
+              pages={pages}
+              multiselectable
+              canEdit={!!hasApproveActivityReportInRegion(user, watch('regionId'))}
+            />
+          </InlineReviewEditContext.Provider>
         </div>
       )}
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: requires aria-label for accessibility */}
