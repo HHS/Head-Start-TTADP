@@ -392,7 +392,7 @@ describe('QA Dashboard page', () => {
 
       // Approval rate only supports region, so it shows the "filters not applied" message.
       const approvalSubtitle = await screen.findByText(
-        'Percentage of activity reports approved by the expected deadline.'
+        'Percentage of activity reports approved by the 5th business day of the month.'
       );
       await waitFor(() => {
         expect(approvalSubtitle.closest('.approval-rate-subtitle')).toHaveTextContent(
