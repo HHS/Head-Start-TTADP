@@ -101,6 +101,8 @@ Requirements:
 include each Jira ticket once
 only list a ticket that a pull request declares: in its title, as a link in its Jira Issue(s) section (or Issue(s) section), or on a standalone line starting with Jira:
 ignore a ticket that appears only in the body text of a pull request, such as follow up or separate work
+when a commit has a pull request (prTitle is not null), ignore any ticket in its commit subject: the pull request title may have been corrected after merge, and the pull request is the source of truth
+when a commit has no pull request (prTitle is null), list the ticket in its commit subject
 preserve all declared Jira tickets present in the release scope
 do not write N/A, Hotfix, or any other placeholder line: every line must be a Jira link
 if the release scope declares no Jira tickets, return an empty string for issues

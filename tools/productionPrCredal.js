@@ -147,16 +147,23 @@ function extractStandaloneJiraLines(body) {
  * The Jira tickets a commit declares. A ticket mentioned in the prose of a PR
  * body, such as a follow up or a separate piece of work, is not declared, and
  * counting it would make Credal list it and the notification workflow
- * transition it. Declared means: in the commit subject, in the PR title, as a
- * link in the PR's issues section (using the same headings that
- * pr-jira-issue-link.js accepts), or on a standalone `Jira:` line.
+ * transition it. Declared means: in the PR title, as a link in the PR's issues
+ * section (using the same headings that pr-jira-issue-link.js accepts), or on
+ * a standalone `Jira:` line.
+ *
+ * The commit subject counts only when the commit has no resolved PR
+ * (`prTitle` is null). A squash commit's subject is copied from the PR title
+ * at merge time and can never change, while the PR can be edited after merge,
+ * so the PR is the only place a wrong ticket can be corrected. Reading the
+ * subject as well would keep a corrected-away ticket in scope forever.
  */
 function extractDeclaredJiraKeys({ subject, prTitle, prBody }) {
   const body = prBody ?? '';
+  const hasPr = prTitle !== null && prTitle !== undefined;
 
   return [
     ...new Set([
-      ...extractJiraKeys(subject),
+      ...(hasPr ? [] : extractJiraKeys(subject)),
       ...extractJiraKeys(prTitle),
       ...extractLinkedJiraKeys(extractIssuesSection(body)),
       ...extractLinkedJiraKeys(extractStandaloneJiraLines(body)),

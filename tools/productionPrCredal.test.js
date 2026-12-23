@@ -313,6 +313,33 @@ describe('extractDeclaredJiraKeys', () => {
     ).toEqual([]);
   });
 
+  it('ignores the commit subject when the commit has a PR, so a corrected PR title wins', () => {
+    expect(
+      extractDeclaredJiraKeys({
+        subject:
+          '[TTAHUB-4915] Resolve cron-parser, parse5, and probe-image-size audit advisories (#4278)',
+        prTitle: '[TTAHUB-6237] Resolve cron-parser, parse5, and probe-image-size audit',
+        prBody: '',
+      })
+    ).toEqual(['TTAHUB-6237']);
+  });
+
+  it('ignores the commit subject when the PR declares its ticket only in the body', () => {
+    expect(
+      extractDeclaredJiraKeys({
+        subject: 'TTAHUB-1 - Foo (#1)',
+        prTitle: 'Foo',
+        prBody: prBodyWithIssuesSection({ key: 'TTAHUB-2' }),
+      })
+    ).toEqual(['TTAHUB-2']);
+  });
+
+  it('counts the commit subject when the commit has no resolved PR', () => {
+    expect(
+      extractDeclaredJiraKeys({ subject: 'TTAHUB-7 - Hotfix', prTitle: null, prBody: null })
+    ).toEqual(['TTAHUB-7']);
+  });
+
   it('returns each ticket once', () => {
     expect(
       extractDeclaredJiraKeys({
@@ -406,6 +433,24 @@ describe('validateIssuesAgainstReleaseScope', () => {
     expect(() =>
       validateIssuesAgainstReleaseScope('* https://jira.acf.gov/browse/TTAHUB-9999', releaseCommits)
     ).toThrow(/includes ticket\(s\) not present.*TTAHUB-9999/);
+  });
+
+  it('passes when a PR title was corrected after merge and only the corrected ticket is listed', () => {
+    const correctedAfterMerge = [
+      {
+        sha: 'ceb5809b8',
+        subject: '[TTAHUB-4915] Resolve audit advisories (#4278)',
+        prTitle: '[TTAHUB-6237] Resolve audit advisories',
+        prBody: '',
+      },
+    ];
+
+    expect(() =>
+      validateIssuesAgainstReleaseScope(
+        '* https://jira.acf.gov/browse/TTAHUB-6237',
+        correctedAfterMerge
+      )
+    ).not.toThrow();
   });
 
   it('rejects the TTAHUB-0 placeholder even if no other problem exists', () => {
