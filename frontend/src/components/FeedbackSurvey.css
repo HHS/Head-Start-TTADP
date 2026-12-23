@@ -291,7 +291,7 @@
 /* Product decision: the end date card's slide, shine, and sparkles always play, including for
    users with prefers-reduced-motion. Only the button pulse is turned off for them. */
 @media (prefers-reduced-motion: reduce) {
-  .survey-feedback__trigger-button {
+  .survey-feedback__trigger-button.survey-feedback__trigger-button--pulse {
     animation: none;
   }
 }
