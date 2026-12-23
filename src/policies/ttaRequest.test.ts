@@ -277,7 +277,6 @@ describe('TtaRequest policy', () => {
       TTA_REQUEST_STATUSES.DRAFT,
       TTA_REQUEST_STATUSES.SUBMITTED,
       TTA_REQUEST_STATUSES.NEEDS_ACTION,
-      TTA_REQUEST_STATUSES.AWAITING_APPROVAL,
     ])('is true for the creator while the request is %s', (status) => {
       const policy = new TtaRequest(createUser({ write: true }), 1, { ...draft, status });
       expect(policy.canDelete()).toBe(true);
@@ -288,14 +287,29 @@ describe('TtaRequest policy', () => {
       expect(policy.canDelete()).toBe(true);
     });
 
-    it('is false for the creator once the request is approved, and logs the attempt', () => {
-      const policy = new TtaRequest(createUser({ write: true }), 1, {
-        ...draft,
-        status: TTA_REQUEST_STATUSES.APPROVED,
-      });
-      expect(policy.canDelete()).toBe(false);
-      expect(auditLogger.warn).toHaveBeenCalled();
-    });
+    it.each([TTA_REQUEST_STATUSES.AWAITING_APPROVAL, TTA_REQUEST_STATUSES.APPROVED])(
+      'is false for the creator while the request is %s, and logs the attempt',
+      (status) => {
+        const policy = new TtaRequest(createUser({ write: true }), 1, {
+          ...draft,
+          status,
+        });
+        expect(policy.canDelete()).toBe(false);
+        expect(auditLogger.warn).toHaveBeenCalled();
+      }
+    );
+
+    it.each([TTA_REQUEST_STATUSES.SUBMITTED, TTA_REQUEST_STATUSES.NEEDS_ACTION])(
+      'is false when a request returned from COR review is %s',
+      (status) => {
+        const policy = new TtaRequest(createUser({ write: true }), 1, {
+          ...draft,
+          status,
+          approvers: [{ userId: 4 }],
+        });
+        expect(policy.canDelete()).toBe(false);
+      }
+    );
 
     const awaiting = {
       ...draft,

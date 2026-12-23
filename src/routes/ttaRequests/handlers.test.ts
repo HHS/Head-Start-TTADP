@@ -763,7 +763,6 @@ describe('TTA request handlers', () => {
       TTA_REQUEST_STATUSES.DRAFT,
       TTA_REQUEST_STATUSES.SUBMITTED,
       TTA_REQUEST_STATUSES.NEEDS_ACTION,
-      TTA_REQUEST_STATUSES.AWAITING_APPROVAL,
     ])('lets the creator delete a request that is %s', async (requestStatus) => {
       (ttaRequestById as jest.Mock).mockResolvedValue(
         mockRequestModel({ ...draft, status: requestStatus })
@@ -802,9 +801,25 @@ describe('TTA request handlers', () => {
       expect(deleteTtaRequestService).not.toHaveBeenCalled();
     });
 
-    it('returns 403 once the request is approved', async () => {
+    it.each([TTA_REQUEST_STATUSES.AWAITING_APPROVAL, TTA_REQUEST_STATUSES.APPROVED])(
+      'returns 403 when the request is %s',
+      async (requestStatus) => {
+        (ttaRequestById as jest.Mock).mockResolvedValue(
+          mockRequestModel({ ...draft, status: requestStatus })
+        );
+        await deleteTtaRequest(req as Request, res as Response);
+        expect(sendStatus).toHaveBeenCalledWith(403);
+        expect(deleteTtaRequestService).not.toHaveBeenCalled();
+      }
+    );
+
+    it('returns 403 when the COR sent the request back', async () => {
       (ttaRequestById as jest.Mock).mockResolvedValue(
-        mockRequestModel({ ...draft, status: TTA_REQUEST_STATUSES.APPROVED })
+        mockRequestModel({
+          ...draft,
+          status: TTA_REQUEST_STATUSES.SUBMITTED,
+          approvers: [{ userId: 4 }],
+        })
       );
       await deleteTtaRequest(req as Request, res as Response);
       expect(sendStatus).toHaveBeenCalledWith(403);

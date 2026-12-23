@@ -467,7 +467,7 @@ describe('ActiveTtaRequestsTable', () => {
     const chooseRowAction = (action) =>
       userEvent.click(within(screen.getByRole('menu')).getByRole('button', { name: action }));
 
-    it.each(['draft', 'submitted', 'needs_action', 'awaiting_approval'])(
+    it.each(['draft', 'submitted', 'needs_action'])(
       'offers the creator View and Delete on a request that is %s',
       async (status) => {
         renderTable([apiRequest(1, { status })]);
@@ -483,6 +483,17 @@ describe('ActiveTtaRequestsTable', () => {
         ).toEqual(['View', 'Delete']);
       }
     );
+
+    it.each([
+      { status: 'awaiting_approval' },
+      { status: 'submitted', approvers: [{ userId: 4 }] },
+      { status: 'needs_action', approvers: [{ userId: 4 }] },
+    ])('offers no actions after the request is sent to a COR: %o', async (request) => {
+      renderTable([apiRequest(1, request)]);
+      await waitForRows();
+
+      expect(screen.queryByRole('button', { name: /^actions for/i })).toBeNull();
+    });
 
     it('keeps the actions column frozen to the right of the table', async () => {
       renderTable(ONE_DRAFT);

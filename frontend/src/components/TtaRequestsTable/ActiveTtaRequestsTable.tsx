@@ -271,7 +271,7 @@ export default function ActiveTtaRequestsTable({
   );
 
   /*
-    Only a request's creator has its actions menu, and only until its COR approves it: they can
+    Only a request's creator has its actions menu, and only until it is sent to a COR: they can
     view it, where its request id links to, or delete it once they confirm they mean to
   */
   const [requestToDelete, setRequestToDelete] = useState<TtaRequestListItem | null>(null);

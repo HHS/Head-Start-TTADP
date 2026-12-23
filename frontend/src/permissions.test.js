@@ -312,16 +312,25 @@ describe('canDeleteTtaRequest', () => {
     TTA_REQUEST_STATUSES.DRAFT,
     TTA_REQUEST_STATUSES.SUBMITTED,
     TTA_REQUEST_STATUSES.NEEDS_ACTION,
-    TTA_REQUEST_STATUSES.AWAITING_APPROVAL,
   ])('is true for the creator while it is %s', (status) => {
     expect(canDeleteTtaRequest(creator, { ...request, status })).toBe(true);
   });
 
-  it('is false for the creator once it is approved', () => {
-    expect(
-      canDeleteTtaRequest(creator, { ...request, status: TTA_REQUEST_STATUSES.APPROVED })
-    ).toBe(false);
-  });
+  it.each([TTA_REQUEST_STATUSES.AWAITING_APPROVAL, TTA_REQUEST_STATUSES.APPROVED])(
+    'is false for the creator while it is %s',
+    (status) => {
+      expect(canDeleteTtaRequest(creator, { ...request, status })).toBe(false);
+    }
+  );
+
+  it.each([TTA_REQUEST_STATUSES.SUBMITTED, TTA_REQUEST_STATUSES.NEEDS_ACTION])(
+    'is false when a request returned from COR review is %s',
+    (status) => {
+      expect(canDeleteTtaRequest(creator, { ...request, status, approvers: [{ userId: 4 }] })).toBe(
+        false
+      );
+    }
+  );
 
   it('is false for anyone but the creator, admins included', () => {
     const admin = { id: 2, permissions: [{ scopeId: SCOPE_IDS.ADMIN, regionId: 14 }] };

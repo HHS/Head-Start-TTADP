@@ -72,8 +72,8 @@ delete:
   summary: Delete a TTA request
   description: >-
     Soft deletes the request, recording when it was deleted. Available only to
-    the request's creator, at any point before its COR approves it. Once
-    approved, a request can't be deleted.
+    the request's creator, before it is sent to a COR. A request cannot be
+    deleted after it has been sent to a COR, even if it is returned for changes.
   parameters:
     - name: ttaRequestId
       in: path
@@ -87,6 +87,6 @@ delete:
     '400':
       description: The ID is not an integer
     '403':
-      description: Not the request's creator, or the request is approved
+      description: Not the request's creator, or the request has been sent to a COR
     '404':
       description: TTA request not found
