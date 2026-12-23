@@ -66,3 +66,27 @@ put:
       description: Not the creator, not a draft, or no write permission in the region
     '404':
       description: TTA request not found
+delete:
+  tags:
+    - tta request
+  summary: Delete a TTA request
+  description: >-
+    Soft deletes the request, recording when it was deleted. Available only to
+    the request's creator, at any point before its COR approves it. Once
+    approved, a request can't be deleted.
+  parameters:
+    - name: ttaRequestId
+      in: path
+      description: ID of the TTA request
+      required: true
+      schema:
+        type: integer
+  responses:
+    '204':
+      description: The request was deleted
+    '400':
+      description: The ID is not an integer
+    '403':
+      description: Not the request's creator, or the request is approved
+    '404':
+      description: TTA request not found

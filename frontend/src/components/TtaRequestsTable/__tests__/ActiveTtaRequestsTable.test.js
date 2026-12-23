@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { SCOPE_IDS } from '@ttahub/common';
 import fetchMock from 'fetch-mock';
 import React from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route } from 'react-router-dom';
 import UserContext from '../../../UserContext';
 import { blobToCsvDownload } from '../../../utils';
 import ActiveTtaRequestsTable from '../ActiveTtaRequestsTable';
@@ -435,8 +435,14 @@ describe('ActiveTtaRequestsTable', () => {
     );
   });
 
-  it('freezes the status column to the right of the table', async () => {
-    renderTable();
+  it('freezes the status column to the right of the table when no row has actions', async () => {
+    renderTable(
+      TWELVE_REQUESTS.map((request) => ({ ...request, status: 'submitted' })),
+      true,
+      {
+        id: 99,
+      }
+    );
     await waitForRows();
 
     expect(screen.getByRole('columnheader', { name: /status/i })).toHaveClass(
@@ -447,7 +453,155 @@ describe('ActiveTtaRequestsTable', () => {
     const statusCell = within(firstRow).getAllByRole('cell').slice(-1)[0];
 
     expect(statusCell).toHaveClass('smarthub-horizontal-table-sticky-last-data-column');
-    expect(statusCell).toHaveTextContent('Draft');
+    expect(statusCell).toHaveTextContent('TTAC/Manager review pending');
+  });
+
+  describe('row actions', () => {
+    const ONE_DRAFT = [apiRequest(1)];
+    const DELETE_URL = `/api/tta-requests/${ONE_DRAFT[0].id}`;
+    const rowActionsButton = () =>
+      screen.getByRole('button', { name: `Actions for ${ONE_DRAFT[0].displayId}` });
+    const openRowActions = () => userEvent.click(rowActionsButton());
+    const deleteModal = () => document.getElementById('DeleteTtaRequestModal');
+    // each menu item is a button inside the menuitem
+    const chooseRowAction = (action) =>
+      userEvent.click(within(screen.getByRole('menu')).getByRole('button', { name: action }));
+
+    it.each(['draft', 'submitted', 'needs_action', 'awaiting_approval'])(
+      'offers the creator View and Delete on a request that is %s',
+      async (status) => {
+        renderTable([apiRequest(1, { status })]);
+        await waitForRows();
+
+        await openRowActions();
+
+        const menu = screen.getByRole('menu');
+        expect(
+          within(menu)
+            .getAllByRole('menuitem')
+            .map((item) => item.textContent)
+        ).toEqual(['View', 'Delete']);
+      }
+    );
+
+    it('keeps the actions column frozen to the right of the table', async () => {
+      renderTable(ONE_DRAFT);
+      await waitForRows();
+
+      expect(screen.getByRole('columnheader', { name: 'context menu' })).toHaveClass(
+        'smarthub-horizontal-table-last-column'
+      );
+    });
+
+    it("offers no actions on someone else's request", async () => {
+      renderTable(
+        [apiRequest(1, { status: 'submitted' }), apiRequest(2, { creator: { id: 5, name: 'X' } })],
+        true,
+        { id: 99 }
+      );
+      await waitForRows();
+
+      expect(screen.queryByRole('button', { name: /^actions for/i })).toBeNull();
+    });
+
+    it("offers actions only on the user's own requests, keeping the other rows aligned", async () => {
+      renderTable([
+        apiRequest(1),
+        apiRequest(2, { status: 'submitted', creator: { id: 5, name: 'Monica Geller' } }),
+      ]);
+      await waitForRows();
+
+      expect(screen.getByRole('button', { name: 'Actions for R14-REQ-101' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Actions for R14-REQ-102' })).toBeNull();
+
+      const columnCount = screen.getAllByRole('columnheader').length;
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .forEach((row) => expect(row.querySelectorAll('td')).toHaveLength(columnCount));
+    });
+
+    it('views the request where its id links to', async () => {
+      fetchMock.get(RECIPIENT_URL, listOf(ONE_DRAFT));
+      render(
+        <UserContext.Provider value={{ user: CREATOR }}>
+          <MemoryRouter initialEntries={[RECIPIENT_PATH]}>
+            <ActiveTtaRequestsTable recipientId={RECIPIENT_ID} regionId={REGION_ID} canCreate />
+            <Route
+              path="*"
+              render={({ location }) => <div data-testid="location">{location.pathname}</div>}
+            />
+          </MemoryRouter>
+        </UserContext.Provider>
+      );
+      await waitForRows();
+
+      await openRowActions();
+      await chooseRowAction('View');
+
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        `${RECIPIENT_PATH}/tta-request/${ONE_DRAFT[0].id}`
+      );
+    });
+
+    it('asks the creator to confirm before deleting', async () => {
+      renderTable(ONE_DRAFT);
+      await waitForRows();
+
+      await openRowActions();
+      await chooseRowAction('Delete');
+
+      expect(deleteModal()).toHaveClass('is-visible');
+      const modal = within(deleteModal());
+      expect(
+        modal.getByRole('heading', { name: 'Are you sure you want to delete the request?' })
+      ).toBeVisible();
+      expect(modal.getByText('This action cannot be undone.')).toBeVisible();
+      expect(modal.getByRole('button', { name: 'Confirm delete' })).toHaveTextContent('Delete');
+      expect(modal.getByRole('button', { name: 'Cancel' })).toBeVisible();
+    });
+
+    it('leaves the request alone when the creator cancels', async () => {
+      fetchMock.delete(DELETE_URL, 204);
+      renderTable(ONE_DRAFT);
+      await waitForRows();
+
+      await openRowActions();
+      await chooseRowAction('Delete');
+      await userEvent.click(within(deleteModal()).getByRole('button', { name: 'Cancel' }));
+
+      expect(fetchMock.called(DELETE_URL)).toBe(false);
+      expect(rowRequestIds()).toEqual([ONE_DRAFT[0].displayId]);
+    });
+
+    it('deletes the request once confirmed, and drops it from the table', async () => {
+      fetchMock.delete(DELETE_URL, 204);
+      renderTable(ONE_DRAFT);
+      await waitForRows();
+
+      await openRowActions();
+      await chooseRowAction('Delete');
+      fetchMock.get(RECIPIENT_URL, listOf([]), { overwriteRoutes: true });
+      await userEvent.click(within(deleteModal()).getByRole('button', { name: 'Confirm delete' }));
+
+      expect(fetchMock.called(DELETE_URL, { method: 'DELETE' })).toBe(true);
+      expect(
+        await screen.findByRole('heading', { name: "You're all caught up!", level: 3 })
+      ).toBeVisible();
+    });
+
+    it("says when the request couldn't be deleted", async () => {
+      fetchMock.delete(DELETE_URL, 500);
+      renderTable(ONE_DRAFT);
+      await waitForRows();
+
+      await openRowActions();
+      await chooseRowAction('Delete');
+      await userEvent.click(within(deleteModal()).getByRole('button', { name: 'Confirm delete' }));
+
+      expect(await screen.findByText('Unable to delete the TTA request.')).toBeVisible();
+      expect(rowRequestIds()).toEqual([ONE_DRAFT[0].displayId]);
+    });
   });
 
   it('renders the actions menu', async () => {
@@ -933,7 +1087,11 @@ describe('ActiveTtaRequestsTable', () => {
       expect(screen.getByText('All selected TTA requests will be approved.')).toBeVisible();
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
 
-      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await userEvent.click(
+        within(document.getElementById('modal-batch-approve-tta-requests')).getByRole('button', {
+          name: 'Cancel',
+        })
+      );
 
       expect(fetchMock.called(BATCH_URL)).toBe(false);
     });

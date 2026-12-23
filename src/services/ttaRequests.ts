@@ -78,6 +78,14 @@ export async function lockTtaRequest(id: number) {
 }
 
 /**
+ * Soft deletes the request, setting its deletedAt. Its related rows are left as they are, so
+ * the request's state at deletion is kept should it ever need to be restored.
+ */
+export async function deleteTtaRequest(id: number) {
+  return TtaRequest.destroy({ where: { id } });
+}
+
+/**
  * Locks the grants' rows for the rest of the caller's transaction, always in ascending id order
  * so that two transactions locking overlapping grants can't deadlock.
  */

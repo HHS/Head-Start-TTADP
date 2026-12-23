@@ -170,6 +170,24 @@ export default class TtaRequest {
     return true;
   }
 
+  /**
+   * Only the creator deletes their request, at any point before its COR approves it. As with
+   * activity reports, their current permissions in the region don't matter.
+   */
+  canDelete() {
+    if (!this.isCreator()) {
+      this.logUnauthorizedAttempt('delete TTA request', 'user is not the creator');
+      return false;
+    }
+
+    if (this.ttaRequest?.status === TTA_REQUEST_STATUSES.APPROVED) {
+      this.logUnauthorizedAttempt('delete TTA request', 'request is approved');
+      return false;
+    }
+
+    return true;
+  }
+
   canApproveInRegion() {
     return this.user.permissions.some(
       (permission) =>

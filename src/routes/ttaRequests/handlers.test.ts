@@ -9,6 +9,7 @@ import { currentUserId } from '../../services/currentUser';
 import {
   approveTtaRequest as approveTtaRequestService,
   createTtaRequest as createTtaRequestService,
+  deleteTtaRequest as deleteTtaRequestService,
   getTtaRequests as getTtaRequestsService,
   lockTtaRequest,
   lockTtaRequestGrants,
@@ -25,6 +26,7 @@ import {
   approveTtaRequest,
   batchApproveTtaRequests,
   createTtaRequest,
+  deleteTtaRequest,
   getApprovedTtaRequests,
   getApprovedTtaRequestsByRecipient,
   getTtaRequest,
@@ -41,6 +43,7 @@ import {
 jest.mock('../../services/ttaRequests', () => ({
   approveTtaRequest: jest.fn(),
   createTtaRequest: jest.fn(),
+  deleteTtaRequest: jest.fn(),
   getTtaRequests: jest.fn(),
   lockTtaRequest: jest.fn(),
   lockTtaRequestGrants: jest.fn(),
@@ -751,6 +754,71 @@ describe('TTA request handlers', () => {
       expect(handleErrors).toHaveBeenCalled();
     });
   });
+  describe('deleteTtaRequest', () => {
+    beforeEach(() => {
+      req.params = { ttaRequestId: '1' };
+    });
+
+    it.each([
+      TTA_REQUEST_STATUSES.DRAFT,
+      TTA_REQUEST_STATUSES.SUBMITTED,
+      TTA_REQUEST_STATUSES.NEEDS_ACTION,
+      TTA_REQUEST_STATUSES.AWAITING_APPROVAL,
+    ])('lets the creator delete a request that is %s', async (requestStatus) => {
+      (ttaRequestById as jest.Mock).mockResolvedValue(
+        mockRequestModel({ ...draft, status: requestStatus })
+      );
+      await deleteTtaRequest(req as Request, res as Response);
+      expect(lockTtaRequest).toHaveBeenCalledWith(1);
+      expect(deleteTtaRequestService).toHaveBeenCalledWith(1);
+      expect(sendStatus).toHaveBeenCalledWith(204);
+    });
+
+    it('inside the transaction wrapper, responds only once the delete has committed', async () => {
+      (ttaRequestById as jest.Mock).mockResolvedValue(mockRequestModel(draft));
+      (req as WrappedRequest).inTransactionWrapper = true;
+      await deleteTtaRequest(req as Request, res as Response);
+      expect(sendStatus).not.toHaveBeenCalled();
+
+      await commit(req);
+      expect(sendStatus).toHaveBeenCalledWith(204);
+    });
+
+    it('returns 404 when the request does not exist', async () => {
+      (ttaRequestById as jest.Mock).mockResolvedValue(null);
+      await deleteTtaRequest(req as Request, res as Response);
+      expect(sendStatus).toHaveBeenCalledWith(404);
+      expect(deleteTtaRequestService).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 for someone other than the creator', async () => {
+      (ttaRequestById as jest.Mock).mockResolvedValue(
+        mockRequestModel({ ...draft, status: TTA_REQUEST_STATUSES.SUBMITTED })
+      );
+      (currentUserId as jest.Mock).mockResolvedValue(stranger.id);
+      (userById as jest.Mock).mockResolvedValue(stranger);
+      await deleteTtaRequest(req as Request, res as Response);
+      expect(sendStatus).toHaveBeenCalledWith(403);
+      expect(deleteTtaRequestService).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 once the request is approved', async () => {
+      (ttaRequestById as jest.Mock).mockResolvedValue(
+        mockRequestModel({ ...draft, status: TTA_REQUEST_STATUSES.APPROVED })
+      );
+      await deleteTtaRequest(req as Request, res as Response);
+      expect(sendStatus).toHaveBeenCalledWith(403);
+      expect(deleteTtaRequestService).not.toHaveBeenCalled();
+    });
+
+    it('hands unexpected errors to handleErrors', async () => {
+      (ttaRequestById as jest.Mock).mockResolvedValue(mockRequestModel(draft));
+      (deleteTtaRequestService as jest.Mock).mockRejectedValue(new Error('boom'));
+      await deleteTtaRequest(req as Request, res as Response);
+      expect(handleErrors).toHaveBeenCalled();
+    });
+  });
+
   describe('batchApproveTtaRequests', () => {
     const COR_ID = 321;
     const cor = {

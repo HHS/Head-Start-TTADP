@@ -4,6 +4,7 @@ import {
   canApproveTtaRequest,
   canCreateCommunicationLog,
   canCreateTtaRequest,
+  canDeleteTtaRequest,
   canEditTtaRequest,
   canReviewerEditTtaRequest,
   hasTtaRequestApprove,
@@ -300,6 +301,37 @@ describe('canCreateTtaRequest', () => {
     expect(canCreateTtaRequest(user, 14)).toBe(false);
     expect(canCreateTtaRequest(writer, null)).toBe(false);
     expect(canCreateTtaRequest(null, 1)).toBe(false);
+  });
+});
+
+describe('canDeleteTtaRequest', () => {
+  const creator = { id: 1, permissions: [] };
+  const request = { creator: { id: 1 }, regionId: 3, status: TTA_REQUEST_STATUSES.DRAFT };
+
+  it.each([
+    TTA_REQUEST_STATUSES.DRAFT,
+    TTA_REQUEST_STATUSES.SUBMITTED,
+    TTA_REQUEST_STATUSES.NEEDS_ACTION,
+    TTA_REQUEST_STATUSES.AWAITING_APPROVAL,
+  ])('is true for the creator while it is %s', (status) => {
+    expect(canDeleteTtaRequest(creator, { ...request, status })).toBe(true);
+  });
+
+  it('is false for the creator once it is approved', () => {
+    expect(
+      canDeleteTtaRequest(creator, { ...request, status: TTA_REQUEST_STATUSES.APPROVED })
+    ).toBe(false);
+  });
+
+  it('is false for anyone but the creator, admins included', () => {
+    const admin = { id: 2, permissions: [{ scopeId: SCOPE_IDS.ADMIN, regionId: 14 }] };
+    expect(canDeleteTtaRequest({ ...creator, id: 2 }, request)).toBe(false);
+    expect(canDeleteTtaRequest(admin, request)).toBe(false);
+  });
+
+  it('is false without a user or request', () => {
+    expect(canDeleteTtaRequest(null, request)).toBe(false);
+    expect(canDeleteTtaRequest(creator, null)).toBe(false);
   });
 });
 

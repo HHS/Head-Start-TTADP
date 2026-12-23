@@ -272,6 +272,50 @@ describe('TtaRequest policy', () => {
     });
   });
 
+  describe('canDelete', () => {
+    it.each([
+      TTA_REQUEST_STATUSES.DRAFT,
+      TTA_REQUEST_STATUSES.SUBMITTED,
+      TTA_REQUEST_STATUSES.NEEDS_ACTION,
+      TTA_REQUEST_STATUSES.AWAITING_APPROVAL,
+    ])('is true for the creator while the request is %s', (status) => {
+      const policy = new TtaRequest(createUser({ write: true }), 1, { ...draft, status });
+      expect(policy.canDelete()).toBe(true);
+    });
+
+    it('is true for the creator who no longer has write permission in the region', () => {
+      const policy = new TtaRequest(createUser({}), 1, draft);
+      expect(policy.canDelete()).toBe(true);
+    });
+
+    it('is false for the creator once the request is approved, and logs the attempt', () => {
+      const policy = new TtaRequest(createUser({ write: true }), 1, {
+        ...draft,
+        status: TTA_REQUEST_STATUSES.APPROVED,
+      });
+      expect(policy.canDelete()).toBe(false);
+      expect(auditLogger.warn).toHaveBeenCalled();
+    });
+
+    const awaiting = {
+      ...draft,
+      reviewerId: 2,
+      status: TTA_REQUEST_STATUSES.AWAITING_APPROVAL,
+      approvers: [{ userId: 4 }],
+    };
+
+    it.each([
+      ['the reviewer', createUser({ id: 2, scopeIds: [SCOPES.REVIEW_TTA_REQUESTS] })],
+      ['the approving COR', createUser({ id: 4, scopeIds: [SCOPES.APPROVE_TTA_REQUESTS] })],
+      ['another writer in the region', createUser({ id: 5, write: true })],
+      ['an admin', createUser({ id: 6, admin: true })],
+    ])('is false for %s, and logs the attempt', (_label, user) => {
+      const policy = new TtaRequest(user, 1, awaiting);
+      expect(policy.canDelete()).toBe(false);
+      expect(auditLogger.warn).toHaveBeenCalled();
+    });
+  });
+
   describe('canApprove', () => {
     const awaiting = {
       ...draft,
