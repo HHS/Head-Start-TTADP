@@ -288,10 +288,12 @@
   }
 }
 
-/* Product decision: the end date card's slide always plays, including for users with
-   prefers-reduced-motion. The button pulse, shine, and sparkles are turned off for them. */
+/* No survey animations play for users with prefers-reduced-motion. The end date card simply appears,
+   and the submitted button stays green until it is removed. */
 @media (prefers-reduced-motion: reduce) {
-  .survey-feedback__trigger-button.survey-feedback__trigger-button--pulse {
+  .survey-feedback__trigger-button.survey-feedback__trigger-button--pulse,
+  .survey-feedback__trigger-button.survey-feedback__trigger-button--submitted,
+  .survey-feedback__end-date {
     animation: none;
   }
 
