@@ -90,6 +90,7 @@ describe('ApprovedARAndTRByGoalCategory', () => {
     render(<ApprovedARAndTRByGoalCategory data={mockData} loading={false} />);
     const region = screen.getByRole('region', { name: 'Approved reports by goal category' });
     expect(region).toHaveClass('approved-ar-tr-goal-category-scroll');
+    expect(region).toHaveClass('ttahub-scrollbar');
     expect(region).toHaveAttribute('tabindex', '0');
     expect(region).toHaveTextContent('Use the arrow keys to scroll the graph');
   });

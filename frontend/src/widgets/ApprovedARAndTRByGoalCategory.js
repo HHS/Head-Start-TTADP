@@ -239,7 +239,7 @@ export function ApprovedARAndTRByGoalCategory({ data, loading }) {
                     />
                     <section
                       ref={scrollRef}
-                      className="approved-ar-tr-goal-category-scroll flex-1"
+                      className="approved-ar-tr-goal-category-scroll ttahub-scrollbar flex-1"
                       aria-label="Approved reports by goal category"
                       // biome-ignore lint/a11y/noNoninteractiveTabindex: scroll region needs keyboard focus
                       tabIndex={0}

@@ -2,8 +2,8 @@
   border: none;
 }
 
-/* The graph scrolls sideways inside the widget, and the scrollbar stays
-   visible (not overlay-only) so users can see there is more to the right. */
+/* The graph scrolls sideways inside the widget. The ttahub-scrollbar class
+   keeps the scrollbar visible so users can see there is more to the right. */
 .approved-ar-tr-goal-category-scroll {
   /* Positioned so its focus outline paints over the left axis chart, which
      Plotly positions, instead of being hidden behind it on the left side. */
@@ -11,24 +11,4 @@
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
-}
-
-.approved-ar-tr-goal-category-scroll::-webkit-scrollbar {
-  height: 0.5rem;
-}
-
-.approved-ar-tr-goal-category-scroll::-webkit-scrollbar-track {
-  background-color: #f0f0f0;
-}
-
-.approved-ar-tr-goal-category-scroll::-webkit-scrollbar-thumb {
-  /* base-medium, for 3:1 contrast with the track */
-  background-color: #71767a;
-  border-radius: 0.25rem;
-}
-
-@supports (-moz-appearance: none) {
-  .approved-ar-tr-goal-category-scroll {
-    scrollbar-color: #71767a #f0f0f0;
-  }
 }
