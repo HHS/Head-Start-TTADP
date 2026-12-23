@@ -651,6 +651,57 @@ describe('callCredalAgent', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it('retries an omitted release ticket with corrective feedback and returns only complete content', async () => {
+    const payload = {
+      ...baseArgs.payload,
+      releaseCommits: [
+        ...baseArgs.payload.releaseCommits,
+        { subject: 'TTAHUB-4915 - Fix release behavior', prTitle: null, prBody: null },
+      ],
+    };
+    const complete = {
+      ...VALID_CONTENT,
+      issues: `${VALID_CONTENT.issues}\n* https://jira.acf.gov/browse/TTAHUB-4915`,
+    };
+    const fetchImpl = jest
+      .fn()
+      .mockResolvedValueOnce(okResponse(VALID_CONTENT))
+      .mockResolvedValueOnce(okResponse(complete));
+
+    await expect(callCredalAgent({ ...baseArgs, payload, fetchImpl })).resolves.toEqual(complete);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const retryBody = JSON.parse(fetchImpl.mock.calls[1][1].body);
+    expect(JSON.parse(retryBody.message)).toEqual({
+      ...payload,
+      validationFeedback: expect.stringContaining(
+        'missing ticket(s) present in the release scope: TTAHUB-4915'
+      ),
+    });
+    expect(payload).not.toHaveProperty('validationFeedback');
+  });
+
+  it('fails closed after maxAttempts if declared tickets remain missing', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(okResponse({ ...VALID_CONTENT, issues: '' }));
+
+    await expect(callCredalAgent({ ...baseArgs, fetchImpl, maxAttempts: 2 })).rejects.toThrow(
+      /missing ticket\(s\).*TTAHUB-5660/
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry an issues placeholder even when declared tickets are missing', async () => {
+    const fetchImpl = jest
+      .fn()
+      .mockResolvedValue(
+        okResponse({ ...VALID_CONTENT, issues: '* https://jira.acf.gov/browse/TTAHUB-0' })
+      );
+
+    await expect(callCredalAgent({ ...baseArgs, fetchImpl })).rejects.toThrow(
+      /still contains the placeholder/
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('retries on a timeout (AbortError) and succeeds on the next attempt', async () => {
     const abortError = new Error('aborted');
     abortError.name = 'AbortError';
