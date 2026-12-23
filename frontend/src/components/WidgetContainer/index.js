@@ -159,9 +159,8 @@ WidgetContainer.defaultProps = {
   error: null,
   titleSlot: null,
   loadingLabel: 'Loading',
-  titleGroupClassNames:
-    'padding-x-3 padding-top-3 position-relative desktop:display-flex flex-justify flex-align-center flex-gap-2',
-  menuClassNames: 'position-absolute right-0 margin-top-3 margin-right-3 top-0',
+  titleGroupClassNames: 'padding-x-3 padding-top-3',
+  menuClassNames: '',
   className: '',
   menuItems: [],
   footNote: null,
