@@ -5,7 +5,7 @@ import React from 'react';
 import colors from '../colors';
 import Tooltip from './Tooltip';
 
-const FiltersNotApplicable = ({ showLeadingDash }) => (
+const FiltersNotApplicable = ({ showLeadingDash, tooltipText }) => (
   <>
     <span className="ttahub-filters-not-applicable font-sans-xs margin-right-1">
       {showLeadingDash ? ' - Filters not applied' : 'Filters not applied'}
@@ -14,7 +14,7 @@ const FiltersNotApplicable = ({ showLeadingDash }) => (
       displayText={
         <FontAwesomeIcon icon={faQuestionCircle} color={colors.ttahubMediumBlue} size="lg" />
       }
-      tooltipText="One or more of the selected filters cannot be applied to this data."
+      tooltipText={tooltipText}
       buttonLabel="Show filter information"
       hideUnderline
       className="smart-hub--overview-tool-tip"
@@ -24,10 +24,12 @@ const FiltersNotApplicable = ({ showLeadingDash }) => (
 
 FiltersNotApplicable.defaultProps = {
   showLeadingDash: true,
+  tooltipText: 'One or more of the selected filters cannot be applied to this data.',
 };
 
 FiltersNotApplicable.propTypes = {
   showLeadingDash: PropTypes.bool,
+  tooltipText: PropTypes.string,
 };
 
 export default FiltersNotApplicable;

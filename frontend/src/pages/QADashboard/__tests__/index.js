@@ -1,6 +1,6 @@
 /* eslint-disable max-len */
 import '@testing-library/jest-dom';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SCOPE_IDS } from '@ttahub/common';
 import fetchMock from 'fetch-mock';
@@ -353,6 +353,82 @@ describe('QA Dashboard page', () => {
     } finally {
       history.push({ search: '' });
     }
+  });
+
+  it('requires a region before loading the approval rate widget', async () => {
+    history.replace({ search: '', state: { filtersExplicitlyEmptyFor: 'qa-dashboard' } });
+    const withoutAllRegions = (script) => (url) =>
+      url.startsWith(`${baseSsdiApi}${script}.sql`) && !url.includes('region.in[]=2');
+    fetchMock.get(withoutAllRegions('no-tta'), RECIPIENTS_WITH_NO_TTA_DATA);
+    fetchMock.get(withoutAllRegions('fei'), ROOT_CAUSE_FEI_GOALS_DATA);
+    fetchMock.get(withoutAllRegions('class'), RECIPIENT_CLASS_DATA);
+    fetchMock.get(withoutAllRegions('dashboard'), DASHBOARD_DATA);
+    fetchMock.get('begin:/api/widgets/approvalRateByDeadline', {
+      regions: [1],
+      records: [],
+    });
+
+    renderQADashboard();
+
+    const heading = await screen.findByRole('heading', { name: 'Approval rate by deadline' });
+    const widget = heading.closest('.smart-hub-widget-container');
+    expect(within(widget).getByText('Filters not applied')).toBeVisible();
+    expect(within(widget).getByRole('button', { name: 'Show filter information' })).toBeVisible();
+    expect(within(widget).getByText('Select a Region filter to view this data.')).toBeInTheDocument();
+    expect(within(widget).queryByRole('button', { name: /open actions/i })).not.toBeInTheDocument();
+    expect(within(widget).queryByText('No results found.')).not.toBeInTheDocument();
+    expect(fetchMock.called('begin:/api/widgets/approvalRateByDeadline')).toBe(false);
+
+    userEvent.click(screen.getByRole('button', { name: /open filters for this page/i }));
+    userEvent.selectOptions(screen.getByLabelText(/select a filter/i), 'region');
+    userEvent.selectOptions(document.querySelector('[name="condition"]'), 'is');
+    userEvent.selectOptions(screen.getByRole('combobox', { name: 'Select region to filter by' }), '1');
+    userEvent.click(screen.getByRole('button', { name: /apply filters for QA dashboard/i }));
+
+    await waitFor(() => {
+      expect(fetchMock.called('begin:/api/widgets/approvalRateByDeadline')).toBe(true);
+    });
+    expect(fetchMock.lastUrl('begin:/api/widgets/approvalRateByDeadline')).toContain('region.in[]=1');
+    const updatedWidget = screen.getByRole('heading', { name: 'Approval rate by deadline' })
+      .closest('.smart-hub-widget-container');
+    expect(within(updatedWidget).queryByText('Filters not applied')).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /open actions for approval rate by deadline/i }))
+      .toBeVisible();
+  });
+
+  it('requires a region even when another filter is applied', async () => {
+    history.push({
+      search: `?${filtersToQueryString([
+        { id: '1', topic: 'standard', condition: 'is', query: ['Child Safety'] },
+      ])}`,
+    });
+    fetchMock.get((url) => url.startsWith(`${baseSsdiApi}no-tta.sql?`), RECIPIENTS_WITH_NO_TTA_DATA);
+    fetchMock.get((url) => url.startsWith(`${baseSsdiApi}fei.sql?`), ROOT_CAUSE_FEI_GOALS_DATA);
+    fetchMock.get((url) => url.startsWith(`${baseSsdiApi}class.sql?`), RECIPIENT_CLASS_DATA);
+    fetchMock.get((url) => url.startsWith(`${baseSsdiApi}dashboard.sql?`), DASHBOARD_DATA);
+
+    renderQADashboard();
+
+    const heading = await screen.findByRole('heading', { name: 'Approval rate by deadline' });
+    const widget = heading.closest('.smart-hub-widget-container');
+    expect(within(widget).getByText('Filters not applied')).toBeVisible();
+    expect(within(widget).queryByRole('button', { name: /open actions/i })).not.toBeInTheDocument();
+    expect(fetchMock.called('begin:/api/widgets/approvalRateByDeadline')).toBe(false);
+  });
+
+  it.each([
+    ['multiple', defaultUser],
+    ['one', { ...defaultUser, permissions: [defaultUser.permissions[0]] }],
+  ])('loads the widget with hidden default filters for %s accessible regions', async (_, user) => {
+    fetchMock.get('begin:/api/widgets/approvalRateByDeadline', { regions: [1, 2], records: [] });
+    renderQADashboard(user);
+
+    await waitFor(() => {
+      expect(fetchMock.called('begin:/api/widgets/approvalRateByDeadline')).toBe(true);
+    });
+    const widget = screen.getByRole('heading', { name: 'Approval rate by deadline' })
+      .closest('.smart-hub-widget-container');
+    expect(within(widget).queryByText('Filters not applied')).not.toBeInTheDocument();
   });
 
   it('applies the goal category filter to the AR widgets but not to approval rate by deadline', async () => {
