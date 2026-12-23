@@ -13,7 +13,9 @@ import { submitSurveyFeedback } from '../../fetchers/feedback';
 import { containsFiltersThatAreNotApplicable, getSelfServiceData } from '../../fetchers/ssdi';
 import useFilters from '../../hooks/useFilters';
 import UserContext from '../../UserContext';
-import ApprovalRateByDeadline from '../../widgets/ApprovalRateByDeadlineWidget';
+import ApprovalRateByDeadline, {
+  ApprovalRateRegionFilterRequired,
+} from '../../widgets/ApprovalRateByDeadlineWidget';
 import DeliveryMethod from '../../widgets/DeliveryMethodGraph';
 import PercentageActivityReportByRole from '../../widgets/PercentageActivityReportByRole';
 import QAOverview from '../../widgets/QualityAssuranceDashboardOverview';
@@ -248,10 +250,14 @@ export default function QADashboard() {
           </Grid>
           <Grid row>
             <Grid desktop={{ col: 12 }} mobile={{ col: 12 }}>
-              <ApprovalRateByDeadline
-                filters={regionFilters}
-                showFiltersNotApplicable={showApprovalRateFiltersNotApplicable}
-              />
+              {regionFilters.length ? (
+                <ApprovalRateByDeadline
+                  filters={regionFilters}
+                  showFiltersNotApplicable={showApprovalRateFiltersNotApplicable}
+                />
+              ) : (
+                <ApprovalRateRegionFilterRequired />
+              )}
             </Grid>
           </Grid>
         </div>
