@@ -20,6 +20,7 @@ import {
   createSessionNeedsActionNotification,
   createSessionNeedsActionNotificationForCollaborators,
   createSessionNeedsActionNotificationForPocs,
+  createSessionResubmittedNotifications,
   createSessionSubmittedNotification,
 } from './notifications/trainingReport';
 import {
@@ -57,6 +58,7 @@ jest.mock('./notifications/trainingReport', () => ({
   createSessionNeedsActionNotification: jest.fn(),
   createSessionNeedsActionNotificationForCollaborators: jest.fn(),
   createSessionNeedsActionNotificationForPocs: jest.fn(),
+  createSessionResubmittedNotifications: jest.fn(),
   createSessionSubmittedNotification: jest.fn(),
 }));
 
@@ -451,6 +453,91 @@ describe('session reports service', () => {
       expect(createSessionNeedsActionNotification).toHaveBeenCalledTimes(2);
       expect(createSessionNeedsActionNotificationForCollaborators).toHaveBeenCalledTimes(2);
       expect(createSessionNeedsActionNotificationForPocs).toHaveBeenCalledTimes(2);
+
+      await destroySession(created.id);
+    });
+
+    it('notifies the approver and the team on each resubmission (TR-5a, TR-5c, TR-6c)', async () => {
+      const created = await createSubmittedSession();
+      const actorId = 5;
+
+      await requestChanges(created.id);
+      jest.clearAllMocks();
+      await updateSession(
+        created.id,
+        {
+          eventId: needsActionEventId,
+          data: { status: TRAINING_REPORT_STATUSES.IN_PROGRESS },
+        },
+        undefined,
+        actorId
+      );
+
+      const session = expect.objectContaining({ id: created.id, approverId: approver.id });
+      expect(createSessionSubmittedNotification).toHaveBeenCalledTimes(1);
+      expect(createSessionSubmittedNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ eventId: needsActionEventId }),
+        session,
+        { isResubmission: true }
+      );
+      expect(createSessionResubmittedNotifications).toHaveBeenCalledTimes(1);
+      expect(createSessionResubmittedNotifications).toHaveBeenCalledWith(
+        expect.objectContaining({ eventId: needsActionEventId }),
+        session,
+        actorId
+      );
+
+      // a later save isn't another resubmission, but a second round of changes is
+      await updateSession(created.id, {
+        eventId: needsActionEventId,
+        data: { sessionName: 'Renamed' },
+      });
+      expect(createSessionResubmittedNotifications).toHaveBeenCalledTimes(1);
+      await requestChanges(created.id);
+      await resubmit(created.id);
+      expect(createSessionSubmittedNotification).toHaveBeenCalledTimes(2);
+      expect(createSessionResubmittedNotifications).toHaveBeenCalledTimes(2);
+
+      await destroySession(created.id);
+    });
+
+    it('asks only the current approver to review when they changed during needs action', async () => {
+      const [created, newApprover] = await Promise.all([createSubmittedSession(), createUser({})]);
+      await requestChanges(created.id);
+      jest.clearAllMocks();
+
+      await updateSession(created.id, {
+        eventId: needsActionEventId,
+        data: { approverId: newApprover.id, status: TRAINING_REPORT_STATUSES.IN_PROGRESS },
+      });
+
+      expect(createSessionSubmittedNotification).toHaveBeenCalledTimes(1);
+      expect(createSessionSubmittedNotification).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ approverId: newApprover.id }),
+        { isResubmission: true }
+      );
+      // archiving the former approver's notification must not clear the new one
+      expect(archiveSessionSubmittedNotifications.mock.invocationCallOrder[0]).toBeLessThan(
+        createSessionSubmittedNotification.mock.invocationCallOrder[0]
+      );
+
+      await destroySession(created.id);
+      await db.User.destroy({ where: { id: newApprover.id } });
+    });
+
+    it('does not treat approving a session in needs action as a resubmission', async () => {
+      const created = await createSubmittedSession();
+      await requestChanges(created.id);
+      jest.clearAllMocks();
+
+      await updateSession(created.id, {
+        eventId: needsActionEventId,
+        data: { status: TRAINING_REPORT_STATUSES.COMPLETE },
+      });
+
+      expect(createSessionSubmittedNotification).not.toHaveBeenCalled();
+      expect(createSessionResubmittedNotifications).not.toHaveBeenCalled();
 
       await destroySession(created.id);
     });
