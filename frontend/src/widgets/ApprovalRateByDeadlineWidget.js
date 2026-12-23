@@ -26,7 +26,7 @@ function ApprovalRateSubtitle({ showFilterWarning }) {
     <div className="approval-rate-subtitle margin-bottom-3">
       <div className="display-flex flex-wrap flex-align-center">
         <WidgetContainerSubtitle marginY={0}>
-          Percentage of activity reports approved by the expected deadline.
+          Percentage of activity reports approved by the 5th business day of the month.
         </WidgetContainerSubtitle>
         {showFilterWarning && <FiltersNotApplicable showLeadingDash={false} />}
       </div>
