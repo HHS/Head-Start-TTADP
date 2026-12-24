@@ -253,13 +253,14 @@ describe('TtaRequest policy', () => {
       expect(policy.canReview()).toBe(false);
     });
 
-    it.each([TTA_REQUEST_STATUSES.DRAFT, TTA_REQUEST_STATUSES.NEEDS_ACTION])(
-      'is false while the request is %s',
-      (status) => {
-        const policy = new TtaRequest(reviewer(), 1, { ...submitted, status });
-        expect(policy.canReview()).toBe(false);
-      }
-    );
+    it.each([
+      TTA_REQUEST_STATUSES.DRAFT,
+      TTA_REQUEST_STATUSES.NEEDS_ACTION,
+      TTA_REQUEST_STATUSES.DECLINED,
+    ])('is false while the request is %s', (status) => {
+      const policy = new TtaRequest(reviewer(), 1, { ...submitted, status });
+      expect(policy.canReview()).toBe(false);
+    });
 
     it('is false when the reviewer has lost the review permission in the region', () => {
       const policy = new TtaRequest(createUser({ id: REVIEWER_ID, read: true }), 1, submitted);
@@ -333,6 +334,7 @@ describe('TtaRequest policy', () => {
       TTA_REQUEST_STATUSES.SUBMITTED,
       TTA_REQUEST_STATUSES.NEEDS_ACTION,
       TTA_REQUEST_STATUSES.APPROVED,
+      TTA_REQUEST_STATUSES.DECLINED,
     ])('is false while the request is %s', (status) => {
       const policy = new TtaRequest(
         createUser({ id: 4, scopeIds: [SCOPES.APPROVE_TTA_REQUESTS] }),
@@ -347,6 +349,39 @@ describe('TtaRequest policy', () => {
         createUser({ id: 4, scopeIds: [SCOPES.APPROVE_TTA_REQUESTS] }),
         1
       );
+      expect(policy.canApprove()).toBe(false);
+    });
+  });
+  describe('a declined request', () => {
+    const REVIEWER_ID = 2;
+    const COR_ID = 4;
+    const declined = {
+      ...draft,
+      reviewerId: REVIEWER_ID,
+      status: TTA_REQUEST_STATUSES.DECLINED,
+      approvers: [{ userId: COR_ID }],
+    };
+    const creator = () => createUser({ write: true });
+    const reviewer = () => createUser({ id: REVIEWER_ID, scopeIds: [SCOPES.REVIEW_TTA_REQUESTS] });
+    const cor = () => createUser({ id: COR_ID, scopeIds: [SCOPES.APPROVE_TTA_REQUESTS] });
+    const admin = () => createUser({ id: 9, admin: true });
+
+    it('can still be read by the creator and by anyone who can read the region', () => {
+      expect(new TtaRequest(creator(), 1, declined).canGet()).toBe(true);
+      expect(new TtaRequest(createUser({ id: 7, read: true }), 1, declined).canGet()).toBe(true);
+    });
+
+    it.each([
+      ['the creator', creator],
+      ['the reviewer', reviewer],
+      ['the COR', cor],
+      ['an admin', admin],
+    ])('is locked against %s', (_label, user) => {
+      const policy = new TtaRequest(user(), 1, declined);
+      expect(policy.canUpdate()).toBe(false);
+      expect(policy.canSubmit()).toBe(false);
+      expect(policy.canReviewerEdit()).toBe(false);
+      expect(policy.canReview()).toBe(false);
       expect(policy.canApprove()).toBe(false);
     });
   });

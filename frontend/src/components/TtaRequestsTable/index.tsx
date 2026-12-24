@@ -71,6 +71,11 @@ interface TtaRequestsTableProps {
   extraMenuItems?: TtaRequestsTableMenuItem[];
   /** shown between the title and the table, such as an alert about the selection */
   aboveTable?: React.ReactNode;
+  /**
+   * controls that change which rows are listed, such as a filter; shown below the title even
+   * when no rows are left to list, so the user can change them back
+   */
+  headerControls?: React.ReactNode;
 }
 
 /**
@@ -96,6 +101,7 @@ export default function TtaRequestsTable({
   setCheckboxes = noop,
   extraMenuItems = NO_MENU_ITEMS,
   aboveTable = null,
+  headerControls = null,
 }: TtaRequestsTableProps): React.ReactElement {
   const [tableData, setTableData] = useState<TtaRequestsTableRow[]>(rows);
   const [rowsToDisplay, setRowsToDisplay] = useState<TtaRequestsTableRow[]>([]);
@@ -217,9 +223,13 @@ export default function TtaRequestsTable({
     >
       {/* a failed fetch isn't an empty list, so it doesn't claim there's nothing to do */}
       {error ? null : isEmpty ? (
-        emptyState
+        <>
+          {headerControls}
+          {emptyState}
+        </>
       ) : (
         <>
+          {headerControls}
           {enableCheckboxes && (
             <div className="ttahub-tta-requests-table__selection display-flex flex-align-center padding-left-2 padding-right-3 padding-y-2">
               <Checkbox

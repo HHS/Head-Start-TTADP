@@ -19,7 +19,10 @@ import UserContext from '../../UserContext';
 import AddTtaRequestButton from '../AddTtaRequestButton';
 import VanillaModal from '../VanillaModal';
 import { RECIPIENT_COLUMN, recipientCell, stateCodes } from './cells';
-import TtaRequestsTable, { type TtaRequestsTableCheckboxes, type TtaRequestsTableRow } from './index';
+import TtaRequestsTable, {
+  type TtaRequestsTableCheckboxes,
+  type TtaRequestsTableRow,
+} from './index';
 import ttaRequestStatusLabel from './statusLabel';
 import type { TtaRequestListItem, TtaRequestListResponse } from './types';
 

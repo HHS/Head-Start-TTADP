@@ -1,4 +1,4 @@
-@use '../../../../colors.scss' as *;
+@use "../../../../colors.scss" as *;
 
 $print-space-1: 0.25rem;
 $print-space-2: 0.5rem;
@@ -32,8 +32,8 @@ $print-value-line-height: 1.45;
 }
 
 .view-standard-goals-print-container h4,
-.view-standard-goals-print-container [data-testid='read-only-label'] {
-  font-family: 'Source Sans Pro Web', 'Helvetica Neue', Helvetica, Roboto, Arial, sans-serif;
+.view-standard-goals-print-container [data-testid="read-only-label"] {
+  font-family: "Source Sans Pro Web", "Helvetica Neue", Helvetica, Roboto, Arial, sans-serif;
   font-size: $print-small-heading-size;
   font-size: $print-small-heading-size-rem;
   font-weight: 700;
@@ -68,7 +68,7 @@ $print-value-line-height: 1.45;
   .objective-details-section .usa-list li {
     margin-bottom: $print-space-1;
   }
-  
+
   .resource-sections-container {
     ul {
       margin-bottom: 0;
@@ -89,7 +89,7 @@ $print-value-line-height: 1.45;
     .resource-link-wrapper li a.resource-url-link {
       text-decoration: underline;
     }
-    
+
     ul + ul {
       margin-top: 0;
     }
@@ -157,7 +157,13 @@ $print-value-line-height: 1.45;
 
   .view-standard-goals-print-container h3 {
     font-size: $print-subheading-size;
-    font-family: Merriweather Web, Georgia, Cambria, Times New Roman, Times, serif;
+    font-family:
+      Merriweather Web,
+      Georgia,
+      Cambria,
+      Times New Roman,
+      Times,
+      serif;
   }
 
   .view-standard-goals-print-container h4 {
@@ -167,7 +173,7 @@ $print-value-line-height: 1.45;
   }
 
   // Goal details uses read-only labels where Approved Report uses section rows.
-  .view-standard-goals-print-container [data-testid='read-only-label'] {
+  .view-standard-goals-print-container [data-testid="read-only-label"] {
     font-size: $print-body-size;
   }
 
@@ -191,11 +197,11 @@ $print-value-line-height: 1.45;
     padding-left: $print-space-3;
   }
 
-  .recipient-goal-print-accent [data-testid='read-only-label'] {
+  .recipient-goal-print-accent [data-testid="read-only-label"] {
     margin-bottom: $print-space-1;
   }
 
-  .recipient-goal-print-accent [data-testid='read-only-value'] {
+  .recipient-goal-print-accent [data-testid="read-only-value"] {
     margin-top: 0;
     margin-bottom: $print-space-4;
     font-size: $print-recipient-goal-size;
@@ -204,12 +210,12 @@ $print-value-line-height: 1.45;
     line-height: $print-recipient-goal-line-height-rem;
   }
 
-  .recipient-goal-print-accent [data-testid='read-only-value'] p {
+  .recipient-goal-print-accent [data-testid="read-only-value"] p {
     margin-top: 0;
     margin-bottom: $print-space-4;
   }
 
-  .recipient-goal-print-accent [data-testid='read-only-value'] p:last-child {
+  .recipient-goal-print-accent [data-testid="read-only-value"] p:last-child {
     margin-bottom: 0;
   }
 
@@ -244,13 +250,13 @@ $print-value-line-height: 1.45;
     border-left-color: transparent;
   }
 
-  .goal-history-content [data-testid='read-only-label'] {
+  .goal-history-content [data-testid="read-only-label"] {
     margin-top: $print-space-2;
     margin-bottom: $print-space-1;
     line-height: $print-label-line-height;
   }
 
-  .goal-history-content [data-testid='read-only-value'] {
+  .goal-history-content [data-testid="read-only-value"] {
     margin-top: 0;
     margin-bottom: $print-space-2;
     line-height: $print-value-line-height;
@@ -310,5 +316,3 @@ $print-value-line-height: 1.45;
     margin-bottom: $print-space-1;
   }
 }
-
-

@@ -7,6 +7,7 @@ export const STATUS_LABELS = {
   PENDING_CHANGES: 'Pending changes',
   NEEDS_ACTION: 'Needs action',
   APPROVED: 'Approved',
+  DECLINED: 'Declined',
 };
 
 /** what the label needs to know about a request */
@@ -69,6 +70,8 @@ export default function ttaRequestStatusLabel(
     }
     case TTA_REQUEST_STATUSES.APPROVED:
       return label(STATUS_LABELS.APPROVED);
+    case TTA_REQUEST_STATUSES.DECLINED:
+      return label(STATUS_LABELS.DECLINED);
     default:
       return label(request.status);
   }

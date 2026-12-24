@@ -1,9 +1,9 @@
 get:
   tags:
     - tta request
-  summary: List approved TTA requests for a recipient
+  summary: List resolved TTA requests for a recipient
   description: >-
-    The recipient's requests the COR has approved in the region, with their assigned staff. Newest approval first.
+    The recipient's requests in the region that were approved by their COR or declined by their reviewer or COR, with their assigned staff. Most recently resolved first, by approvedAt or declinedAt.
   parameters:
     - name: regionId
       in: path
@@ -17,7 +17,7 @@ get:
         type: integer
   responses:
     '200':
-      description: The approved TTA requests
+      description: The resolved TTA requests
       content:
         application/json:
           schema:

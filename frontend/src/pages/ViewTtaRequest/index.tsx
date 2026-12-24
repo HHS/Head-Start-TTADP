@@ -1,6 +1,6 @@
 import {
-  APPROVER_STATUSES,
   TTA_REQUEST_NOTE_ACTIONS,
+  TTA_REQUEST_REVIEW_STATUSES,
   TTA_REQUEST_STATUSES,
   TTA_REQUEST_STEPS,
 } from '@ttahub/common';
@@ -38,8 +38,9 @@ interface ViewTtaRequestProps {
 /**
  * A submitted TTA request, read only, with every note left on it. The reviewer reviews it
  * here once it has been submitted to them: they can edit its details in place, assign staff
- * to it, and send it back to its creator or on to a COR for approval. A primary or backup COR
- * in its region then approves it, which creates its goals, or sends it back to the reviewer.
+ * to it, and send it back to its creator, on to a COR for approval, or decline it. A primary or
+ * backup COR in its region then approves it, which creates its goals, sends it back to the
+ * reviewer, or declines it.
  */
 export default function ViewTtaRequest({
   backLinkTo = '/tta-requests',
@@ -101,9 +102,11 @@ export default function ViewTtaRequest({
     );
   }
 
-  // it is only finished, and so worth sharing or printing, once its COR has approved it
+  // it is only finished, and so worth sharing or printing, once its COR has approved it or it
+  // has been declined
   const approver = ttaRequest.approvers?.[0];
-  const isApproved = approver?.status === APPROVER_STATUSES.APPROVED;
+  const isApproved = approver?.status === TTA_REQUEST_REVIEW_STATUSES.APPROVED;
+  const isDeclined = ttaRequest.status === TTA_REQUEST_STATUSES.DECLINED;
   // the COR's approval is the last thing recorded in the request's history
   const approvedAt = isApproved
     ? [...(ttaRequest.notes ?? [])]
@@ -116,6 +119,15 @@ export default function ViewTtaRequest({
     : null;
   const userName = (stepUser?: { name: string; fullName?: string } | null) =>
     stepUser?.fullName ?? stepUser?.name;
+  // a request its reviewer declined has no approver, even one it was sent to before the COR
+  // sent it back; only the COR declining it makes them its approver
+  const declinedByCor = isDeclined && approver?.status === TTA_REQUEST_REVIEW_STATUSES.DECLINED;
+  let approverLabel: string | null = null;
+  if (isDeclined) {
+    approverLabel = declinedByCor ? userName(approver?.user) : 'N/A';
+  } else if (approver) {
+    approverLabel = userName(approver.user);
+  }
 
   return (
     <div className="maxw-widescreen">
@@ -123,7 +135,7 @@ export default function ViewTtaRequest({
         <title>TTA Request {displayId}</title>
       </Helmet>
       <BackLink to={backLinkTo}>Back to TTA Requests</BackLink>
-      {isApproved && <ApprovedReportSpecialButtons />}
+      {(isApproved || isDeclined) && <ApprovedReportSpecialButtons />}
       <Container className="ttahub-activity-report-view margin-top-2">
         <h1 className="landing">TTA Request {displayId}</h1>
         <div className="ttahub-activity-report-view-creator-data margin-bottom-4">
@@ -133,9 +145,9 @@ export default function ViewTtaRequest({
           <p>
             <strong>Reviewer:</strong> {userName(ttaRequest.reviewer)}
           </p>
-          {approver && (
+          {approverLabel && (
             <p>
-              <strong>Approver:</strong> {userName(approver.user)}
+              <strong>Approver:</strong> {approverLabel}
             </p>
           )}
           <p className="no-print">
@@ -149,6 +161,11 @@ export default function ViewTtaRequest({
           {approvedAt && (
             <p>
               <strong>Date approved:</strong> {formatDate(approvedAt)}
+            </p>
+          )}
+          {isDeclined && ttaRequest.declinedAt && (
+            <p>
+              <strong>Date declined:</strong> {formatDate(ttaRequest.declinedAt)}
             </p>
           )}
         </div>

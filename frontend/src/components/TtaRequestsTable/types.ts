@@ -8,6 +8,8 @@ export interface TtaRequestListItem {
   createdAt: string;
   submittedAt: string | null;
   approvedAt: string | null;
+  /** when the reviewer or COR declined the request; a resolved request has this or approvedAt */
+  declinedAt?: string | null;
   creator: { id: number; name: string };
   reviewer: { id: number; name: string } | null;
   recipient: { id: number; name: string } | null;

@@ -184,6 +184,7 @@ const TTA_REQUEST_STATUSES = {
   NEEDS_ACTION: 'needs_action',
   AWAITING_APPROVAL: 'awaiting_approval',
   APPROVED: 'approved',
+  DECLINED: 'declined',
 };
 
 exports.TTA_REQUEST_STATUSES = TTA_REQUEST_STATUSES;
@@ -203,9 +204,20 @@ const TTA_REQUEST_NOTE_ACTIONS = {
   NEEDS_ACTION: 'needs_action',
   SENT_FOR_APPROVAL: 'sent_for_approval',
   APPROVED: 'approved',
+  DECLINED: 'declined',
 };
 
 exports.TTA_REQUEST_NOTE_ACTIONS = TTA_REQUEST_NOTE_ACTIONS;
+
+// where the reviewer or approving COR on a request stands: they can send it back for changes,
+// send it on or approve it, or decline it, which ends it. A null status is pending.
+const TTA_REQUEST_REVIEW_STATUSES = {
+  NEEDS_ACTION: 'needs_action',
+  APPROVED: 'approved',
+  DECLINED: 'declined',
+};
+
+exports.TTA_REQUEST_REVIEW_STATUSES = TTA_REQUEST_REVIEW_STATUSES;
 
 // the most staff the reviewer can assign to a request
 const TTA_REQUEST_MAX_ASSIGNED_STAFF = 5;

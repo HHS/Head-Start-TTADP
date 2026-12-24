@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
-/** the TTA requests table with this title, Active or Approved */
+/** the TTA requests table with this title, Active or Resolved */
 export const requestsTable = (page: Page, title: string): Locator =>
   page
     .locator('.ttahub-tta-requests-table')

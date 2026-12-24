@@ -485,6 +485,7 @@ components:
             - needs_action
             - awaiting_approval
             - approved
+            - declined
         createdAt:
           type: string
           format: date-time
@@ -493,6 +494,10 @@ components:
           format: date-time
           nullable: true
         approvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        declinedAt:
           type: string
           format: date-time
           nullable: true
@@ -568,6 +573,7 @@ components:
                 enum:
                   - needs_action
                   - approved
+                  - declined
                   - null
               user:
                 type: object
@@ -594,6 +600,7 @@ components:
             - needs_action
             - awaiting_approval
             - approved
+            - declined
         userId:
           type: integer
         lastUpdatedById:
@@ -626,6 +633,10 @@ components:
           format: date-time
           nullable: true
         approvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        declinedAt:
           type: string
           format: date-time
           nullable: true
@@ -735,6 +746,7 @@ components:
                 enum:
                   - needs_action
                   - approved
+                  - declined
               user:
                 $ref: '#/components/schemas/ttaRequestUser'
         notes:
@@ -760,6 +772,7 @@ components:
                   - needs_action
                   - sent_for_approval
                   - approved
+                  - declined
               note:
                 type: string
                 nullable: true

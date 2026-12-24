@@ -1,5 +1,5 @@
 const { Model } = require('sequelize');
-const { APPROVER_STATUSES } = require('@ttahub/common');
+const { TTA_REQUEST_REVIEW_STATUSES } = require('@ttahub/common');
 
 /**
  * The reviewer a TTA request was submitted to, and where they stand. A null status is pending.
@@ -47,7 +47,7 @@ export default (sequelize, DataTypes) => {
       },
       status: {
         allowNull: true,
-        type: DataTypes.ENUM(Object.values(APPROVER_STATUSES)),
+        type: DataTypes.ENUM(Object.values(TTA_REQUEST_REVIEW_STATUSES)),
       },
     },
     {

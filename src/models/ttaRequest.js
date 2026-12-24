@@ -143,6 +143,10 @@ export default (sequelize, DataTypes) => {
         type: DataTypes.DATE,
         allowNull: true,
       },
+      declinedAt: {
+        type: DataTypes.DATE,
+        allowNull: true,
+      },
       displayId: {
         type: DataTypes.VIRTUAL,
         get() {

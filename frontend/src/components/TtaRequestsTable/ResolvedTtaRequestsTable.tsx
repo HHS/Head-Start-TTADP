@@ -1,15 +1,18 @@
+import { Dropdown, Label } from '@trussworks/react-uswds';
+import { TTA_REQUEST_STATUSES } from '@ttahub/common';
 import moment from 'moment';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { DATE_DISPLAY_FORMAT } from '../../Constants';
 import {
-  getApprovedTtaRequests,
-  getApprovedTtaRequestsByRecipient,
+  getResolvedTtaRequests,
+  getResolvedTtaRequestsByRecipient,
 } from '../../fetchers/ttaRequests';
 import useFetch from '../../hooks/useFetch';
 import type { WidgetSortConfig } from '../../hooks/useWidgetSorting';
 import { ttaRequestViewPath } from '../../pages/TtaRequestForm/constants';
 import { RECIPIENT_COLUMN, recipientCell, stateCodes } from './cells';
 import TtaRequestsTable, { type TtaRequestsTableRow } from './index';
+import { STATUS_LABELS } from './statusLabel';
 import type { TtaRequestListItem, TtaRequestListResponse } from './types';
 
 const NO_REQUESTS: TtaRequestListResponse = { count: 0, rows: [] };
@@ -17,32 +20,52 @@ const NO_REQUESTS: TtaRequestListResponse = { count: 0, rows: [] };
 // a value a request doesn't have is left blank, which the table shows as a dash
 const BLANK = '';
 
-const EXPORT_FILE_NAME = 'approved-tta-requests.csv';
-
-const EMPTY_STATE = (
-  <p className="font-serif-md margin-0 padding-10 text-bold text-center">
-    You have no approved TTA requests.
-  </p>
-);
+const EXPORT_FILE_NAME = 'resolved-tta-requests.csv';
 
 export const COLUMNS = {
   REQUEST_ID: 'Request ID',
   RECIPIENT: RECIPIENT_COLUMN,
   REGION: 'Region',
-  APPROVED_DATE: 'Approved date',
+  DATE: 'Date',
   CREATOR: 'Creator',
   ASSIGNED_STAFF: 'Assigned staff',
   GOAL: 'Goal',
   STATE: 'State',
+  STATUS: 'Status',
 };
 
-// "Request ID" is rendered by the table as the first column, so it isn't in `headers`.
-const HEADERS = [COLUMNS.APPROVED_DATE, COLUMNS.CREATOR, COLUMNS.ASSIGNED_STAFF, COLUMNS.GOAL];
+/** the status filter's choices: every resolved request, or only those with one outcome */
+export const STATUS_FILTER_ALL = 'all';
+
+const STATUS_FILTER_OPTIONS = [
+  { value: STATUS_FILTER_ALL, label: 'All' },
+  { value: TTA_REQUEST_STATUSES.APPROVED, label: STATUS_LABELS.APPROVED },
+  { value: TTA_REQUEST_STATUSES.DECLINED, label: STATUS_LABELS.DECLINED },
+];
+
+// "Request ID" is rendered by the table as the first column, so it isn't in `headers`. The
+// status is last, where the table freezes it as it scrolls, as on the active table.
+const HEADERS = [
+  COLUMNS.DATE,
+  COLUMNS.CREATOR,
+  COLUMNS.ASSIGNED_STAFF,
+  COLUMNS.GOAL,
+  COLUMNS.STATUS,
+];
 
 // across recipients the table has to say which recipient, region and state each request is for
-const HEADERS_WITH_RECIPIENT = [COLUMNS.RECIPIENT, COLUMNS.REGION, ...HEADERS, COLUMNS.STATE];
+const HEADERS_WITH_RECIPIENT = [
+  COLUMNS.RECIPIENT,
+  COLUMNS.REGION,
+  COLUMNS.DATE,
+  COLUMNS.CREATOR,
+  COLUMNS.ASSIGNED_STAFF,
+  COLUMNS.GOAL,
+  COLUMNS.STATE,
+  COLUMNS.STATUS,
+];
 
-const STRING_SORT_COLUMNS = [COLUMNS.CREATOR, COLUMNS.ASSIGNED_STAFF, COLUMNS.GOAL];
+const STRING_SORT_COLUMNS = [COLUMNS.CREATOR, COLUMNS.ASSIGNED_STAFF, COLUMNS.GOAL, COLUMNS.STATUS];
 
 // Region is left off every sort list so it sorts numerically rather than as text
 const STRING_SORT_COLUMNS_WITH_RECIPIENT = [
@@ -51,16 +74,25 @@ const STRING_SORT_COLUMNS_WITH_RECIPIENT = [
   ...STRING_SORT_COLUMNS,
 ];
 
-const DATE_SORT_COLUMNS = [COLUMNS.APPROVED_DATE];
+const DATE_SORT_COLUMNS = [COLUMNS.DATE];
 
 const DEFAULT_SORT_CONFIG: WidgetSortConfig = {
-  sortBy: COLUMNS.APPROVED_DATE,
+  sortBy: COLUMNS.DATE,
   direction: 'desc',
   activePage: 1,
   offset: 0,
 };
 
-/** an approved request can't be changed, so its id always opens it read only */
+const statusLabel = (status: string) =>
+  status === TTA_REQUEST_STATUSES.DECLINED ? STATUS_LABELS.DECLINED : STATUS_LABELS.APPROVED;
+
+// the date the request reached its outcome: when it was approved, or when it was declined
+const resolvedDate = (request: TtaRequestListItem) => {
+  const date = request.approvedAt ?? request.declinedAt;
+  return date ? moment(date).format(DATE_DISPLAY_FORMAT) : BLANK;
+};
+
+/** a resolved request can't be changed, so its id always opens it read only */
 const toTableRow = (
   request: TtaRequestListItem,
   viewUrl: (requestId: number) => string,
@@ -76,10 +108,7 @@ const toTableRow = (
     ...(showRecipientColumns
       ? [recipientCell(request), { title: COLUMNS.REGION, value: String(request.regionId) }]
       : []),
-    {
-      title: COLUMNS.APPROVED_DATE,
-      value: request.approvedAt ? moment(request.approvedAt).format(DATE_DISPLAY_FORMAT) : BLANK,
-    },
+    { title: COLUMNS.DATE, value: resolvedDate(request) },
     { title: COLUMNS.CREATOR, value: request.creator.name },
     {
       title: COLUMNS.ASSIGNED_STAFF,
@@ -88,10 +117,11 @@ const toTableRow = (
     // the goal's category, since a goal template's full name is too long for the table
     { title: COLUMNS.GOAL, value: request.goalTemplate?.standard ?? BLANK },
     ...(showRecipientColumns ? [{ title: COLUMNS.STATE, value: stateCodes(request) }] : []),
+    { title: COLUMNS.STATUS, value: statusLabel(request.status) },
   ],
 });
 
-interface ApprovedTtaRequestsTableProps {
+interface ResolvedTtaRequestsTableProps {
   /** the recipient record this table is being viewed from, if any */
   recipientId?: string | number;
   regionId?: string | number;
@@ -105,13 +135,16 @@ interface ApprovedTtaRequestsTableProps {
 
 const NO_FILTERS = [];
 
-export default function ApprovedTtaRequestsTable({
+/** the requests that have reached an outcome: approved by their COR, or declined */
+export default function ResolvedTtaRequestsTable({
   recipientId,
   regionId,
   showRecipientColumns = false,
   filters = NO_FILTERS,
   refreshKey = 0,
-}: ApprovedTtaRequestsTableProps): React.ReactElement {
+}: ResolvedTtaRequestsTableProps): React.ReactElement {
+  const [statusFilter, setStatusFilter] = useState(STATUS_FILTER_ALL);
+
   // where a request lives depends on whether this table spans regions or one recipient
   const requestRoot = showRecipientColumns
     ? '/tta-requests'
@@ -125,8 +158,8 @@ export default function ApprovedTtaRequestsTable({
   const fetcher = useCallback(
     (): Promise<TtaRequestListResponse> =>
       showRecipientColumns
-        ? getApprovedTtaRequests(filters)
-        : getApprovedTtaRequestsByRecipient(regionId, recipientId),
+        ? getResolvedTtaRequests(filters)
+        : getResolvedTtaRequestsByRecipient(regionId, recipientId),
     [filters, recipientId, regionId, showRecipientColumns]
   );
 
@@ -134,23 +167,60 @@ export default function ApprovedTtaRequestsTable({
     NO_REQUESTS,
     fetcher,
     [filters, recipientId, regionId, showRecipientColumns, refreshKey],
-    'Unable to load approved TTA requests.'
+    'Unable to load resolved TTA requests.'
   );
 
+  // every resolved request is already fetched, so the status filter is applied here
   const rows = useMemo(
     () =>
-      (data || NO_REQUESTS).rows.map((request) =>
-        toTableRow(request, viewUrl, showRecipientColumns)
-      ),
-    [data, viewUrl, showRecipientColumns]
+      (data || NO_REQUESTS).rows
+        .filter(({ status }) => statusFilter === STATUS_FILTER_ALL || status === statusFilter)
+        .map((request) => toTableRow(request, viewUrl, showRecipientColumns)),
+    [data, statusFilter, viewUrl, showRecipientColumns]
+  );
+
+  const filterId = showRecipientColumns
+    ? 'all-resolved-tta-requests-status-filter'
+    : 'resolved-tta-requests-status-filter';
+
+  const statusFilterControl = (
+    <div className="display-flex flex-align-center flex-gap-1 padding-x-3 padding-bottom-2">
+      <Label htmlFor={filterId} className="margin-top-0">
+        Status
+      </Label>
+      <Dropdown
+        id={filterId}
+        name={filterId}
+        className="margin-top-0 width-card"
+        value={statusFilter}
+        onChange={(event: React.ChangeEvent<HTMLSelectElement>) =>
+          setStatusFilter(event.target.value)
+        }
+      >
+        {STATUS_FILTER_OPTIONS.map(({ value, label }) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </Dropdown>
+    </div>
+  );
+
+  const filteredLabel = STATUS_FILTER_OPTIONS.find(({ value }) => value === statusFilter)?.label;
+  const emptyState = (
+    <p className="font-serif-md margin-0 padding-10 text-bold text-center">
+      {statusFilter === STATUS_FILTER_ALL
+        ? 'You have no resolved TTA requests.'
+        : `You have no ${filteredLabel?.toLowerCase()} TTA requests.`}
+    </p>
   );
 
   return (
     <TtaRequestsTable
-      title="Approved TTA requests"
+      title="Resolved TTA requests"
       // see the note on the active table about why these keys differ per page
       sortStorageKey={
-        showRecipientColumns ? 'all-approved-tta-requests-table' : 'approved-tta-requests-table'
+        showRecipientColumns ? 'all-resolved-tta-requests-table' : 'resolved-tta-requests-table'
       }
       exportFileName={EXPORT_FILE_NAME}
       firstHeading={COLUMNS.REQUEST_ID}
@@ -163,7 +233,9 @@ export default function ApprovedTtaRequestsTable({
       rows={rows}
       loading={loading}
       error={error}
-      emptyState={EMPTY_STATE}
+      emptyState={emptyState}
+      stickyLastDataColumn
+      headerControls={statusFilterControl}
     />
   );
 }
