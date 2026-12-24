@@ -1,7 +1,7 @@
 import { faTimesCircle } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { Button, Checkbox } from '@trussworks/react-uswds';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import colors from '../../colors';
 import useWidgetPaging from '../../hooks/useWidgetPaging';
 import type { WidgetSortConfig } from '../../hooks/useWidgetSorting';
@@ -76,6 +76,7 @@ interface TtaRequestsTableProps {
    * when no rows are left to list, so the user can change them back
    */
   headerControls?: React.ReactNode;
+  paginationResetKey?: string;
 }
 
 /**
@@ -102,12 +103,14 @@ export default function TtaRequestsTable({
   extraMenuItems = NO_MENU_ITEMS,
   aboveTable = null,
   headerControls = null,
+  paginationResetKey,
 }: TtaRequestsTableProps): React.ReactElement {
   const [tableData, setTableData] = useState<TtaRequestsTableRow[]>(rows);
   const [rowsToDisplay, setRowsToDisplay] = useState<TtaRequestsTableRow[]>([]);
   const [pageSize, setPageSize] = useState<number | 'all'>(PER_PAGE);
   const [resetPagination, setResetPagination] = useState(false);
   const [sortNeeded, setSortNeeded] = useState(true);
+  const previousPaginationResetKey = useRef(paginationResetKey);
 
   const isEmpty = tableData.length === 0;
   // "all" shows everything on a single page, so the page is as long as the table
@@ -138,6 +141,13 @@ export default function TtaRequestsTable({
     setTableData(rows);
     setSortNeeded(true);
   }, [rows]);
+
+  useEffect(() => {
+    if (previousPaginationResetKey.current !== paginationResetKey) {
+      previousPaginationResetKey.current = paginationResetKey;
+      setResetPagination(true);
+    }
+  }, [paginationResetKey]);
 
   // rows only get sorted on request, so the active sort is applied to new rows here
   useEffect(() => {

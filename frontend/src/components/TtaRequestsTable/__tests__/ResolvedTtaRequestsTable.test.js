@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import fetchMock from 'fetch-mock';
 import React from 'react';
@@ -252,6 +252,47 @@ describe('ResolvedTtaRequestsTable', () => {
 
     await userEvent.selectOptions(filter, 'all');
     expect(rowRequestIds()).toEqual(['R14-REQ-102', 'R14-REQ-101']);
+  });
+
+  it.each([
+    ['on a recipient record', { recipientId: RECIPIENT_ID, regionId: REGION_ID }, RECIPIENT_URL],
+    ['across recipients', { showRecipientColumns: true, filters: [] }, ALL_REGIONS_URL],
+  ])('returns to the first page when filtering %s', async (_label, props, url) => {
+    const approved = Array.from({ length: 11 }, (_, index) => approvedOn(index + 1));
+    fetchMock.get(url, listOf([...approved, DECLINED]));
+    renderTable(props);
+    await screen.findByRole('link', { name: DECLINED.displayId });
+
+    await userEvent.click(screen.getByRole('button', { name: /page 2/i }));
+    expect(screen.queryByRole('link', { name: DECLINED.displayId })).toBeNull();
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'declined');
+    expect(await screen.findByRole('link', { name: DECLINED.displayId })).toBeVisible();
+    expect(rowRequestIds()).toEqual([DECLINED.displayId]);
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'all');
+    await screen.findByRole('button', { name: /page 2/i });
+    await userEvent.click(screen.getByRole('button', { name: /page 2/i }));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'approved');
+    expect(await screen.findByRole('link', { name: 'R14-REQ-111' })).toBeVisible();
+    expect(rowRequestIds()).toHaveLength(10);
+  });
+
+  it('resets the page when the selected status has no requests', async () => {
+    const approved = Array.from({ length: 11 }, (_, index) => approvedOn(index + 1));
+    fetchMock.get(RECIPIENT_URL, listOf(approved));
+    renderTable();
+    await screen.findByRole('link', { name: 'R14-REQ-111' });
+
+    await userEvent.click(screen.getByRole('button', { name: /page 2/i }));
+    const storageKey = '-resolved-tta-requests-table-sorting';
+    expect(JSON.parse(window.sessionStorage.getItem(storageKey)).activePage).toBe(2);
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'declined');
+    expect(await screen.findByText('You have no declined TTA requests.')).toBeVisible();
+    await waitFor(() => {
+      expect(JSON.parse(window.sessionStorage.getItem(storageKey)).activePage).toBe(1);
+    });
   });
 
   it('keeps the status filter when no requests have that status', async () => {

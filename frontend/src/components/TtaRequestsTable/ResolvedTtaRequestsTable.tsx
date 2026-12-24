@@ -236,6 +236,7 @@ export default function ResolvedTtaRequestsTable({
       emptyState={emptyState}
       stickyLastDataColumn
       headerControls={statusFilterControl}
+      paginationResetKey={statusFilter}
     />
   );
 }
