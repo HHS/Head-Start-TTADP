@@ -80,7 +80,7 @@ export default function TtaRequestSubmittedAlert({
           You approved request {link} on {message.time}.
         </>
       )}
-      {message.status === 'declined' && (
+      {message.status === TTA_REQUEST_STATUSES.DECLINED && (
         <>
           You declined request {link} on {message.time}.
         </>

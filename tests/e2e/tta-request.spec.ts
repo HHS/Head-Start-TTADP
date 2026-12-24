@@ -101,6 +101,8 @@ async function requestRecipientId(request: Parameters<typeof query>[0], id: numb
 
 const DATE = /^\d{2}\/\d{2}\/\d{4}$/;
 
+const DECLINE_HEADING = 'Are you sure you want to decline this request?';
+
 /**
  * A request the creator has submitted to the reviewer through the API, for the decline tests,
  * which start from the review. Its grant has no monitoring report, so it takes a goal without
@@ -804,13 +806,12 @@ test.describe('TTA request review', () => {
         await page.getByLabel('Choose review status').selectOption('declined');
         await page.getByRole('button', { name: 'Submit', exact: true }).click();
 
-        const modal = page.getByRole('dialog', {
-          name: 'Are you sure you want to decline this request?',
-        });
-        await expect(modal).toBeVisible();
+        const modal = page.getByRole('dialog', { name: DECLINE_HEADING });
+        // the USWDS dialog wrapper has no size of its own, so its heading is what shows
+        await expect(modal.getByRole('heading', { name: DECLINE_HEADING })).toBeVisible();
         await modal.getByRole('button', { name: 'Cancel' }).click();
 
-        await expect(modal).toBeHidden();
+        await expect(modal.getByRole('heading', { name: DECLINE_HEADING })).toBeHidden();
         await expect(page.getByLabel('Choose review status')).toHaveValue('');
       });
 
@@ -819,15 +820,13 @@ test.describe('TTA request review', () => {
         await page.getByLabel('Add TTAC or Manager notes').fill('Duplicate request');
         await page.getByRole('button', { name: 'Submit', exact: true }).click();
 
-        const modal = page.getByRole('dialog', {
-          name: 'Are you sure you want to decline this request?',
-        });
+        const modal = page.getByRole('dialog', { name: DECLINE_HEADING });
         await expect(modal).toContainText(
           'You won’t be able to edit this request and it will be moved to the Resolved TTA requests table.'
         );
         await modal.getByRole('button', { name: 'Decline', exact: true }).click();
 
-        await expect(page).toHaveURL(/\/tta-requests$/);
+        await expect(page.getByRole('alert')).toContainText(`You declined request ${displayId} on`);
         await expect(requestRow(page, displayId)).toHaveCount(0);
         const resolvedCell = (column: string) =>
           requestCell(page, displayId, column, 'Resolved TTA requests');
@@ -889,13 +888,12 @@ test.describe('TTA request review', () => {
         await page.getByLabel('Choose approval status').selectOption('declined');
         await page.getByRole('button', { name: 'Submit', exact: true }).click();
 
-        const modal = page.getByRole('dialog', {
-          name: 'Are you sure you want to decline this request?',
-        });
-        await expect(modal).toBeVisible();
+        const modal = page.getByRole('dialog', { name: DECLINE_HEADING });
+        // the USWDS dialog wrapper has no size of its own, so its heading is what shows
+        await expect(modal.getByRole('heading', { name: DECLINE_HEADING })).toBeVisible();
         await modal.getByRole('button', { name: 'Cancel' }).click();
 
-        await expect(modal).toBeHidden();
+        await expect(modal.getByRole('heading', { name: DECLINE_HEADING })).toBeHidden();
         await expect(page.getByLabel('Choose approval status')).toHaveValue('');
       });
 
@@ -904,12 +902,10 @@ test.describe('TTA request review', () => {
         await page.getByLabel('Add COR notes').fill('Out of scope');
         await page.getByRole('button', { name: 'Submit', exact: true }).click();
 
-        const modal = page.getByRole('dialog', {
-          name: 'Are you sure you want to decline this request?',
-        });
+        const modal = page.getByRole('dialog', { name: DECLINE_HEADING });
         await modal.getByRole('button', { name: 'Decline', exact: true }).click();
 
-        await expect(page).toHaveURL(/\/tta-requests$/);
+        await expect(page.getByRole('alert')).toContainText(`You declined request ${displayId} on`);
         await expect(requestRow(page, displayId)).toHaveCount(0);
         const resolvedCell = (column: string) =>
           requestCell(page, displayId, column, 'Resolved TTA requests');
