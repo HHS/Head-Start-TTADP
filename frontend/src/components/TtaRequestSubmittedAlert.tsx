@@ -26,7 +26,7 @@ interface TtaRequestSubmittedAlertProps {
 
 /**
  * Says a TTA request was submitted, sent back to its creator or reviewer for changes, sent on
- * to the approving COR, or approved, on the page the form, review or approval returned the
+ * to the approving COR, approved, or declined, on the page the form, review or approval returned the
  * user to. They put the message in the location's state; it is
  * taken from there once, so it doesn't show again on a refresh or on coming back to the page.
  */
@@ -78,6 +78,11 @@ export default function TtaRequestSubmittedAlert({
       {message.status === TTA_REQUEST_STATUSES.APPROVED && (
         <>
           You approved request {link} on {message.time}.
+        </>
+      )}
+      {message.status === 'declined' && (
+        <>
+          You declined request {link} on {message.time}.
         </>
       )}
     </Alert>
