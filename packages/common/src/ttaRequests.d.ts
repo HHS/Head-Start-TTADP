@@ -28,11 +28,12 @@ export interface TtaRequestGrant {
 }
 
 /**
- * what the reviewer sends back: the staff they assign, and either needs action, which returns
- * the request to its creator, or approved, which sends it on to the approving COR
+ * what the reviewer sends back: the staff they assign, and needs action, which returns the
+ * request to its creator, approved, which sends it on to the approving COR, or declined, which
+ * ends it
  */
 export interface TtaRequestReviewPayload {
-  status: 'needs_action' | 'approved';
+  status: 'needs_action' | 'approved' | 'declined';
   note?: string | null;
   assignedStaffIds: number[];
   /** the approving COR, only when the status is approved */
@@ -41,10 +42,10 @@ export interface TtaRequestReviewPayload {
 
 /**
  * what the approving COR sends back: needs action, which returns the request to its reviewer,
- * or approved, which approves it and creates its goals
+ * approved, which approves it and creates its goals, or declined, which ends it
  */
 export interface TtaRequestApprovePayload {
-  status: 'needs_action' | 'approved';
+  status: 'needs_action' | 'approved' | 'declined';
   note?: string | null;
 }
 
@@ -69,7 +70,7 @@ export interface TtaRequestUser {
 export interface TtaRequestNoteData {
   id: number;
   step: 'creator' | 'reviewer' | 'approver';
-  action: 'submitted' | 'needs_action' | 'sent_for_approval' | 'approved';
+  action: 'submitted' | 'needs_action' | 'sent_for_approval' | 'approved' | 'declined';
   note: string | null;
   createdAt: string;
   user: TtaRequestUser | null;
@@ -82,7 +83,7 @@ export interface TtaRequestNoteData {
 interface TtaRequestStepUserData {
   id: number;
   userId: number;
-  status: 'needs_action' | 'approved' | null;
+  status: 'needs_action' | 'approved' | 'declined' | null;
   user: TtaRequestUser | null;
 }
 
@@ -111,6 +112,10 @@ export interface TtaRequestResponse {
   creator?: { id: number; name: string; fullName?: string };
   createdAt?: string;
   submittedAt?: string | null;
+  /** when the COR approved the request */
+  approvedAt?: string | null;
+  /** when the reviewer or COR declined the request */
+  declinedAt?: string | null;
   /** the request's history, oldest first */
   notes?: TtaRequestNoteData[];
   reviewers?: TtaRequestReviewerData[];

@@ -25,8 +25,8 @@ import {
   approveTtaRequest,
   batchApproveTtaRequests,
   createTtaRequest,
-  getApprovedTtaRequests,
-  getApprovedTtaRequestsByRecipient,
+  getResolvedTtaRequests,
+  getResolvedTtaRequestsByRecipient,
   getTtaRequest,
   getTtaRequestApprovers,
   getTtaRequestAssignableStaff,
@@ -175,7 +175,7 @@ describe('TTA request handlers', () => {
     });
   });
 
-  describe('getApprovedTtaRequests', () => {
+  describe('getResolvedTtaRequests', () => {
     const SCOPED = [{ regionId: [1] }];
     const LIST = { count: 0, rows: [] };
 
@@ -185,22 +185,22 @@ describe('TTA request handlers', () => {
       (filtersToScopes as jest.Mock).mockResolvedValue({ ttaRequest: SCOPED });
     });
 
-    it('lists the approved requests in the regions the user can read', async () => {
+    it('lists the resolved requests in the regions the user can read', async () => {
       (getTtaRequestsService as jest.Mock).mockResolvedValue(LIST);
-      await getApprovedTtaRequests(req as Request, res as Response);
+      await getResolvedTtaRequests(req as Request, res as Response);
       expect(setTtaRequestReadRegions).toHaveBeenCalledWith(req.query, CREATOR_ID);
-      expect(getTtaRequestsService).toHaveBeenCalledWith(SCOPED, CREATOR_ID, null, 'approved');
+      expect(getTtaRequestsService).toHaveBeenCalledWith(SCOPED, CREATOR_ID, null, 'resolved');
       expect(json).toHaveBeenCalledWith(LIST);
     });
 
     it('hands unexpected errors to handleErrors', async () => {
       (getTtaRequestsService as jest.Mock).mockRejectedValue(new Error('boom'));
-      await getApprovedTtaRequests(req as Request, res as Response);
+      await getResolvedTtaRequests(req as Request, res as Response);
       expect(handleErrors).toHaveBeenCalled();
     });
   });
 
-  describe('getApprovedTtaRequestsByRecipient', () => {
+  describe('getResolvedTtaRequestsByRecipient', () => {
     const SCOPED = [{ regionId: ['1'] }];
     const LIST = { count: 0, rows: [] };
 
@@ -209,23 +209,23 @@ describe('TTA request handlers', () => {
       (filtersToScopes as jest.Mock).mockResolvedValue({ ttaRequest: SCOPED });
     });
 
-    it("lists the recipient's approved requests in the region", async () => {
+    it("lists the recipient's resolved requests in the region", async () => {
       (getTtaRequestsService as jest.Mock).mockResolvedValue(LIST);
-      await getApprovedTtaRequestsByRecipient(req as Request, res as Response);
-      expect(getTtaRequestsService).toHaveBeenCalledWith(SCOPED, CREATOR_ID, 9, 'approved');
+      await getResolvedTtaRequestsByRecipient(req as Request, res as Response);
+      expect(getTtaRequestsService).toHaveBeenCalledWith(SCOPED, CREATOR_ID, 9, 'resolved');
       expect(json).toHaveBeenCalledWith(LIST);
     });
 
     it('returns 403 without read permission in the region', async () => {
       (userById as jest.Mock).mockResolvedValue(stranger);
-      await getApprovedTtaRequestsByRecipient(req as Request, res as Response);
+      await getResolvedTtaRequestsByRecipient(req as Request, res as Response);
       expect(sendStatus).toHaveBeenCalledWith(403);
       expect(getTtaRequestsService).not.toHaveBeenCalled();
     });
 
     it('hands unexpected errors to handleErrors', async () => {
       (getTtaRequestsService as jest.Mock).mockRejectedValue(new Error('boom'));
-      await getApprovedTtaRequestsByRecipient(req as Request, res as Response);
+      await getResolvedTtaRequestsByRecipient(req as Request, res as Response);
       expect(handleErrors).toHaveBeenCalled();
     });
   });
@@ -598,6 +598,26 @@ describe('TTA request handlers', () => {
       expect(json).toHaveBeenCalledWith(reviewed);
     });
 
+    it('declines the request', async () => {
+      req.body = { status: 'declined', note: 'Duplicate', assignedStaffIds: [] };
+      const existing = mockRequestModel(submitted);
+      const declined = { ...submitted, status: TTA_REQUEST_STATUSES.DECLINED };
+      (ttaRequestById as jest.Mock).mockResolvedValue(existing);
+      (reviewTtaRequestService as jest.Mock).mockResolvedValue(declined);
+      await reviewTtaRequest(req as Request, res as Response);
+      expect(reviewTtaRequestService).toHaveBeenCalledWith(existing, req.body, REVIEWER_ID);
+      expect(json).toHaveBeenCalledWith(declined);
+    });
+
+    it('returns 403 once the request has been declined', async () => {
+      (ttaRequestById as jest.Mock).mockResolvedValue(
+        mockRequestModel({ ...submitted, status: TTA_REQUEST_STATUSES.DECLINED })
+      );
+      await reviewTtaRequest(req as Request, res as Response);
+      expect(sendStatus).toHaveBeenCalledWith(403);
+      expect(reviewTtaRequestService).not.toHaveBeenCalled();
+    });
+
     it('inside the transaction wrapper, responds only once the review has committed', async () => {
       const reviewed = { ...submitted, status: TTA_REQUEST_STATUSES.NEEDS_ACTION };
       (ttaRequestById as jest.Mock).mockResolvedValue(mockRequestModel(submitted));
@@ -679,6 +699,26 @@ describe('TTA request handlers', () => {
       expect(lockTtaRequest).toHaveBeenCalledWith(1);
       expect(approveTtaRequestService).toHaveBeenCalledWith(existing, req.body, COR_ID);
       expect(json).toHaveBeenCalledWith(approved);
+    });
+
+    it('declines the request', async () => {
+      req.body = { status: 'declined', note: 'Out of scope' };
+      const existing = mockRequestModel(awaiting);
+      const declined = { ...awaiting, status: TTA_REQUEST_STATUSES.DECLINED };
+      (ttaRequestById as jest.Mock).mockResolvedValue(existing);
+      (approveTtaRequestService as jest.Mock).mockResolvedValue(declined);
+      await approveTtaRequest(req as Request, res as Response);
+      expect(approveTtaRequestService).toHaveBeenCalledWith(existing, req.body, COR_ID);
+      expect(json).toHaveBeenCalledWith(declined);
+    });
+
+    it('returns 403 once the request has been declined', async () => {
+      (ttaRequestById as jest.Mock).mockResolvedValue(
+        mockRequestModel({ ...awaiting, status: TTA_REQUEST_STATUSES.DECLINED })
+      );
+      await approveTtaRequest(req as Request, res as Response);
+      expect(sendStatus).toHaveBeenCalledWith(403);
+      expect(approveTtaRequestService).not.toHaveBeenCalled();
     });
 
     it('inside the transaction wrapper, responds only once the approval has committed', async () => {

@@ -19,6 +19,7 @@ const REVIEW_URL = '/api/tta-requests/14322/review';
 const APPROVE_URL = '/api/tta-requests/14322/approve';
 const STAFF_URL = '/api/tta-requests/region/14/assignable-staff';
 const APPROVERS_URL = '/api/tta-requests/region/14/approvers';
+const FEED_URL = 'begin:/api/feeds/item';
 
 const CREATOR = {
   id: 1,
@@ -59,6 +60,8 @@ const mockReviewerFetches = (request = SUBMITTED_REQUEST) => {
   fetchMock.get(URL, request);
   fetchMock.get(STAFF_URL, STAFF);
   fetchMock.get(APPROVERS_URL, APPROVERS);
+  // the review status guidance in the help drawer
+  fetchMock.get(FEED_URL, '');
 };
 
 const assignStaff = async (...names) => {
@@ -456,6 +459,71 @@ describe('ViewTtaRequest', () => {
     });
   });
 
+  describe('once the request has been declined', () => {
+    const CASEY = { id: 30, name: 'Casey COR', fullName: 'Casey COR, COR' };
+    const declinedByReviewer = {
+      ...SUBMITTED_REQUEST,
+      status: 'declined',
+      declinedAt: '2026-06-25T16:00:00.000Z',
+      reviewers: [{ id: 1, userId: REVIEWER.id, status: 'declined', user: REVIEWER }],
+      approvers: [],
+      notes: [
+        creatorSubmission(1, null),
+        {
+          id: 2,
+          step: 'reviewer',
+          action: 'declined',
+          note: 'Duplicate request',
+          createdAt: '2026-06-25T16:00:00.000Z',
+          user: REVIEWER,
+        },
+      ],
+    };
+
+    it('shows it read only, with when it was declined and no approver', async () => {
+      fetchMock.get(URL, declinedByReviewer);
+      renderView({}, CREATOR);
+
+      expect(await screen.findByText('Date declined:')).toBeVisible();
+      expect(screen.getByText('Date declined:').parentElement).toHaveTextContent(
+        'Date declined: 06/25/2026'
+      );
+      // declined during review, it never reached a COR
+      expect(screen.getByText('Approver:').parentElement).toHaveTextContent('Approver: N/A');
+      expect(screen.queryByText('Date approved:')).toBeNull();
+      expect(screen.getByText('TTA Request review - declined')).toBeVisible();
+      expect(screen.getByText('Duplicate request')).toBeVisible();
+
+      // it can't be changed, so there is no review, but it can be shared or printed
+      expect(screen.queryByLabelText(/choose review status/i)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Print to PDF' })).toBeVisible();
+    });
+
+    it('shows no approver when the reviewer declined it after the COR sent it back', async () => {
+      fetchMock.get(URL, {
+        ...declinedByReviewer,
+        approvers: [{ id: 1, userId: 30, status: 'needs_action', user: CASEY }],
+      });
+      renderView({}, CREATOR);
+
+      expect(await screen.findByText('Approver:')).toBeVisible();
+      expect(screen.getByText('Approver:').parentElement).toHaveTextContent('Approver: N/A');
+    });
+
+    it('names the COR who declined it as its approver', async () => {
+      fetchMock.get(URL, {
+        ...declinedByReviewer,
+        approvers: [{ id: 1, userId: 30, status: 'declined', user: CASEY }],
+      });
+      renderView({}, CREATOR);
+
+      expect(await screen.findByText('Approver:')).toBeVisible();
+      expect(screen.getByText('Approver:').parentElement).toHaveTextContent(
+        'Approver: Casey COR, COR'
+      );
+    });
+  });
+
   it('offers printing once the COR has approved the request', async () => {
     fetchMock.get(URL, {
       ...SUBMITTED_REQUEST,
@@ -494,7 +562,6 @@ describe('ViewTtaRequest', () => {
       mockReviewerFetches(REQUEST);
       fetchMock.get('/api/recipient/user/tta-requests', RECIPIENTS);
       fetchMock.get('begin:/api/goal-templates', [OTHER_GOAL]);
-      fetchMock.get('begin:/api/feeds/item', '');
       const history = renderView({}, REVIEWER);
       userEvent.click(await screen.findByRole('button', { name: 'Edit request' }));
       await screen.findByRole('checkbox', { name: `Select grant ${GRANT.name}` });
@@ -522,7 +589,6 @@ describe('ViewTtaRequest', () => {
         { id: 3, name: 'Sample Recipient Agency', grants: [GRANT] },
       ]);
       fetchMock.get('begin:/api/goal-templates', [OTHER_GOAL]);
-      fetchMock.get('begin:/api/feeds/item', '');
       renderView({}, REVIEWER);
 
       userEvent.click(await screen.findByRole('button', { name: 'Edit request' }));
@@ -548,7 +614,6 @@ describe('ViewTtaRequest', () => {
       mockReviewerFetches(REQUEST);
       fetchMock.get('/api/recipient/user/tta-requests', RECIPIENTS);
       fetchMock.get('begin:/api/goal-templates', [OTHER_GOAL]);
-      fetchMock.get('begin:/api/feeds/item', '');
       const history = renderView({}, REVIEWER);
 
       // the review first, then the details
@@ -626,7 +691,7 @@ describe('ViewTtaRequest', () => {
       within(status)
         .getAllByRole('option')
         .map((option) => option.textContent)
-    ).toEqual(['- Select -', 'Needs action', 'Send to COR for approval']);
+    ).toEqual(['- Select -', 'Needs action', 'Send to COR for approval', 'Declined']);
 
     // the reviewer can assign themselves
     await assignStaff('Jordan Sample, TTAC', 'Monica Geller, ECS');
@@ -648,6 +713,69 @@ describe('ViewTtaRequest', () => {
       displayId: 'R14-REQ-14322',
       status: 'needs_action',
     });
+  });
+
+  describe('when the reviewer declines the request', () => {
+    const DECLINE_HEADING = 'Are you sure you want to decline this request?';
+
+    it('asks them to confirm, then declines it', async () => {
+      mockReviewerFetches();
+      fetchMock.put(REVIEW_URL, { ...SUBMITTED_REQUEST, status: 'declined' });
+      const history = renderView({}, REVIEWER);
+
+      userEvent.selectOptions(await screen.findByLabelText(/choose review status/i), 'declined');
+      userEvent.type(screen.getByLabelText(/add ttac or manager notes/i), 'Duplicate request');
+      userEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+      const modal = await screen.findByRole('dialog', { name: DECLINE_HEADING });
+      expect(
+        within(modal).getByText(
+          'You won’t be able to edit this request and it will be moved to the Resolved TTA requests table.'
+        )
+      ).toBeVisible();
+      // nothing is sent until they confirm
+      expect(fetchMock.called(REVIEW_URL)).toBe(false);
+
+      userEvent.click(within(modal).getByRole('button', { name: 'Decline' }));
+
+      await waitFor(() => expect(history.location.pathname).toBe('/tta-requests'));
+      // declining needs no staff or COR
+      expect(JSON.parse(fetchMock.lastOptions(REVIEW_URL).body)).toEqual({
+        status: 'declined',
+        note: 'Duplicate request',
+        assignedStaffIds: [],
+      });
+      expect(history.location.state.message).toMatchObject({ status: 'declined' });
+    });
+
+    it('resets the review status when they cancel', async () => {
+      mockReviewerFetches();
+      renderView({}, REVIEWER);
+
+      const status = await screen.findByLabelText(/choose review status/i);
+      userEvent.selectOptions(status, 'declined');
+      userEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+      const modal = await screen.findByRole('dialog', { name: DECLINE_HEADING });
+      userEvent.click(within(modal).getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(status).toHaveValue(''));
+      expect(fetchMock.called(REVIEW_URL)).toBe(false);
+    });
+  });
+
+  it('offers help choosing a review status, from the review status guidance', async () => {
+    mockReviewerFetches();
+    renderView({}, REVIEWER);
+
+    // the drawer's focus trap can't open in jsdom, so this checks it is wired up
+    expect(
+      await screen.findByRole('button', { name: /get help choosing review status/i })
+    ).toBeVisible();
+    expect(screen.getByText('Review status guidance')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(fetchMock.called('/api/feeds/item?tag=ttahub-ttar-status')).toBe(true)
+    );
   });
 
   it('lets the reviewer send the request to an approving COR', async () => {
@@ -1132,6 +1260,61 @@ describe('ViewTtaRequest', () => {
         status: 'submitted',
         sentBackToReviewer: true,
       });
+    });
+
+    it('offers the COR needs action, approved and declined', async () => {
+      fetchMock.get(URL, AWAITING_REQUEST);
+      renderView({}, COR);
+
+      const status = await screen.findByLabelText(/choose approval status/i);
+      expect(
+        within(status)
+          .getAllByRole('option')
+          .map((option) => option.textContent)
+      ).toEqual(['- Select -', 'Needs action', 'Approved', 'Declined']);
+    });
+
+    it('asks the COR to confirm, then declines the request', async () => {
+      fetchMock.get(URL, AWAITING_REQUEST);
+      fetchMock.put(APPROVE_URL, { ...AWAITING_REQUEST, status: 'declined' });
+      const history = renderView({}, COR);
+
+      userEvent.selectOptions(await screen.findByLabelText(/choose approval status/i), 'declined');
+      userEvent.type(screen.getByLabelText(/add cor notes/i), 'Out of scope');
+      userEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+      const modal = await screen.findByRole('dialog', {
+        name: 'Are you sure you want to decline this request?',
+      });
+      expect(fetchMock.called(APPROVE_URL)).toBe(false);
+      userEvent.click(within(modal).getByRole('button', { name: 'Decline' }));
+
+      await waitFor(() => expect(history.location.pathname).toBe('/tta-requests'));
+      expect(JSON.parse(fetchMock.lastOptions(APPROVE_URL).body)).toEqual({
+        status: 'declined',
+        note: 'Out of scope',
+      });
+      expect(history.location.state.message).toMatchObject({
+        status: 'declined',
+        sentBackToReviewer: false,
+      });
+    });
+
+    it('resets the approval status when the COR cancels declining', async () => {
+      fetchMock.get(URL, AWAITING_REQUEST);
+      renderView({}, COR);
+
+      const status = await screen.findByLabelText(/choose approval status/i);
+      userEvent.selectOptions(status, 'declined');
+      userEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+      const modal = await screen.findByRole('dialog', {
+        name: 'Are you sure you want to decline this request?',
+      });
+      userEvent.click(within(modal).getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(status).toHaveValue(''));
+      expect(fetchMock.called(APPROVE_URL)).toBe(false);
     });
 
     it('lets the COR approve the request', async () => {

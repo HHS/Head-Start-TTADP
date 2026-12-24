@@ -14,10 +14,14 @@ const NOTE_PHASES: Record<string, string> = {
     'TTA Request review - needs action',
   [noteKey(TTA_REQUEST_STEPS.REVIEWER, TTA_REQUEST_NOTE_ACTIONS.SENT_FOR_APPROVAL)]:
     'Send to COR for approval',
+  [noteKey(TTA_REQUEST_STEPS.REVIEWER, TTA_REQUEST_NOTE_ACTIONS.DECLINED)]:
+    'TTA Request review - declined',
   [noteKey(TTA_REQUEST_STEPS.APPROVER, TTA_REQUEST_NOTE_ACTIONS.NEEDS_ACTION)]:
     'TTA Request - needs action',
   [noteKey(TTA_REQUEST_STEPS.APPROVER, TTA_REQUEST_NOTE_ACTIONS.APPROVED)]:
     'TTA Request - approved',
+  [noteKey(TTA_REQUEST_STEPS.APPROVER, TTA_REQUEST_NOTE_ACTIONS.DECLINED)]:
+    'TTA Request - declined',
 };
 
 const STEP_ROLES: Record<TtaRequestNoteData['step'], TtaRequestNote['role']> = {

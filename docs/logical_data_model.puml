@@ -1496,6 +1496,7 @@ class TtaRequests{
  approvedAt : timestamp with time zone
  context : text
  creatorNotes : text
+ declinedAt : timestamp with time zone
  deletedAt : timestamp with time zone
  originator : enum
  recipientAware : boolean

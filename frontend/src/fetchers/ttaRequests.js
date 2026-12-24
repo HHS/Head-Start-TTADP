@@ -15,9 +15,10 @@ export const getTtaRequests = async (filters) => {
   return ttaRequests.json();
 };
 
-export const getApprovedTtaRequests = async (filters) => {
+// the requests that were approved or declined
+export const getResolvedTtaRequests = async (filters) => {
   const ttaRequests = await get(
-    `${join(ttaRequestsUrl, 'approved')}?${filtersToQueryString(filters)}`
+    `${join(ttaRequestsUrl, 'resolved')}?${filtersToQueryString(filters)}`
   );
   return ttaRequests.json();
 };
@@ -96,7 +97,7 @@ export const batchApproveTtaRequests = async (ids) => {
   return ttaRequests.json();
 };
 
-export const getApprovedTtaRequestsByRecipient = async (regionId, recipientId) => {
+export const getResolvedTtaRequestsByRecipient = async (regionId, recipientId) => {
   const ttaRequests = await get(
     join(
       ttaRequestsUrl,
@@ -104,7 +105,7 @@ export const getApprovedTtaRequestsByRecipient = async (regionId, recipientId) =
       regionId.toString(DECIMAL_BASE),
       'recipient',
       recipientId.toString(DECIMAL_BASE),
-      'approved'
+      'resolved'
     )
   );
   return ttaRequests.json();

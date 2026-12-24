@@ -7,8 +7,10 @@ put:
     review in its region. The reviewer assigns one to five regional team members.
     Needs action sends the request back to its creator and sets the status to
     needs_action. Approved sends it on to the approving COR, who must be a primary
-    or backup COR in the region, and sets the status to awaiting_approval. Either
-    way the review and its note are added to the request's notes.
+    or backup COR in the region, and sets the status to awaiting_approval.
+    Declined ends the request, which can't be changed again, and sets the status
+    to declined and declinedAt. Either way the review and its note are added to
+    the request's notes.
   parameters:
     - name: ttaRequestId
       in: path
@@ -30,13 +32,14 @@ put:
               enum:
                 - needs_action
                 - approved
+                - declined
             assignedStaffIds:
               type: array
               maxItems: 5
               uniqueItems: true
               items:
                 type: integer
-              description: The regional team members assigned to the request; at least one is required when the status is approved, and none are needed for needs_action (defaults to an empty list)
+              description: The regional team members assigned to the request; at least one is required when the status is approved, and none are needed for needs_action or declined (defaults to an empty list)
             approverId:
               type: integer
               description: The approving COR; required when the status is approved, and not allowed otherwise

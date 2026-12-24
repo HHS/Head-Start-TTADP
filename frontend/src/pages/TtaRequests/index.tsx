@@ -7,7 +7,7 @@ import FilterPanel from '../../components/filter/FilterPanel';
 import RegionPermissionModal from '../../components/RegionPermissionModal';
 import TtaRequestSubmittedAlert from '../../components/TtaRequestSubmittedAlert';
 import ActiveTtaRequestsTable from '../../components/TtaRequestsTable/ActiveTtaRequestsTable';
-import ApprovedTtaRequestsTable from '../../components/TtaRequestsTable/ApprovedTtaRequestsTable';
+import ResolvedTtaRequestsTable from '../../components/TtaRequestsTable/ResolvedTtaRequestsTable';
 import { submitSurveyFeedback } from '../../fetchers/feedback';
 import useFilters from '../../hooks/useFilters';
 import { allRegionsUserHasTtaRequestPermissionTo, hasTtaRequestReadWrite } from '../../permissions';
@@ -48,7 +48,7 @@ export default function TtaRequests(): React.ReactElement {
   // write one in some region
   const canCreate = hasTtaRequestReadWrite(user);
 
-  // a COR's batch approval moves requests from the active table to the approved one
+  // a COR's batch approval moves requests from the active table to the resolved one
   const [refreshKey, setRefreshKey] = useState(0);
   const onBatchApproved = useCallback(() => setRefreshKey((key) => key + 1), []);
 
@@ -107,7 +107,7 @@ export default function TtaRequests(): React.ReactElement {
               onBatchApproved={onBatchApproved}
             />
             <div className="margin-top-3">
-              <ApprovedTtaRequestsTable
+              <ResolvedTtaRequestsTable
                 showRecipientColumns
                 filters={filters}
                 refreshKey={refreshKey}

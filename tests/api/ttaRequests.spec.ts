@@ -17,6 +17,7 @@ const listItemSchema = Joi.object({
   createdAt: Joi.string().isoDate().required(),
   submittedAt: Joi.string().isoDate().allow(null).required(),
   approvedAt: Joi.string().isoDate().allow(null).required(),
+  declinedAt: Joi.string().isoDate().allow(null).required(),
   creator: person.required(),
   reviewer: person.allow(null).required(),
   recipient: person.allow(null).required(),
@@ -49,7 +50,7 @@ const listSchema = Joi.object({
 });
 
 test.describe('get /tta-requests', () => {
-  for (const path of ['tta-requests', 'tta-requests/approved']) {
+  for (const path of ['tta-requests', 'tta-requests/resolved']) {
     test(`/${path} lists the requests in the filtered regions`, async ({ request }) => {
       const response = await request.get(`${root}/${path}?region.in[]=1`, { headers });
 
@@ -77,10 +78,10 @@ test.describe('get /tta-requests', () => {
     await validateSchema(response, listSchema, expect);
   });
 
-  test('/region/:regionId/recipient/:recipientId/approved lists the recipient approved requests', async ({
+  test('/region/:regionId/recipient/:recipientId/resolved lists the recipient resolved requests', async ({
     request,
   }) => {
-    const response = await request.get(`${root}/tta-requests/region/1/recipient/1/approved`, {
+    const response = await request.get(`${root}/tta-requests/region/1/recipient/1/resolved`, {
       headers,
     });
 
