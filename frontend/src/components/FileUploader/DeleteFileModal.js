@@ -4,7 +4,8 @@ import Modal from '../Modal';
 
 const DeleteFileModal = ({ modalRef, onFileRemoved, files, index }) => {
   const onDeleteFile = () => {
-    onFileRemoved(index).then(() => modalRef.current.toggleModal(false));
+    // Removing the last file can unmount this modal, which clears the ref.
+    onFileRemoved(index).then(() => modalRef.current?.toggleModal(false));
   };
 
   return (
