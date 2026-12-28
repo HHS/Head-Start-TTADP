@@ -21,8 +21,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -59,7 +59,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -242,8 +243,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -280,7 +281,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -703,8 +705,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -741,7 +743,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -922,8 +925,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -960,7 +963,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -978,8 +982,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -1016,7 +1020,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -1093,8 +1098,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -1131,7 +1136,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -1204,8 +1210,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -1242,7 +1248,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -1372,8 +1379,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -1410,7 +1417,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -1428,8 +1436,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -1466,7 +1474,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -1484,8 +1493,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -1522,7 +1531,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -1540,8 +1550,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -1578,7 +1588,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -1773,8 +1784,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -1811,7 +1822,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -1947,8 +1959,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -1985,7 +1997,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -2056,8 +2069,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -2094,7 +2107,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -2283,8 +2297,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -2321,7 +2335,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -2571,8 +2586,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -2609,7 +2624,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -2627,8 +2643,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -2665,7 +2681,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -2742,8 +2759,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -2780,7 +2797,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -2798,8 +2816,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -2836,7 +2854,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -2854,8 +2873,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -2892,7 +2911,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -2910,8 +2930,8 @@
       "sourceSeverity": "WARNING",
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
-      "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "disposition": "accepted",
+      "justification": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5494",
       "source": {
@@ -2948,7 +2968,8 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "acceptanceType": "not_applicable",
+      "reviewBy": "2027-06-30",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
