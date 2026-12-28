@@ -21,6 +21,8 @@ const TITLE_MAX_LENGTH = 80;
  */
 class CredalNonRetryableError extends Error {}
 
+class CredalIncompleteIssuesError extends Error {}
+
 const OUTER_HEADING_PATTERN = /^##[^#]/m;
 // Matches the marker namespace, not the full `<!--` opener. The SAST job
 // (Semgrep with p/default) fails to parse a regex literal that starts with the
@@ -208,7 +210,11 @@ function validateIssuesAgainstReleaseScope(issues, releaseCommits = []) {
     problems.push(`includes ticket(s) not present in the release scope: ${invented.join(', ')}`);
   }
 
-  throw new CredalNonRetryableError(`Credal response's "issues" ${problems.join('; ')}`);
+  const ErrorType =
+    !hasPlaceholder && invented.length === 0
+      ? CredalIncompleteIssuesError
+      : CredalNonRetryableError;
+  throw new ErrorType(`Credal response's "issues" ${problems.join('; ')}`);
 }
 
 /**
@@ -263,9 +269,9 @@ function sleep(ms) {
 
 /**
  * Calls the Credal agent, parses, and validates its response. Retries on
- * transient failures (timeout, network error, 429/5xx) up to maxAttempts;
- * never retries a parse/validation failure, since that's a deterministic
- * problem with the response content, not a transient one.
+ * transient failures (timeout, network error, 429/5xx) and missing-ticket-only
+ * responses up to maxAttempts. Omissions get corrective feedback; other
+ * parse/validation failures are never retried.
  */
 async function callCredalAgent({
   payload,
@@ -282,7 +288,7 @@ async function callCredalAgent({
     throw new Error('Missing Credal API key (expected CREDAL_API_KEY_ACF)');
   }
 
-  const body = JSON.stringify(buildCredalRequestBody({ payload, agentId, userEmail }));
+  let body = JSON.stringify(buildCredalRequestBody({ payload, agentId, userEmail }));
 
   let lastError;
 
@@ -340,6 +346,18 @@ async function callCredalAgent({
       }
 
       if (attempt < maxAttempts) {
+        if (error instanceof CredalIncompleteIssuesError) {
+          body = JSON.stringify(
+            buildCredalRequestBody({
+              payload: {
+                ...payload,
+                validationFeedback: `${error.message}. Regenerate the full response including every declared release-scope ticket in "issues".`,
+              },
+              agentId,
+              userEmail,
+            })
+          );
+        }
         lastError = error;
         // eslint-disable-next-line no-await-in-loop
         await sleep(retryDelayMs * attempt);
