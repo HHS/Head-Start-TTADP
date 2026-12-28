@@ -14,6 +14,7 @@ import AppLoadingContext from '../../../../../AppLoadingContext';
 import { OBJECTIVE_STATUS } from '../../../../../Constants';
 import { mockRSSData } from '../../../../../testHelpers';
 import UserContext from '../../../../../UserContext';
+import { OBJECTIVE_FILES, unfinishedObjectives } from '../goalValidator';
 import Objective, { buildSelectedCitationObjects } from '../Objective';
 
 const history = createMemoryHistory();
@@ -559,6 +560,37 @@ describe('Objective', () => {
     dispatchEvt(dropzone, 'drop', data);
     await flushPromises(rerender, <RenderObjective />);
     expect(fetchMock.called('/api/files')).toBe(true);
+  });
+
+  it('does not leave the objective incomplete when the last file is removed', async () => {
+    const deleteUrl = '/api/files/report/98123/file/5';
+    fetchMock.delete(deleteUrl, 204);
+    render(
+      <RenderObjective
+        objective={{ ...defaultObjective, files: [file('only.pdf', 5)], useFiles: true }}
+      />
+    );
+
+    const row = await screen.findByRole('row', { name: /only\.pdf/i });
+    userEvent.click(within(row).getByRole('button'));
+    userEvent.click(await screen.findByRole('button', { name: 'Confirm delete' }));
+
+    // RenderObjective renders at index 1
+    await waitFor(() => expect(getValues('objectives[1].useFiles')).toBe(false));
+    expect(getValues('objectives[1].files')).toEqual([]);
+
+    const setError = jest.fn();
+    unfinishedObjectives(
+      [
+        {
+          ...defaultObjective,
+          files: getValues('objectives[1].files'),
+          useFiles: getValues('objectives[1].useFiles'),
+        },
+      ],
+      setError
+    );
+    expect(setError).not.toHaveBeenCalledWith(expect.anything(), { message: OBJECTIVE_FILES });
   });
 
   it('handles a file upload error', async () => {

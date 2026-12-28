@@ -19,6 +19,7 @@ export default function ObjectiveFiles({
   selectedObjectiveId,
   useFiles: useFilesProp,
   onChangeUseFiles,
+  error,
 }) {
   const objectiveId = objective.id;
   const hasFiles = useMemo(() => files && files.length > 0, [files]);
@@ -43,6 +44,19 @@ export default function ObjectiveFiles({
       setUseFiles(useFilesProp);
     }
   }, [useFilesProp, useFiles]);
+
+  const onChangeFileList = (newFiles) => {
+    // Update the files first: the effect above forces "Yes" for as long as files are present.
+    onChangeFiles(newFiles);
+
+    // A "Yes" with no files blocks the report, so removing the last file means "No".
+    if (hasFiles && newFiles.length === 0) {
+      onChangeUseFiles(false);
+      setUseFiles(false);
+    }
+  };
+
+  const errorMessage = fileError || (useFiles && !hasFiles ? error : '');
 
   const showSaveDraftInfo =
     forceObjectiveSave && (!selectedObjectiveId || !(typeof selectedObjectiveId === 'number'));
@@ -102,16 +116,18 @@ export default function ObjectiveFiles({
           <>
             <FormGroup
               className="ttahub-objective-files-dropzone margin-top-2 margin-bottom-0"
-              error={fileError}
+              error={!!errorMessage}
             >
               <Label htmlFor="files">Attach any non-link resources</Label>
               <span className="usa-hint display-block">
                 Example file types: .docx, .pdf, .ppt (max size 30 MB)
               </span>
-              {fileError && <ErrorMessage className="margin-bottom-1">{fileError}</ErrorMessage>}
+              {errorMessage && (
+                <ErrorMessage className="margin-bottom-1">{errorMessage}</ErrorMessage>
+              )}
               <ObjectiveFileUploader
                 files={files}
-                onChange={onChangeFiles}
+                onChange={onChangeFileList}
                 objective={objective}
                 upload={onUploadFiles}
                 id={`files-${objectiveId}`}
@@ -188,6 +204,7 @@ ObjectiveFiles.propTypes = {
   selectedObjectiveId: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
   useFiles: PropTypes.bool,
   onChangeUseFiles: PropTypes.func,
+  error: PropTypes.string,
 };
 
 ObjectiveFiles.defaultProps = {
@@ -200,4 +217,5 @@ ObjectiveFiles.defaultProps = {
   label: "Do you plan to use any TTA resources that aren't available as a link?",
   useFiles: undefined,
   onChangeUseFiles: () => {},
+  error: '',
 };
