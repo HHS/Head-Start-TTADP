@@ -3084,8 +3084,8 @@
       "sourceSeverity": "moderate",
       "firstDetected": "2026-06-17",
       "lastObserved": "2026-06-17",
-      "disposition": "deferred",
-      "justification": "Migrated from the legacy Yarn Audit active exception set. Technical assessment and approval evidence still need to be added.",
+      "disposition": "resolved",
+      "justification": "Dependency upgrades removed qs 6.15.1 from the backend dependency tree, and the advisory no longer appears in yarn npm audit output.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5499",
       "source": {
@@ -3104,10 +3104,12 @@
         },
         "paths": ["email-templates>@ladjs/i18n>qs", "express>qs"]
       },
+      "resolvedOn": "2026-12-02",
+      "resolutionEvidence": "qs 6.15.1 is absent from yarn-audit-known-issues and security/dependencies/backend-baseline.json as of the 2026-12-02 baseline.",
       "migration": {
         "seededFrom": "yarn-audit-known-issues",
         "complete": false,
-        "gaps": ["missing-closure-target", "missing-approval-evidence"]
+        "gaps": ["missing-approval-evidence"]
       }
     },
     "SCA-BACKEND-GHSA-w5hq-g745-h8pq-uuid-8.3.2": {
@@ -3121,8 +3123,8 @@
       "sourceSeverity": "moderate",
       "firstDetected": "2026-06-17",
       "lastObserved": "2026-06-17",
-      "disposition": "deferred",
-      "justification": "Migrated from the legacy Yarn Audit active exception set. Technical assessment and approval evidence still need to be added.",
+      "disposition": "resolved",
+      "justification": "Dependency upgrades removed uuid 8.3.2 from the backend dependency tree, and the advisory no longer appears in yarn npm audit output.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5499",
       "source": {
@@ -3146,10 +3148,12 @@
           "sequelize>uuid"
         ]
       },
+      "resolvedOn": "2026-12-02",
+      "resolutionEvidence": "uuid 8.3.2 is absent from yarn-audit-known-issues and security/dependencies/backend-baseline.json as of the 2026-12-02 baseline.",
       "migration": {
         "seededFrom": "yarn-audit-known-issues",
         "complete": false,
-        "gaps": ["missing-closure-target", "missing-approval-evidence"]
+        "gaps": ["missing-approval-evidence"]
       }
     },
     "SCA-BACKEND-GHSA-w5hq-g745-h8pq-uuid-9.0.1": {
@@ -3163,8 +3167,8 @@
       "sourceSeverity": "moderate",
       "firstDetected": "2026-06-17",
       "lastObserved": "2026-06-17",
-      "disposition": "deferred",
-      "justification": "Migrated from the legacy Yarn Audit active exception set. Technical assessment and approval evidence still need to be added.",
+      "disposition": "resolved",
+      "justification": "Dependency upgrades removed uuid 9.0.1 from the backend dependency tree, and the advisory no longer appears in yarn npm audit output.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5499",
       "source": {
@@ -3188,10 +3192,12 @@
           "sequelize>uuid"
         ]
       },
+      "resolvedOn": "2026-12-02",
+      "resolutionEvidence": "uuid 9.0.1 is absent from yarn-audit-known-issues and security/dependencies/backend-baseline.json as of the 2026-12-02 baseline.",
       "migration": {
         "seededFrom": "yarn-audit-known-issues",
         "complete": false,
-        "gaps": ["missing-closure-target", "missing-approval-evidence"]
+        "gaps": ["missing-approval-evidence"]
       }
     },
     "SCA-FRONTEND-GHSA-fq5x-7292-2p5r-react-draft-wysiwyg-1.15.0": {
@@ -3206,7 +3212,7 @@
       "firstDetected": "2026-06-17",
       "lastObserved": "2026-06-17",
       "disposition": "deferred",
-      "justification": "Migrated from the legacy Yarn Audit active exception set. Technical assessment and approval evidence still need to be added.",
+      "justification": "No patched version of react-draft-wysiwyg exists. The advisory is an XSS via the Embedded toolbar button, which TTA Hub does not enable: frontend/src/components/RichEditor.js limits the toolbar to inline, blockType and list. Full remediation is replacing the React Draft editor, which is out of scope for this disposition.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5499",
       "source": {
@@ -3225,10 +3231,11 @@
         },
         "paths": ["react-draft-wysiwyg"]
       },
+      "closureTarget": "2027-03-31",
       "migration": {
         "seededFrom": "frontend/yarn-audit-known-issues",
         "complete": false,
-        "gaps": ["missing-closure-target", "missing-approval-evidence"]
+        "gaps": ["missing-approval-evidence"]
       }
     },
     "SCA-FRONTEND-GHSA-v2v4-37r5-5v8g-ip-address-9.0.5": {
@@ -3242,8 +3249,8 @@
       "sourceSeverity": "moderate",
       "firstDetected": "2026-06-17",
       "lastObserved": "2026-06-17",
-      "disposition": "deferred",
-      "justification": "Migrated from the legacy Yarn Audit active exception set. Technical assessment and approval evidence still need to be added.",
+      "disposition": "resolved",
+      "justification": "Dependency upgrades removed ip-address 9.0.5 from the frontend dependency tree, and the advisory no longer appears in yarn npm audit output.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5499",
       "source": {
@@ -3264,10 +3271,12 @@
           "@mesh-kit/core>sqlite3>node-gyp>make-fetch-happen>socks-proxy-agent>socks>ip-address"
         ]
       },
+      "resolvedOn": "2026-12-02",
+      "resolutionEvidence": "ip-address 9.0.5 is absent from frontend/yarn-audit-known-issues and security/dependencies/frontend-baseline.json as of the 2026-12-02 baseline.",
       "migration": {
         "seededFrom": "frontend/yarn-audit-known-issues",
         "complete": false,
-        "gaps": ["missing-closure-target", "missing-approval-evidence"]
+        "gaps": ["missing-approval-evidence"]
       }
     },
     "SCA-FRONTEND-GHSA-vpq2-c234-7xj6--tootallnate-once-1.1.2": {
@@ -3281,8 +3290,8 @@
       "sourceSeverity": "low",
       "firstDetected": "2026-06-17",
       "lastObserved": "2026-06-17",
-      "disposition": "deferred",
-      "justification": "Migrated from the legacy Yarn Audit active exception set. Technical assessment and approval evidence still need to be added.",
+      "disposition": "resolved",
+      "justification": "Dependency upgrades removed @tootallnate/once 1.1.2 from the frontend dependency tree, and the advisory no longer appears in yarn npm audit output.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5499",
       "source": {
@@ -3303,10 +3312,12 @@
           "@mesh-kit/core>sqlite3>node-gyp>make-fetch-happen>http-proxy-agent>@tootallnate/once"
         ]
       },
+      "resolvedOn": "2026-12-02",
+      "resolutionEvidence": "@tootallnate/once 1.1.2 is absent from frontend/yarn-audit-known-issues and security/dependencies/frontend-baseline.json as of the 2026-12-02 baseline.",
       "migration": {
         "seededFrom": "frontend/yarn-audit-known-issues",
         "complete": false,
-        "gaps": ["missing-closure-target", "missing-approval-evidence"]
+        "gaps": ["missing-approval-evidence"]
       }
     },
     "SCA-FRONTEND-GHSA-w5hq-g745-h8pq-uuid-11.1.0": {
@@ -3320,8 +3331,8 @@
       "sourceSeverity": "moderate",
       "firstDetected": "2026-06-17",
       "lastObserved": "2026-06-17",
-      "disposition": "deferred",
-      "justification": "Migrated from the legacy Yarn Audit active exception set. Technical assessment and approval evidence still need to be added.",
+      "disposition": "resolved",
+      "justification": "Dependency upgrades removed uuid 11.1.0 from the frontend dependency tree, and the advisory no longer appears in yarn npm audit output.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5499",
       "source": {
@@ -3340,10 +3351,12 @@
         },
         "paths": ["@mesh-kit/core>uuid"]
       },
+      "resolvedOn": "2026-12-02",
+      "resolutionEvidence": "uuid 11.1.0 is absent from frontend/yarn-audit-known-issues and security/dependencies/frontend-baseline.json as of the 2026-12-02 baseline.",
       "migration": {
         "seededFrom": "frontend/yarn-audit-known-issues",
         "complete": false,
-        "gaps": ["missing-closure-target", "missing-approval-evidence"]
+        "gaps": ["missing-approval-evidence"]
       }
     },
     "SCA-FRONTEND-GHSA-wf6x-7x77-mvgw-immutable-3.7.6": {
@@ -3357,8 +3370,8 @@
       "sourceSeverity": "high",
       "firstDetected": "2026-06-17",
       "lastObserved": "2026-06-17",
-      "disposition": "deferred",
-      "justification": "Migrated from the legacy Yarn Audit active exception set. Technical assessment and approval evidence still need to be added.",
+      "disposition": "resolved",
+      "justification": "Dependency upgrades removed immutable 3.7.6 from the frontend dependency tree, and the advisory no longer appears in yarn npm audit output.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5499",
       "source": {
@@ -3377,10 +3390,12 @@
         },
         "paths": ["draft-js>immutable"]
       },
+      "resolvedOn": "2026-12-02",
+      "resolutionEvidence": "immutable 3.7.6 is absent from frontend/yarn-audit-known-issues and security/dependencies/frontend-baseline.json as of the 2026-12-02 baseline.",
       "migration": {
         "seededFrom": "frontend/yarn-audit-known-issues",
         "complete": false,
-        "gaps": ["missing-closure-target", "missing-approval-evidence"]
+        "gaps": ["missing-approval-evidence"]
       }
     }
   }
