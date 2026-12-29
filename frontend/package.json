@@ -135,7 +135,7 @@
     "glob@npm:14/minimatch": "^11.0.10",
     "postcss-selector-parser": "^7.1.8",
     "test-exclude": "^8.0.0",
-    "tar": "^8.0.5",
+    "tar": "^8.2.3",
     "ws": "^8.23.0",
     "node-gyp": "^13.2.0",
     "@figma/code-connect/minimatch": "^11.0.10",
