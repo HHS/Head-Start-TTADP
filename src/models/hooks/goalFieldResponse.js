@@ -1,5 +1,6 @@
 import { Op } from 'sequelize';
 import createOrFindExisting from '../../lib/createOrFindExisting';
+import { propagateOnAR } from './activityReportGoalFieldResponse';
 
 const autoPopulateOnAR = (sequelize, instance, options) => {
   // eslint-disable-next-line no-prototype-builtins
@@ -29,7 +30,7 @@ const beforeValidate = async (sequelize, instance, options) => {
   autoPopulateOnApprovedAR(sequelize, instance, options);
 };
 
-const syncActivityReportGoalFieldResponses = async (sequelize, instance, _options) => {
+const syncActivityReportGoalFieldResponses = async (sequelize, instance, options) => {
   const changed = instance.changed();
   if (instance.id !== null && Array.isArray(changed) && changed.includes('response')) {
     // Update all ActivityReportGoalFieldResponses with this goalId and promptId.
@@ -85,22 +86,30 @@ const syncActivityReportGoalFieldResponses = async (sequelize, instance, _option
       argsToCreate.map(async (argId) => {
         const { ActivityReportGoalFieldResponse } = sequelize.models;
         const where = { goalTemplateFieldPromptId, activityReportGoalId: argId };
-        const { created } = await createOrFindExisting(
+        const { record, created } = await createOrFindExisting(
           ActivityReportGoalFieldResponse,
           { ...where, response: instance.response },
           () => ActivityReportGoalFieldResponse.findOne({ where })
         );
-        // A concurrent report save created the row first, so this response still needs applying.
+        // A concurrent report save created the row first, so apply this response, and set onAR,
+        // which that row's afterCreate couldn't do while this GoalFieldResponse was uncommitted.
         if (!created) {
           await ActivityReportGoalFieldResponse.update({ response: instance.response }, { where });
+          await propagateOnAR(sequelize, record, options);
         }
       })
     );
 
-    // We need to update the AR createdAt so we don't pull from outdated local storage.
+    // Bump updatedAt so clients don't use outdated local storage. Skip reports locked by an
+    // in-progress save: waiting on one can deadlock, and that save writes its own response anyway.
     if (activityReportIds.length > 0) {
       await sequelize.query(
-        `UPDATE "ActivityReports" SET "updatedAt" = '${new Date().toISOString()}' WHERE id IN (${activityReportIds.join(',')})`
+        `UPDATE "ActivityReports" SET "updatedAt" = :updatedAt
+         WHERE id IN (
+           SELECT id FROM "ActivityReports" WHERE id IN (:activityReportIds)
+           FOR NO KEY UPDATE SKIP LOCKED
+         )`,
+        { replacements: { updatedAt: new Date().toISOString(), activityReportIds } }
       );
     }
   }

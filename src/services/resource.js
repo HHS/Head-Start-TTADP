@@ -1,5 +1,5 @@
 import { VALID_URL_REGEX } from '@ttahub/common';
-import { Op } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import createOrFindExisting from '../lib/createOrFindExisting';
 import {
   ActivityReport,
@@ -719,7 +719,8 @@ const createResourceLink = async (resourceTableModel, resourceTableForeignKey, r
         ?.map(({ fieldName }) => fieldName)
         .includes('onAR') && { onAR: false, onApprovedAR: false }),
     },
-    () => resourceTableModel.findOne({ where })
+    // Lock the row so concurrent losing saves merge one at a time, each reading the others' fields.
+    () => resourceTableModel.findOne({ where, lock: Transaction.LOCK.NO_KEY_UPDATE })
   );
   if (created) return record;
 
