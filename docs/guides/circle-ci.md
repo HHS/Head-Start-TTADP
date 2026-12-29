@@ -40,18 +40,19 @@ CircleCI executors define the environment in which each job runs.
 
 Commands in this configuration abstract common steps for reuse across multiple jobs:
 1. **Sparse Checkout**: Enables cloning only the necessary parts of the repository for specific workflows, reducing resource usage.
-2. **Create Combined Yarn Lock**: Merges multiple `yarn.lock` files into one to use as a cache key.
-3. **Notify New Relic**: Sends deployment notifications to New Relic for tracking environment changes.
-4. **Notify Slack**: Posts messages to a specified Slack channel with customizable content.
-5. **Cloud Foundry Deploy**: Handles logging in and deploying applications to Cloud Foundry environments.
-6. **Cloud Foundry Automation Task**: Runs specific tasks in Cloud Foundry environments, such as database migrations or processing data.
+2. **Create Combined Yarn Lock**: Merges the `yarn.lock` files, `package.json` files and Yarn config into one file to use as a cache key.
+3. **Restore Deps**: Restores the `node_modules` that Build and Lint cached, installing them only if the cache is missing. Jobs that need dependencies must call it, because the workspace carries only `build/`.
+4. **Notify New Relic**: Sends deployment notifications to New Relic for tracking environment changes.
+5. **Notify Slack**: Posts messages to a specified Slack channel with customizable content.
+6. **Cloud Foundry Deploy**: Handles logging in and deploying applications to Cloud Foundry environments.
+7. **Cloud Foundry Automation Task**: Runs specific tasks in Cloud Foundry environments, such as database migrations or processing data.
 
 ---
 
 ## Jobs
 
 The configuration includes jobs tailored to specific purposes:
-- **Build and Lint**: Runs lint checks for backend and frontend code and builds assets.
+- **Build and Lint**: Builds the backend and frontend and runs lint checks, all at the same time. The output of each is printed when all have finished.
 - **Test Backend**: Runs backend tests, including database migration and seeding.
 - **Test Frontend**: Executes frontend tests using Jest, with coverage checks for modified lines.
 - **Test End-to-End**: Uses Playwright for E2E testing, ensuring workflows function correctly.

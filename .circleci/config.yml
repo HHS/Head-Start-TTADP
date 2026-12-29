@@ -510,13 +510,7 @@ jobs:
           name: Install dependencies
           no_output_timeout: 20m
           command: |
-            # print the yarn version and cache dir for debugging purposes
-            yarn --version
-            yarn config get cacheFolder
-            # Yarn 4 cannot run package scripts (e.g. `yarn deps`) before node_modules exists,
-            # so install directly.
-            yarn install --immutable
-            yarn --cwd frontend install --immutable
+            ./tools/ci/install-deps.sh combined-yarnlock.txt
       - save_cache:
           name: Save tarball cache
           paths:
@@ -540,8 +534,96 @@ jobs:
           name: Ensure directories exist
           command: mkdir -p reports frontend/reports frontend/lint-reports
       - run:
-          name: Build backend
-          command: yarn build
+          name: Build and lint
+          # The builds and lint don't depend on each other, so they run at the same time. Each writes to
+          # its own log, printed once all are done, so output isn't interleaved and every failure shows.
+          command: |
+            log_dir="$(mktemp -d)"
+
+            build_backend() {
+              yarn build
+            }
+
+            build_frontend() {
+              frontend_env_config=""
+
+              if [ "<< parameters.load_deploy_frontend_env >>" = "true" ]; then
+                if [ "<< pipeline.parameters.action >>" = "build_test_deploy" ]; then
+                  case "${CIRCLE_BRANCH}" in
+                    main)
+                      frontend_env_config="./deployment_config/staging_vars.yml"
+                      ;;
+                    production)
+                      frontend_env_config="./deployment_config/prod_vars.yml"
+                      ;;
+                  esac
+                elif [ "<< pipeline.parameters.action >>" = "deploy_only" ] \
+                  && [ "<< pipeline.parameters.target_env >>" = "staging" ]; then
+                  frontend_env_config="./deployment_config/staging_vars.yml"
+                fi
+              fi
+
+              if [ -n "${frontend_env_config}" ]; then
+                ./tools/parse-env-CLI.js "${frontend_env_config}" ./temp.vars
+                grep -E '^REACT_APP_(GTM|INCLUDE_ACCESSIBILITY_CSS)' ./temp.vars > ./frontend-build.template.vars
+                circleci env subst < ./frontend-build.template.vars > ./frontend-build.vars
+                line_number=0
+                while IFS= read -r line; do
+                  line_number=$((line_number + 1))
+                  key="${line%%=*}"
+                  value="${line#*=}"
+
+                  # Report only the line number: a malformed line has no "=", so ${key} would be the whole
+                  # line, and these lines carry substituted secret values.
+                  if [[ ! "${key}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+                    echo "Invalid frontend environment variable name on line ${line_number} of frontend-build.vars"
+                    exit 1
+                  fi
+
+                  if [[ "${value}" == \"*\" ]] || [[ "${value}" == \'*\' ]]; then
+                    value="${value:1:${#value}-2}"
+                  fi
+
+                  export "${key}=${value}"
+                done < ./frontend-build.vars
+                rm -f ./temp.vars ./frontend-build.template.vars ./frontend-build.vars
+              fi
+
+              yarn --cwd frontend run build
+            }
+
+            run_lint() {
+              sudo apt-get update
+              sudo apt-get install -y shellcheck
+              yarn lint:ci
+              yarn lint:shell
+              cat reports/lint.json
+            }
+
+            # Each runs in a background subshell, so the variables build_frontend exports stay inside it.
+            build_backend > "${log_dir}/backend.log" 2>&1 &
+            backend_pid=$!
+            build_frontend > "${log_dir}/frontend.log" 2>&1 &
+            frontend_pid=$!
+            run_lint > "${log_dir}/lint.log" 2>&1 &
+            lint_pid=$!
+
+            failed=""
+            report() {
+              local name="$1" pid="$2" log="$3" status=0
+              wait "${pid}" || status=$?
+              echo "===== ${name} (exit ${status}) ====="
+              cat "${log}"
+              if [ "${status}" -ne 0 ]; then failed="${failed} [${name}]"; fi
+            }
+            report "Build backend" "${backend_pid}" "${log_dir}/backend.log"
+            report "Build frontend" "${frontend_pid}" "${log_dir}/frontend.log"
+            report "Lint" "${lint_pid}" "${log_dir}/lint.log"
+
+            if [ -n "${failed}" ]; then
+              echo "Failed:${failed}"
+              exit 1
+            fi
       - run:
           name: Audit backend packages
           # All dependency groups: the backend deploys its devDependencies (Yarn 4 has no
@@ -549,62 +631,6 @@ jobs:
           command: |
             chmod 744 ./tools/run-yarn-audit.js
             ./tools/run-yarn-audit.js --environment all;
-      - run:
-          name: Build frontend
-          command: |
-            frontend_env_config=""
-
-            if [ "<< parameters.load_deploy_frontend_env >>" = "true" ]; then
-              if [ "<< pipeline.parameters.action >>" = "build_test_deploy" ]; then
-                case "${CIRCLE_BRANCH}" in
-                  main)
-                    frontend_env_config="./deployment_config/staging_vars.yml"
-                    ;;
-                  production)
-                    frontend_env_config="./deployment_config/prod_vars.yml"
-                    ;;
-                esac
-              elif [ "<< pipeline.parameters.action >>" = "deploy_only" ] \
-                && [ "<< pipeline.parameters.target_env >>" = "staging" ]; then
-                frontend_env_config="./deployment_config/staging_vars.yml"
-              fi
-            fi
-
-            if [ -n "${frontend_env_config}" ]; then
-              ./tools/parse-env-CLI.js "${frontend_env_config}" ./temp.vars
-              grep -E '^REACT_APP_(GTM|INCLUDE_ACCESSIBILITY_CSS)' ./temp.vars > ./frontend-build.template.vars
-              circleci env subst < ./frontend-build.template.vars > ./frontend-build.vars
-              line_number=0
-              while IFS= read -r line; do
-                line_number=$((line_number + 1))
-                key="${line%%=*}"
-                value="${line#*=}"
-
-                # Report only the line number: a malformed line has no "=", so ${key} would be the whole
-                # line, and these lines carry substituted secret values.
-                if [[ ! "${key}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-                  echo "Invalid frontend environment variable name on line ${line_number} of frontend-build.vars"
-                  exit 1
-                fi
-
-                if [[ "${value}" == \"*\" ]] || [[ "${value}" == \'*\' ]]; then
-                  value="${value:1:${#value}-2}"
-                fi
-
-                export "${key}=${value}"
-              done < ./frontend-build.vars
-              rm -f ./temp.vars ./frontend-build.template.vars ./frontend-build.vars
-            fi
-
-            yarn --cwd frontend run build
-      - run:
-          name: Run lint
-          command: |
-            sudo apt-get update
-            sudo apt-get install -y shellcheck
-            yarn lint:ci
-            yarn lint:shell
-            cat reports/lint.json
       - run:
           name: Audit frontend packages
           command: |
@@ -620,10 +646,10 @@ jobs:
           steps:
             - persist_to_workspace:
                 root: .
+                # Dependencies are left out on purpose: uploading them is slow, so later jobs get them
+                # from the deps cache with restore_deps.
                 paths:
                   - build
-                  - node_modules
-                  - frontend/node_modules
 
   test_backend:
     executor: docker-postgres-executor
@@ -635,6 +661,7 @@ jobs:
       - checkout
       - attach_workspace:
           at: .
+      - restore_deps
       - run:
           name: Run migrations ci
           command: yarn db:migrate:ci
@@ -699,6 +726,7 @@ jobs:
       - checkout
       - attach_workspace:
           at: .
+      - restore_deps
       - run:
           name: Merge backend coverage across nodes
           command: |
@@ -760,6 +788,7 @@ jobs:
       - checkout
       - attach_workspace:
           at: .
+      - restore_deps
       - run:
           name: Audit checksums of color files
           command: |
@@ -886,6 +915,7 @@ jobs:
       - checkout
       - attach_workspace:
           at: .
+      - restore_deps
       - run:
           name: Reconcile declared inventory against repository state
           command: |
@@ -913,6 +943,7 @@ jobs:
       - checkout
       - attach_workspace:
           at: .
+      - restore_deps
       - set_env_vars:
           target_env: << parameters.target_env >>
       - install_cf_tools
@@ -2200,6 +2231,7 @@ commands:
       - checkout
       - attach_workspace:
           at: .
+      - restore_deps
       - run:
           name: Run migrations ci
           command: yarn db:migrate:ci
@@ -2255,15 +2287,35 @@ commands:
           path: << parameters.artifact_path >>
 
   create_combined_yarnlock:
-    description: "Concatenate all yarn.json files into single file. File is used as checksum source for part of caching key."
+    description: "Concatenate everything that decides what gets installed into a single file. It is the checksum source for the dependency cache keys."
     parameters:
       filename:
         type: string
         default: "combined-yarnlock.txt"
     steps:
       - run:
-          name: Combine package-lock.json files to single file
-          command: cat yarn.lock frontend/yarn.lock packages/common/yarn.lock > << parameters.filename >>
+          name: Combine lockfiles, package.json files and Yarn config into a single file
+          # package.json is included because tools/ci/install-deps.sh skips the install on an exact match,
+          # and because it pins the Node version that native modules are built for.
+          command: |
+            cat yarn.lock frontend/yarn.lock packages/common/yarn.lock \
+              package.json frontend/package.json .yarnrc.yml > << parameters.filename >>
+
+  restore_deps:
+    description: "Restore the node_modules that build_and_lint cached, installing them only if the cache is missing."
+    steps:
+      - create_combined_yarnlock
+      - restore_cache:
+          name: Restore deps cache
+          keys:
+            - yarn4-deps-{{ checksum "combined-yarnlock.txt" }}
+      - run:
+          name: Install dependencies if not cached
+          no_output_timeout: 20m
+          command: |
+            ./tools/ci/install-deps.sh combined-yarnlock.txt
+            # deploy_job pushes this directory, so don't leave the file behind.
+            rm -f combined-yarnlock.txt
 
   sparse_checkout:
     description: "Checkout sparse directories from a specific branch."
