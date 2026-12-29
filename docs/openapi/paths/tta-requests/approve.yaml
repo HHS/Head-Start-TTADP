@@ -1,7 +1,7 @@
 put:
   tags:
     - tta request
-  summary: Approve a TTA request, or send it back to its reviewer
+  summary: Approve, decline, or send back a TTA request
   description: >-
     Available only to the primary or backup COR the reviewer sent the request
     to, while the request is awaiting approval and they can still approve in
@@ -13,7 +13,9 @@ put:
     A reused goal that is only on Activity Reports not yet approved is taken
     over by the request, and a suspended one goes back to the status it had
     before it was suspended. The monitoring goal is never created, only linked
-    on the grants that have one. Either way the COR's decision and note are
+    on the grants that have one. Declined ends the request without creating
+    goals, and sets the status to declined and declinedAt; it can't be changed
+    again. Either way the COR's decision and note are
     added to the request's notes.
   parameters:
     - name: ttaRequestId
@@ -36,13 +38,14 @@ put:
               enum:
                 - needs_action
                 - approved
+                - declined
             note:
               type: string
               nullable: true
               description: The COR's notes for the reviewer
   responses:
     '200':
-      description: Approved TTA request, or one sent back to its reviewer
+      description: Approved or declined TTA request, or one sent back to its reviewer
       content:
         application/json:
           schema:

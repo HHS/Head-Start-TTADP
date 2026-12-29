@@ -210,6 +210,15 @@ describe('TTA request body middleware', () => {
       expect(req.body.assignedStaffIds).toEqual([]);
     });
 
+    it('accepts declining the request without assigned staff, defaulting to none', () => {
+      const { req, next } = run(checkReviewTtaRequestBody, {
+        status: 'declined',
+        note: 'Duplicate',
+      });
+      expect(next).toHaveBeenCalled();
+      expect(req.body).toEqual({ status: 'declined', note: 'Duplicate', assignedStaffIds: [] });
+    });
+
     it('accepts needs action with an empty list of assigned staff', () => {
       const { next } = run(checkReviewTtaRequestBody, { ...needsAction, assignedStaffIds: [] });
       expect(next).toHaveBeenCalled();
@@ -234,6 +243,7 @@ describe('TTA request body middleware', () => {
       { ...needsAction, assignedStaffIds: [7, 7] },
       { ...needsAction, assignedStaffIds: ['7'] },
       { ...needsAction, approverId: 9 },
+      { status: 'declined', approverId: 9 },
       { ...sentForApproval, approverId: undefined },
       { ...sentForApproval, approverId: '9' },
     ])('rejects %j', (body) => {
@@ -245,7 +255,7 @@ describe('TTA request body middleware', () => {
   });
 
   describe('checkApproveTtaRequestBody', () => {
-    it.each(['needs_action', 'approved'])('accepts %s with a note', (status) => {
+    it.each(['needs_action', 'approved', 'declined'])('accepts %s with a note', (status) => {
       const { req, next } = run(checkApproveTtaRequestBody, { status, note: 'Looks good' });
       expect(next).toHaveBeenCalled();
       expect(req.body).toEqual({ status, note: 'Looks good' });

@@ -101,6 +101,42 @@ async function requestRecipientId(request: Parameters<typeof query>[0], id: numb
 
 const DATE = /^\d{2}\/\d{2}\/\d{4}$/;
 
+const DECLINE_HEADING = 'Are you sure you want to decline this request?';
+
+/**
+ * A request the creator has submitted to the reviewer through the API, for the decline tests,
+ * which start from the review. Its grant has no monitoring report, so it takes a goal without
+ * citations.
+ */
+async function submitRequestToDecline(request: Parameters<typeof query>[0]) {
+  const [template] = await rowsOf(
+    await query(
+      request,
+      `SELECT id FROM "GoalTemplates"
+       WHERE "creationMethod" = 'Curated' AND standard IS NOT NULL AND standard <> 'Monitoring'
+       ORDER BY id LIMIT 1;`
+    )
+  );
+  const [grant] = await rowsOf(
+    await query(request, `SELECT id, "recipientId" FROM "Grants" WHERE number = '${GRANT}';`)
+  );
+
+  const draft = await api(request, CREATOR.id, 'POST', 'tta-requests', { regionId: REGION_ID });
+  const id = Number(draft.id);
+  await api(request, CREATOR.id, 'PUT', `tta-requests/${id}/submit`, {
+    recipientId: Number(grant.recipientId),
+    grantIds: [Number(grant.id)],
+    recipientAware: true,
+    originator: 'Recipient',
+    goalTemplateId: Number(template.id),
+    citations: [],
+    context: '<p>A request to decline</p>',
+    creatorNotes: '',
+    reviewerId: REVIEWER.id,
+  });
+  return { id, displayId: draft.displayId as string };
+}
+
 test.describe('TTA request review', () => {
   test.beforeAll(async ({ request }) => {
     for (const { userId, scopeId } of PERMISSIONS) {
@@ -438,7 +474,7 @@ test.describe('TTA request review', () => {
       await expect(requestCell(page, displayId, 'Assigned staff')).toHaveText(REVIEWER.name);
       // the recipient record is already one recipient's, so it doesn't name them on each row
       await expect(row.locator('td[data-label="Recipient"]')).toHaveCount(0);
-      await expect(requestRow(page, displayId, 'Approved TTA requests')).toHaveCount(0);
+      await expect(requestRow(page, displayId, 'Resolved TTA requests')).toHaveCount(0);
     });
 
     await test.step('the creator sees the request read only while it awaits approval', async () => {
@@ -591,17 +627,18 @@ test.describe('TTA request review', () => {
       await page.getByRole('button', { name: 'Submit', exact: true }).click();
 
       await expect(page.getByRole('alert')).toContainText(`You approved request ${displayId} on`);
-      // an approved request moves from the active table to the approved one
-      const approvedRow = requestRow(page, displayId, 'Approved TTA requests');
+      // an approved request moves from the active table to the resolved one
+      const approvedRow = requestRow(page, displayId, 'Resolved TTA requests');
       await expect(approvedRow).toBeVisible();
       const approvedCell = (column: string) =>
-        requestCell(page, displayId, column, 'Approved TTA requests');
+        requestCell(page, displayId, column, 'Resolved TTA requests');
       await expect(approvedCell('Recipient')).toHaveText(RECIPIENT);
       await expect(approvedCell('Region')).toHaveText(String(REGION_ID));
-      await expect(approvedCell('Approved date')).toHaveText(DATE);
+      await expect(approvedCell('Date')).toHaveText(DATE);
       await expect(approvedCell('Creator')).toHaveText(CREATOR.name);
       await expect(approvedCell('Assigned staff')).toHaveText(REVIEWER.name);
       await expect(approvedCell('State')).not.toHaveText('');
+      await expect(approvedCell('Status')).toHaveText('Approved');
       await expect(requestRow(page, displayId)).toHaveCount(0);
 
       // read only for everyone now, with the approval the last note
@@ -643,15 +680,15 @@ test.describe('TTA request review', () => {
       await expect(card).toContainText(OTHER_GRANT);
     });
 
-    await test.step("the request is in the recipient record's approved table", async () => {
+    await test.step("the request is in the recipient record's resolved table", async () => {
       const recipientId = await requestRecipientId(request, ttaRequestId as number);
       await page.goto(`/recipient-tta-records/${recipientId}/region/${REGION_ID}/tta-request`);
 
-      const approvedRow = requestRow(page, displayId, 'Approved TTA requests');
+      const approvedRow = requestRow(page, displayId, 'Resolved TTA requests');
       await expect(approvedRow).toBeVisible();
       const approvedCell = (column: string) =>
-        requestCell(page, displayId, column, 'Approved TTA requests');
-      await expect(approvedCell('Approved date')).toHaveText(DATE);
+        requestCell(page, displayId, column, 'Resolved TTA requests');
+      await expect(approvedCell('Date')).toHaveText(DATE);
       await expect(approvedCell('Creator')).toHaveText(CREATOR.name);
       await expect(approvedCell('Assigned staff')).toHaveText(REVIEWER.name);
       await expect(approvedRow.locator('td[data-label="Recipient"]')).toHaveCount(0);
@@ -746,6 +783,177 @@ test.describe('TTA request review', () => {
         `DELETE FROM "Grants" WHERE id = ${grantId};
          DELETE FROM "Recipients" WHERE id = ${recipientId};`
       );
+    }
+  });
+  test('the reviewer declines a request, which moves to the resolved table locked', async ({
+    page,
+    request,
+  }) => {
+    let requestId: number | null = null;
+
+    try {
+      const submitted = await submitRequestToDecline(request);
+      requestId = submitted.id;
+      const { displayId } = submitted;
+
+      await test.step('canceling the decline resets the review status', async () => {
+        await actAs(page, REVIEWER.id);
+        await page.goto(`/tta-requests/view/${requestId}`);
+        await expect(
+          page.getByRole('button', { name: 'Get help choosing review status' })
+        ).toBeVisible();
+
+        await page.getByLabel('Choose review status').selectOption('declined');
+        await page.getByRole('button', { name: 'Submit', exact: true }).click();
+
+        const modal = page.getByRole('dialog', { name: DECLINE_HEADING });
+        // the USWDS dialog wrapper has no size of its own, so its heading is what shows
+        await expect(modal.getByRole('heading', { name: DECLINE_HEADING })).toBeVisible();
+        await modal.getByRole('button', { name: 'Cancel' }).click();
+
+        await expect(modal.getByRole('heading', { name: DECLINE_HEADING })).toBeHidden();
+        await expect(page.getByLabel('Choose review status')).toHaveValue('');
+      });
+
+      await test.step('confirming declines the request', async () => {
+        await page.getByLabel('Choose review status').selectOption('declined');
+        await page.getByLabel('Add TTAC or Manager notes').fill('Duplicate request');
+        await page.getByRole('button', { name: 'Submit', exact: true }).click();
+
+        const modal = page.getByRole('dialog', { name: DECLINE_HEADING });
+        await expect(modal).toContainText(
+          'You won’t be able to edit this request and it will be moved to the Resolved TTA requests table.'
+        );
+        await modal.getByRole('button', { name: 'Decline', exact: true }).click();
+
+        await expect(page.getByRole('alert')).toContainText(`You declined request ${displayId} on`);
+        await expect(requestRow(page, displayId)).toHaveCount(0);
+        const resolvedCell = (column: string) =>
+          requestCell(page, displayId, column, 'Resolved TTA requests');
+        await expect(resolvedCell('Status')).toHaveText('Declined');
+        await expect(resolvedCell('Date')).toHaveText(DATE);
+      });
+
+      await test.step('the status filter shows only the declined requests', async () => {
+        await page.getByLabel('Status', { exact: true }).selectOption('approved');
+        await expect(requestRow(page, displayId, 'Resolved TTA requests')).toHaveCount(0);
+        await page.getByLabel('Status', { exact: true }).selectOption('declined');
+        await expect(requestRow(page, displayId, 'Resolved TTA requests')).toBeVisible();
+      });
+
+      await test.step('it opens read only, with no approver and when it was declined', async () => {
+        await actAs(page, CREATOR.id);
+        await page.goto(`/tta-requests/view/${requestId}`);
+
+        await expect(page.getByText('Approver:').locator('..')).toHaveText('Approver: N/A');
+        await expect(page.getByText('Date declined:').locator('..')).toContainText(
+          /Date declined: \d{2}\/\d{2}\/\d{4}/
+        );
+        await expect(page.getByRole('button', { name: 'Print to PDF' })).toBeVisible();
+        await expect(noteEntries(page).nth(1)).toContainText('TTA Request review - declined');
+
+        // the creator can no longer edit it
+        await page.goto(`/tta-requests/${requestId}`);
+        await expect(page.getByRole('button', { name: 'Update request' })).toHaveCount(0);
+      });
+    } finally {
+      // its grants, notes and reviewers cascade with the request
+      if (requestId) {
+        await query(request, `DELETE FROM "TtaRequests" WHERE id = ${requestId};`);
+      }
+    }
+  });
+  test('the COR declines a request, which moves to the resolved table without a goal', async ({
+    page,
+    request,
+  }) => {
+    let requestId: number | null = null;
+
+    try {
+      const submitted = await submitRequestToDecline(request);
+      requestId = submitted.id;
+      const { displayId } = submitted;
+      // the reviewer sends it on to the COR, with themselves assigned
+      await api(request, REVIEWER.id, 'PUT', `tta-requests/${requestId}/review`, {
+        status: 'approved',
+        note: 'Over to you',
+        assignedStaffIds: [REVIEWER.id],
+        approverId: BACKUP_COR.id,
+      });
+
+      await test.step('canceling the decline resets the approval status', async () => {
+        await actAs(page, BACKUP_COR.id);
+        await page.goto(`/tta-requests/view/${requestId}`);
+
+        await page.getByLabel('Choose approval status').selectOption('declined');
+        await page.getByRole('button', { name: 'Submit', exact: true }).click();
+
+        const modal = page.getByRole('dialog', { name: DECLINE_HEADING });
+        // the USWDS dialog wrapper has no size of its own, so its heading is what shows
+        await expect(modal.getByRole('heading', { name: DECLINE_HEADING })).toBeVisible();
+        await modal.getByRole('button', { name: 'Cancel' }).click();
+
+        await expect(modal.getByRole('heading', { name: DECLINE_HEADING })).toBeHidden();
+        await expect(page.getByLabel('Choose approval status')).toHaveValue('');
+      });
+
+      await test.step('confirming declines the request', async () => {
+        await page.getByLabel('Choose approval status').selectOption('declined');
+        await page.getByLabel('Add COR notes').fill('Out of scope');
+        await page.getByRole('button', { name: 'Submit', exact: true }).click();
+
+        const modal = page.getByRole('dialog', { name: DECLINE_HEADING });
+        await modal.getByRole('button', { name: 'Decline', exact: true }).click();
+
+        await expect(page.getByRole('alert')).toContainText(`You declined request ${displayId} on`);
+        await expect(requestRow(page, displayId)).toHaveCount(0);
+        const resolvedCell = (column: string) =>
+          requestCell(page, displayId, column, 'Resolved TTA requests');
+        await expect(resolvedCell('Status')).toHaveText('Declined');
+        await expect(resolvedCell('Date')).toHaveText(DATE);
+        await expect(resolvedCell('Assigned staff')).toHaveText(REVIEWER.name);
+      });
+
+      await test.step('declining created no goal', async () => {
+        const goals = await rowsOf(
+          await query(
+            request,
+            `SELECT 1 FROM "TtaRequestGoals" WHERE "ttaRequestId" = ${requestId};`
+          )
+        );
+        expect(goals).toHaveLength(0);
+      });
+
+      await test.step('it opens read only, naming the COR who declined it', async () => {
+        await actAs(page, CREATOR.id);
+        await page.goto(`/tta-requests/view/${requestId}`);
+
+        const approver = page.getByText('Approver:').locator('..');
+        await expect(approver).toContainText('Hermione Granger');
+        await expect(approver).not.toContainText('N/A');
+        await expect(page.getByText('Date declined:').locator('..')).toContainText(
+          /Date declined: \d{2}\/\d{2}\/\d{4}/
+        );
+        await expect(page.getByText('Date approved:')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Print to PDF' })).toBeVisible();
+        await expectNote(noteEntries(page).nth(2), {
+          phase: 'TTA Request - declined',
+          author: BACKUP_COR.fullName,
+          role: 'Approver',
+          note: 'Out of scope',
+        });
+
+        // no one can act on it again, the COR included
+        await actAs(page, BACKUP_COR.id);
+        await page.goto(`/tta-requests/view/${requestId}`);
+        await expect(page.getByText('Date declined:')).toBeVisible();
+        await expect(page.getByLabel('Choose approval status')).toHaveCount(0);
+      });
+    } finally {
+      // its grants, notes, reviewers, approvers and assigned staff cascade with the request
+      if (requestId) {
+        await query(request, `DELETE FROM "TtaRequests" WHERE id = ${requestId};`);
+      }
     }
   });
 });

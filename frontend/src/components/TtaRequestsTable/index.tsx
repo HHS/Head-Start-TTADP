@@ -1,7 +1,7 @@
 import { faTimesCircle } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { Button, Checkbox } from '@trussworks/react-uswds';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import colors from '../../colors';
 import useWidgetPaging from '../../hooks/useWidgetPaging';
 import type { WidgetSortConfig } from '../../hooks/useWidgetSorting';
@@ -71,6 +71,12 @@ interface TtaRequestsTableProps {
   extraMenuItems?: TtaRequestsTableMenuItem[];
   /** shown between the title and the table, such as an alert about the selection */
   aboveTable?: React.ReactNode;
+  /**
+   * controls that change which rows are listed, such as a filter; shown below the title even
+   * when no rows are left to list, so the user can change them back
+   */
+  headerControls?: React.ReactNode;
+  paginationResetKey?: string;
 }
 
 /**
@@ -96,12 +102,15 @@ export default function TtaRequestsTable({
   setCheckboxes = noop,
   extraMenuItems = NO_MENU_ITEMS,
   aboveTable = null,
+  headerControls = null,
+  paginationResetKey,
 }: TtaRequestsTableProps): React.ReactElement {
   const [tableData, setTableData] = useState<TtaRequestsTableRow[]>(rows);
   const [rowsToDisplay, setRowsToDisplay] = useState<TtaRequestsTableRow[]>([]);
   const [pageSize, setPageSize] = useState<number | 'all'>(PER_PAGE);
   const [resetPagination, setResetPagination] = useState(false);
   const [sortNeeded, setSortNeeded] = useState(true);
+  const previousPaginationResetKey = useRef(paginationResetKey);
 
   const isEmpty = tableData.length === 0;
   // "all" shows everything on a single page, so the page is as long as the table
@@ -132,6 +141,13 @@ export default function TtaRequestsTable({
     setTableData(rows);
     setSortNeeded(true);
   }, [rows]);
+
+  useEffect(() => {
+    if (previousPaginationResetKey.current !== paginationResetKey) {
+      previousPaginationResetKey.current = paginationResetKey;
+      setResetPagination(true);
+    }
+  }, [paginationResetKey]);
 
   // rows only get sorted on request, so the active sort is applied to new rows here
   useEffect(() => {
@@ -217,9 +233,13 @@ export default function TtaRequestsTable({
     >
       {/* a failed fetch isn't an empty list, so it doesn't claim there's nothing to do */}
       {error ? null : isEmpty ? (
-        emptyState
+        <>
+          {headerControls}
+          {emptyState}
+        </>
       ) : (
         <>
+          {headerControls}
           {enableCheckboxes && (
             <div className="ttahub-tta-requests-table__selection display-flex flex-align-center padding-left-2 padding-right-3 padding-y-2">
               <Checkbox

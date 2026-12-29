@@ -62,6 +62,22 @@ describe('ttaRequestStatusLabel', () => {
       'Approved',
       'Approved',
     ],
+    [
+      'declined by the reviewer',
+      request('declined'),
+      'Declined',
+      'Declined',
+      'Declined',
+      'Declined',
+    ],
+    [
+      'declined by the COR',
+      request('declined', 'declined'),
+      'Declined',
+      'Declined',
+      'Declined',
+      'Declined',
+    ],
   ])('reads a request %s as the matrix has it', (_, req, creator, reviewer, cor, other) => {
     expect(ttaRequestStatusLabel(req, CREATOR).label).toBe(creator);
     expect(ttaRequestStatusLabel(req, REVIEWER).label).toBe(reviewer);

@@ -1,8 +1,8 @@
 import {
-  APPROVER_STATUSES,
   TTA_REQUEST_ASSIGNABLE_ROLES,
   TTA_REQUEST_MONITORING_STANDARD,
   TTA_REQUEST_NOTE_ACTIONS,
+  TTA_REQUEST_REVIEW_STATUSES,
   TTA_REQUEST_STATUSES,
   TTA_REQUEST_STEPS,
 } from '@ttahub/common';
@@ -14,7 +14,7 @@ import type {
   TtaRequestReviewPayload,
 } from '@ttahub/common/src/ttaRequests';
 import moment from 'moment';
-import { Op, Transaction, type WhereOptions } from 'sequelize';
+import { col, fn, Op, Transaction, type WhereOptions } from 'sequelize';
 import { CREATION_METHOD, GOAL_STATUS } from '../constants';
 import changeGoalStatus from '../goalServices/changeGoalStatus';
 import { serviceError } from '../lib/serviceError';
@@ -221,8 +221,11 @@ export async function ttaRequestById(id: number) {
   });
 }
 
-/** the requests still moving through review, and the ones the COR has approved */
-export type TtaRequestList = 'active' | 'approved';
+/** the requests still moving through review, and the ones approved or declined */
+export type TtaRequestList = 'active' | 'resolved';
+
+// a request is resolved once its COR approves it, or its reviewer or COR declines it
+const RESOLVED_STATUSES = [TTA_REQUEST_STATUSES.APPROVED, TTA_REQUEST_STATUSES.DECLINED];
 
 const ACTIVE_STATUSES = [
   TTA_REQUEST_STATUSES.SUBMITTED,
@@ -233,9 +236,9 @@ const ACTIVE_STATUSES = [
 /**
  * The requests the scopes allow, optionally for one recipient. The active list has the user's
  * own drafts, since drafts are private to their creator until they are submitted, and anyone's
- * requests that have been submitted, including those sent back for changes. The approved list
- * has the requests the COR has approved. Both carry the staff assigned to each request, which
- * a request awaiting approval already has.
+ * requests that have been submitted, including those sent back for changes. The resolved list
+ * has the requests that were approved or declined, most recently resolved first. Both carry the
+ * staff assigned to each request, which a request awaiting approval already has.
  */
 export async function getTtaRequests(
   scopes: WhereOptions[],
@@ -243,14 +246,14 @@ export async function getTtaRequests(
   recipientId: number | null = null,
   list: TtaRequestList = 'active'
 ) {
-  const approved = list === 'approved';
+  const resolved = list === 'resolved';
 
   return TtaRequest.findAndCountAll({
     where: {
       [Op.and]: [
         ...scopes,
-        approved
-          ? { status: TTA_REQUEST_STATUSES.APPROVED }
+        resolved
+          ? { status: RESOLVED_STATUSES }
           : {
               [Op.or]: [
                 { userId, status: TTA_REQUEST_STATUSES.DRAFT },
@@ -269,6 +272,7 @@ export async function getTtaRequests(
       'createdAt',
       'submittedAt',
       'approvedAt',
+      'declinedAt',
     ],
     include: [
       {
@@ -314,7 +318,10 @@ export async function getTtaRequests(
         through: { attributes: [] },
       },
     ],
-    order: [[approved ? 'approvedAt' : 'createdAt', 'DESC']],
+    // a resolved request has one of the two dates, the one it was resolved on
+    order: resolved
+      ? [[fn('COALESCE', col('TtaRequest.approvedAt'), col('TtaRequest.declinedAt')), 'DESC']]
+      : [['createdAt', 'DESC']],
     distinct: true,
   });
 }
@@ -634,18 +641,20 @@ export async function submitTtaRequest(
 }
 
 /**
- * The reviewer assigns staff to the request, then either sends it back to its creator for
- * changes, where no staff need be assigned, or sends it on to the approving COR. Their decision and note are added to the
- * request's history. Everything is checked before anything is written.
+ * The reviewer assigns staff to the request, then sends it back to its creator for changes,
+ * where no staff need be assigned, sends it on to the approving COR, or declines it, which ends
+ * it. Their decision and note are added to the request's history. Everything is checked before
+ * anything is written.
  */
 export async function reviewTtaRequest(
   existing: { id: number; regionId: number },
   { status, note, assignedStaffIds, approverId }: TtaRequestReviewPayload,
   userId: number
 ) {
-  // the body is checked by checkReviewTtaRequestBody, so the status is needs action or
-  // approved, and approved comes with an approving COR
-  const sentForApproval = status === APPROVER_STATUSES.APPROVED;
+  // the body is checked by checkReviewTtaRequestBody, so the status is needs action, approved
+  // or declined, and approved comes with an approving COR
+  const sentForApproval = status === TTA_REQUEST_REVIEW_STATUSES.APPROVED;
+  const declined = status === TTA_REQUEST_REVIEW_STATUSES.DECLINED;
 
   const reviewer = await TtaRequestReviewer.findOne({
     where: { ttaRequestId: existing.id, userId },
@@ -680,24 +689,27 @@ export async function reviewTtaRequest(
     await syncStepUser(TtaRequestApprover, existing.id, approverId);
   }
 
+  let action: string = TTA_REQUEST_NOTE_ACTIONS.NEEDS_ACTION;
+  let requestFields: { status: string; declinedAt?: Date } = {
+    status: TTA_REQUEST_STATUSES.NEEDS_ACTION,
+  };
+  if (sentForApproval) {
+    action = TTA_REQUEST_NOTE_ACTIONS.SENT_FOR_APPROVAL;
+    requestFields = { status: TTA_REQUEST_STATUSES.AWAITING_APPROVAL };
+  } else if (declined) {
+    action = TTA_REQUEST_NOTE_ACTIONS.DECLINED;
+    requestFields = { status: TTA_REQUEST_STATUSES.DECLINED, declinedAt: new Date() };
+  }
+
   await TtaRequestNote.create({
     ttaRequestId: existing.id,
     userId,
     step: TTA_REQUEST_STEPS.REVIEWER,
-    action: sentForApproval
-      ? TTA_REQUEST_NOTE_ACTIONS.SENT_FOR_APPROVAL
-      : TTA_REQUEST_NOTE_ACTIONS.NEEDS_ACTION,
+    action,
     note: note || null,
   });
 
-  await TtaRequest.update(
-    {
-      status: sentForApproval
-        ? TTA_REQUEST_STATUSES.AWAITING_APPROVAL
-        : TTA_REQUEST_STATUSES.NEEDS_ACTION,
-    },
-    { where: { id: existing.id } }
-  );
+  await TtaRequest.update(requestFields, { where: { id: existing.id } });
 
   const reviewed = await ttaRequestById(existing.id);
   return reviewed.toJSON();
@@ -841,22 +853,24 @@ async function createGoalsForApprovedRequest(ttaRequestId: number, userId: numbe
 }
 
 /**
- * A primary or backup COR in the request's region either approves it, which creates its goals,
- * or sends it back to its reviewer for changes, who reviews it again. Their decision and note are
- * added to the request's history. A backup acting in place of the COR the reviewer picked
- * becomes the request's approver.
+ * A primary or backup COR in the request's region approves it, which creates its goals, sends it
+ * back to its reviewer for changes, who reviews it again, or declines it, which ends it without
+ * creating goals. Their decision and note are added to the request's history. A backup acting in
+ * place of the COR the reviewer picked becomes the request's approver.
  */
 export async function approveTtaRequest(
   existing: { id: number; regionId: number },
   { status, note }: TtaRequestApprovePayload,
   userId: number
 ) {
-  // the body is checked by checkApproveTtaRequestBody, so the status is needs action or approved
-  const approved = status === APPROVER_STATUSES.APPROVED;
+  // the body is checked by checkApproveTtaRequestBody, so the status is needs action, approved
+  // or declined
+  const approved = status === TTA_REQUEST_REVIEW_STATUSES.APPROVED;
+  const declined = status === TTA_REQUEST_REVIEW_STATUSES.DECLINED;
 
   if (approved) {
     await createGoalsForApprovedRequest(existing.id, userId);
-  } else {
+  } else if (!declined) {
     // the request is back with its reviewer, so their review is pending again
     await TtaRequestReviewer.update({ status: null }, { where: { ttaRequestId: existing.id } });
   }
@@ -864,20 +878,27 @@ export async function approveTtaRequest(
   await syncStepUser(TtaRequestApprover, existing.id, userId);
   await TtaRequestApprover.update({ status }, { where: { ttaRequestId: existing.id, userId } });
 
+  let action: string = TTA_REQUEST_NOTE_ACTIONS.NEEDS_ACTION;
+  let requestFields: { status: string; approvedAt?: Date; declinedAt?: Date } = {
+    status: TTA_REQUEST_STATUSES.SUBMITTED,
+  };
+  if (approved) {
+    action = TTA_REQUEST_NOTE_ACTIONS.APPROVED;
+    requestFields = { status: TTA_REQUEST_STATUSES.APPROVED, approvedAt: new Date() };
+  } else if (declined) {
+    action = TTA_REQUEST_NOTE_ACTIONS.DECLINED;
+    requestFields = { status: TTA_REQUEST_STATUSES.DECLINED, declinedAt: new Date() };
+  }
+
   await TtaRequestNote.create({
     ttaRequestId: existing.id,
     userId,
     step: TTA_REQUEST_STEPS.APPROVER,
-    action: approved ? TTA_REQUEST_NOTE_ACTIONS.APPROVED : TTA_REQUEST_NOTE_ACTIONS.NEEDS_ACTION,
+    action,
     note: note || null,
   });
 
-  await TtaRequest.update(
-    approved
-      ? { status: TTA_REQUEST_STATUSES.APPROVED, approvedAt: new Date() }
-      : { status: TTA_REQUEST_STATUSES.SUBMITTED },
-    { where: { id: existing.id } }
-  );
+  await TtaRequest.update(requestFields, { where: { id: existing.id } });
 
   const result = await ttaRequestById(existing.id);
   return result.toJSON();

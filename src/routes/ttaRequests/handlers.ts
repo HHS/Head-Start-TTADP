@@ -1,4 +1,4 @@
-import { APPROVER_STATUSES } from '@ttahub/common';
+import { TTA_REQUEST_REVIEW_STATUSES } from '@ttahub/common';
 import type { Request, Response } from 'express';
 import httpCodes from 'http-codes';
 import handleErrors from '../../lib/apiErrorHandler';
@@ -70,14 +70,14 @@ async function listTtaRequestsByRecipient(req: Request, res: Response, list: Tta
 
 export const getTtaRequests = (req: Request, res: Response) => listTtaRequests(req, res, 'active');
 
-export const getApprovedTtaRequests = (req: Request, res: Response) =>
-  listTtaRequests(req, res, 'approved');
+export const getResolvedTtaRequests = (req: Request, res: Response) =>
+  listTtaRequests(req, res, 'resolved');
 
 export const getTtaRequestsByRecipient = (req: Request, res: Response) =>
   listTtaRequestsByRecipient(req, res, 'active');
 
-export const getApprovedTtaRequestsByRecipient = (req: Request, res: Response) =>
-  listTtaRequestsByRecipient(req, res, 'approved');
+export const getResolvedTtaRequestsByRecipient = (req: Request, res: Response) =>
+  listTtaRequestsByRecipient(req, res, 'resolved');
 
 export async function getTtaRequestReviewers(req: Request, res: Response) {
   try {
@@ -372,7 +372,11 @@ export async function batchApproveTtaRequests(req: Request, res: Response) {
     for (const ttaRequest of existing) {
       // each approval creates goals, so they run in turn
       approved.push(
-        await approveTtaRequestService(ttaRequest, { status: APPROVER_STATUSES.APPROVED }, userId)
+        await approveTtaRequestService(
+          ttaRequest,
+          { status: TTA_REQUEST_REVIEW_STATUSES.APPROVED },
+          userId
+        )
       );
     }
 

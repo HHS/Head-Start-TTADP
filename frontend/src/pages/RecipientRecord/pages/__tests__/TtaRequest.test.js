@@ -31,7 +31,7 @@ describe('Recipient Record - TTA Requests', () => {
       onRemoveFilter,
       filterConfig: [],
     });
-    fetchMock.get(`${RECIPIENT_REQUESTS_URL}/approved`, { count: 0, rows: [] });
+    fetchMock.get(`${RECIPIENT_REQUESTS_URL}/resolved`, { count: 0, rows: [] });
     fetchMock.get(RECIPIENT_REQUESTS_URL, {
       count: 1,
       rows: [
@@ -64,11 +64,11 @@ describe('Recipient Record - TTA Requests', () => {
     expect(screen.getByRole('button', { name: /open filters for this page/i })).toBeVisible();
   });
 
-  it("renders the active and approved TTA requests tables, with the recipient's requests", async () => {
+  it("renders the active and resolved TTA requests tables, with the recipient's requests", async () => {
     renderTtaRequest();
 
     expect(screen.getByRole('heading', { name: 'Active TTA requests' })).toBeVisible();
-    expect(screen.getByRole('heading', { name: 'Approved TTA requests' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Resolved TTA requests' })).toBeVisible();
     expect(await screen.findByRole('link', { name: 'R02-REQ-7' })).toBeVisible();
     expect(fetchMock.called(RECIPIENT_REQUESTS_URL)).toBe(true);
   });

@@ -3,8 +3,8 @@ import {
   approveTtaRequest,
   batchApproveTtaRequests,
   createTtaRequest,
-  getApprovedTtaRequests,
-  getApprovedTtaRequestsByRecipient,
+  getResolvedTtaRequests,
+  getResolvedTtaRequestsByRecipient,
   getTtaRequest,
   getTtaRequestApprovers,
   getTtaRequestAssignableStaff,
@@ -55,15 +55,15 @@ describe('TTA requests fetcher', () => {
     expect(url).toContain('region.in[]=2');
   });
 
-  it("fetches the approved requests in the filters' regions", async () => {
-    fetchMock.get('begin:/api/tta-requests/approved?', { count: 0, rows: [] });
-    expect(await getApprovedTtaRequests(regionFilters)).toEqual({ count: 0, rows: [] });
+  it("fetches the resolved requests in the filters' regions", async () => {
+    fetchMock.get('begin:/api/tta-requests/resolved?', { count: 0, rows: [] });
+    expect(await getResolvedTtaRequests(regionFilters)).toEqual({ count: 0, rows: [] });
     expect(decodeURIComponent(fetchMock.lastUrl())).toContain('region.in[]=1');
   });
 
-  it("fetches a recipient's approved requests in a region", async () => {
-    fetchMock.get('/api/tta-requests/region/14/recipient/3/approved', { count: 0, rows: [] });
-    expect(await getApprovedTtaRequestsByRecipient(14, 3)).toEqual({ count: 0, rows: [] });
+  it("fetches a recipient's resolved requests in a region", async () => {
+    fetchMock.get('/api/tta-requests/region/14/recipient/3/resolved', { count: 0, rows: [] });
+    expect(await getResolvedTtaRequestsByRecipient(14, 3)).toEqual({ count: 0, rows: [] });
   });
 
   it("fetches a recipient's requests in a region", async () => {

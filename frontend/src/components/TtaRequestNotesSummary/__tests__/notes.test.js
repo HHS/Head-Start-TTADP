@@ -45,6 +45,7 @@ describe('TTA request notes', () => {
     it.each([
       ['needs_action', 'TTA Request - needs action'],
       ['approved', 'TTA Request - approved'],
+      ['declined', 'TTA Request - declined'],
     ])('shows the COR acting on the request with %s', (action, phase) => {
       const [entry] = toNotesSummary([
         {
@@ -74,6 +75,24 @@ describe('TTA request notes', () => {
         phase: 'Send to COR for approval',
         role: 'Reviewer',
         note: 'Over to you',
+      });
+    });
+
+    it('shows the reviewer declining the request', () => {
+      const [entry] = toNotesSummary([
+        {
+          id: 6,
+          step: 'reviewer',
+          action: 'declined',
+          note: 'Duplicate',
+          createdAt: '2026-06-24T10:05:00.000Z',
+          user: MONICA,
+        },
+      ]);
+      expect(entry).toMatchObject({
+        phase: 'TTA Request review - declined',
+        role: 'Reviewer',
+        note: 'Duplicate',
       });
     });
 

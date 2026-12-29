@@ -10,8 +10,8 @@ import {
   approveTtaRequest,
   batchApproveTtaRequests,
   createTtaRequest,
-  getApprovedTtaRequests,
-  getApprovedTtaRequestsByRecipient,
+  getResolvedTtaRequests,
+  getResolvedTtaRequestsByRecipient,
   getTtaRequest,
   getTtaRequestApprovers,
   getTtaRequestAssignableStaff,
@@ -42,15 +42,15 @@ const router = express.Router();
 // getTtaRequests
 router.get('/', checkTtaRequestListQuery, transactionWrapper(getTtaRequests));
 
-// getApprovedTtaRequests; before the request routes, which would take it for a request id
-router.get('/approved', checkTtaRequestListQuery, transactionWrapper(getApprovedTtaRequests));
+// getResolvedTtaRequests; before the request routes, which would take it for a request id
+router.get('/resolved', checkTtaRequestListQuery, transactionWrapper(getResolvedTtaRequests));
 
-// getApprovedTtaRequestsByRecipient
+// getResolvedTtaRequestsByRecipient
 router.get(
-  '/region/:regionId/recipient/:recipientId/approved',
+  '/region/:regionId/recipient/:recipientId/resolved',
   checkRegionIdParam,
   checkRecipientIdParam,
-  transactionWrapper(getApprovedTtaRequestsByRecipient)
+  transactionWrapper(getResolvedTtaRequestsByRecipient)
 );
 
 // getTtaRequestsByRecipient

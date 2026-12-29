@@ -1,7 +1,7 @@
 import {
-  APPROVER_STATUSES,
   TTA_REQUEST_MAX_ASSIGNED_STAFF,
   TTA_REQUEST_ORIGINATORS,
+  TTA_REQUEST_REVIEW_STATUSES,
 } from '@ttahub/common';
 import type { NextFunction, Request, Response } from 'express';
 import { convert } from 'html-to-text';
@@ -91,31 +91,39 @@ const assignedStaffIds = Joi.array()
   .unique()
   .max(TTA_REQUEST_MAX_ASSIGNED_STAFF);
 
+// the reviewer and approving COR send the request back, send it on or approve it, or decline it
+const reviewStatus = Joi.string()
+  .valid(...Object.values(TTA_REQUEST_REVIEW_STATUSES))
+  .required();
+
 /**
- * The reviewer sends the request back for changes or on to an approving COR, with an optional
- * note. Staff must be assigned to send it on, and the approving COR is only sent with it.
+ * The reviewer sends the request back for changes, on to an approving COR, or declines it, with
+ * an optional note. Staff must be assigned to send it on, and the approving COR is only sent
+ * with it.
  */
 export const reviewTtaRequestBodySchema = Joi.object({
-  status: Joi.string().valid(APPROVER_STATUSES.NEEDS_ACTION, APPROVER_STATUSES.APPROVED).required(),
+  status: reviewStatus,
   note: looseString,
-  // sending the request back for changes can leave staff for a later review
+  // sending the request back for changes can leave staff for a later review, and declining it
+  // needs none
   assignedStaffIds: Joi.when('status', {
-    is: APPROVER_STATUSES.APPROVED,
+    is: TTA_REQUEST_REVIEW_STATUSES.APPROVED,
     then: assignedStaffIds.min(1).required(),
     otherwise: assignedStaffIds.default([]),
   }),
   approverId: Joi.when('status', {
-    is: APPROVER_STATUSES.APPROVED,
+    is: TTA_REQUEST_REVIEW_STATUSES.APPROVED,
     then: requiredId,
     otherwise: Joi.forbidden(),
   }),
 });
 
 /**
- * The approving COR approves the request or sends it back to its reviewer, with an optional note
+ * The approving COR approves the request, sends it back to its reviewer or declines it, with an
+ * optional note
  */
 export const approveTtaRequestBodySchema = Joi.object({
-  status: Joi.string().valid(APPROVER_STATUSES.NEEDS_ACTION, APPROVER_STATUSES.APPROVED).required(),
+  status: reviewStatus,
   note: looseString,
 });
 

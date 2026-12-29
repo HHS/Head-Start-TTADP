@@ -1,9 +1,9 @@
 get:
   tags:
     - tta request
-  summary: List approved TTA requests
+  summary: List resolved TTA requests
   description: >-
-    The requests the COR has approved, with their assigned staff, in the regions the user can read. Newest approval first.
+    The requests that were approved by their COR or declined by their reviewer or COR, with their assigned staff, in the regions the user can read. Most recently resolved first, by approvedAt or declinedAt.
   parameters:
     - in: query
       name: region.in[]
@@ -21,7 +21,7 @@ get:
       description: Regions to leave out
   responses:
     '200':
-      description: The approved TTA requests
+      description: The resolved TTA requests
       content:
         application/json:
           schema:

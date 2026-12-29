@@ -22,6 +22,16 @@ Note: On Windows you will need to use `yarn add @ttahub/common@1.x.0` to update 
 
 ## Versions
 
+## 2.4.31
+
+For declining TTA requests:
+
+- Adds `TTA_REQUEST_STATUSES.DECLINED` and `TTA_REQUEST_NOTE_ACTIONS.DECLINED`.
+- Adds `TTA_REQUEST_REVIEW_STATUSES`, where a TTA request's reviewer or approving COR stands,
+  including `DECLINED`. `APPROVER_STATUSES` is unchanged.
+- Adds `'declined'` to the TTA request review, approve, note and step-user types, and
+  `approvedAt` and `declinedAt` to `TtaRequestResponse`.
+
 ## 2.4.30
 
 For the Training Report resubmission and 20-day reminder notifications:

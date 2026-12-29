@@ -67,7 +67,7 @@ describe('TTA Requests', () => {
   beforeEach(() => {
     useFilters.mockReturnValue(defaultFilterReturn);
     fetchMock.get('begin:/api/tta-requests?', { count: 1, rows: [DRAFT] });
-    fetchMock.get('begin:/api/tta-requests/approved', { count: 0, rows: [] });
+    fetchMock.get('begin:/api/tta-requests/resolved', { count: 0, rows: [] });
   });
 
   afterEach(() => {
@@ -156,7 +156,7 @@ describe('TTA Requests', () => {
     renderTtaRequests();
 
     expect(screen.getByRole('heading', { name: 'Active TTA requests', level: 2 })).toBeVisible();
-    expect(screen.getByRole('heading', { name: 'Approved TTA requests', level: 2 })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Resolved TTA requests', level: 2 })).toBeVisible();
   });
 
   it("lists the requests in the page's filtered regions", async () => {
@@ -211,7 +211,7 @@ describe('TTA Requests', () => {
     };
     fetchMock.restore();
     fetchMock.get('begin:/api/tta-requests?', { count: 1, rows: [awaiting] });
-    fetchMock.get('begin:/api/tta-requests/approved', { count: 0, rows: [] });
+    fetchMock.get('begin:/api/tta-requests/resolved', { count: 0, rows: [] });
     fetchMock.put('/api/tta-requests/approve', [{ ...awaiting, status: 'approved' }]);
 
     renderTtaRequests(['/tta-requests'], cor);
@@ -222,12 +222,12 @@ describe('TTA Requests', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Approve selected requests' }));
     expect(fetchMock.calls('begin:/api/tta-requests?')).toHaveLength(1);
-    expect(fetchMock.calls('begin:/api/tta-requests/approved')).toHaveLength(1);
+    expect(fetchMock.calls('begin:/api/tta-requests/resolved')).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
     await waitFor(() => {
       expect(fetchMock.calls('begin:/api/tta-requests?')).toHaveLength(2);
-      expect(fetchMock.calls('begin:/api/tta-requests/approved')).toHaveLength(2);
+      expect(fetchMock.calls('begin:/api/tta-requests/resolved')).toHaveLength(2);
     });
   });
 

@@ -73,6 +73,21 @@ describe('TtaRequestSubmittedAlert', () => {
     );
   });
 
+  it('says the request was declined and links to its read-only view', () => {
+    renderAlert(
+      { message: { ...MESSAGE, status: 'declined' } },
+      { requestRoot: '/recipient-tta-records/3/region/14/tta-request' }
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'You declined request R14-REQ-14322 on 06/23/2026 at 11:00 am EDT.'
+    );
+    expect(screen.getByRole('link', { name: 'R14-REQ-14322' })).toHaveAttribute(
+      'href',
+      '/recipient-tta-records/3/region/14/tta-request/view/14322'
+    );
+  });
+
   it('links to the view under the list it is shown on', () => {
     renderAlert(
       { message: MESSAGE },

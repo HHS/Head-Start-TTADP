@@ -1,10 +1,11 @@
 import { Alert, Button, Dropdown, Textarea } from '@trussworks/react-uswds';
-import { APPROVER_STATUSES } from '@ttahub/common';
+import { TTA_REQUEST_REVIEW_STATUSES } from '@ttahub/common';
 import moment from 'moment-timezone';
 import React, { useContext, useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { useHistory } from 'react-router-dom';
 import AppLoadingContext from '../../AppLoadingContext';
+import DeclineTtaRequestModal from '../../components/DeclineTtaRequestModal';
 import FormErrorSummary from '../../components/FormErrorSummary';
 import FormItem from '../../components/FormItem';
 import IndicatesRequiredField from '../../components/IndicatesRequiredField';
@@ -22,8 +23,9 @@ export const APPROVAL_ERROR =
 export const APPROVAL_STATUS_REQUIRED = 'Choose an approval status';
 
 const APPROVAL_STATUSES = [
-  { value: APPROVER_STATUSES.NEEDS_ACTION, label: 'Needs action' },
-  { value: APPROVER_STATUSES.APPROVED, label: 'Approved' },
+  { value: TTA_REQUEST_REVIEW_STATUSES.NEEDS_ACTION, label: 'Needs action' },
+  { value: TTA_REQUEST_REVIEW_STATUSES.APPROVED, label: 'Approved' },
+  { value: TTA_REQUEST_REVIEW_STATUSES.DECLINED, label: 'Declined' },
 ];
 
 interface ApprovalFormValues {
@@ -42,7 +44,8 @@ interface TtaRequestApprovalProps {
 /**
  * The approving COR's form for a request the reviewer sent on to them: everything on it, read
  * only, then their decision, with notes. Needs action sends the request back to its reviewer;
- * approving it creates its goals. Either way the COR returns to the list.
+ * approving it creates its goals; declining it, once the COR confirms, ends it. Either way the
+ * COR returns to the list.
  */
 export default function TtaRequestApproval({
   ttaRequest,
@@ -51,6 +54,7 @@ export default function TtaRequestApproval({
 }: TtaRequestApprovalProps): React.ReactElement {
   const history = useHistory();
   const [error, setError] = useState<string | null>(null);
+  const [confirmingDecline, setConfirmingDecline] = useState(false);
   const { setIsAppLoading, setAppLoadingText } = useContext(AppLoadingContext) as {
     setIsAppLoading: (isLoading: boolean) => void;
     setAppLoadingText: (text: string) => void;
@@ -60,12 +64,12 @@ export default function TtaRequestApproval({
     mode: 'onSubmit',
     defaultValues: { status: '', note: '' },
   });
-  const { register, handleSubmit } = hookForm;
+  const { register, handleSubmit, getValues, setValue } = hookForm;
 
   // the reviewer is who sent the request on, so who is asking for the COR's review
   const requester = ttaRequest.reviewer?.name ?? '';
 
-  const onSubmit = async ({ status, note }: ApprovalFormValues) => {
+  const submitApproval = async ({ status, note }: ApprovalFormValues) => {
     setAppLoadingText('Submitting');
     setIsAppLoading(true);
 
@@ -79,7 +83,7 @@ export default function TtaRequestApproval({
           reportId: result.id,
           displayId: result.displayId,
           status: result.status,
-          sentBackToReviewer: status === APPROVER_STATUSES.NEEDS_ACTION,
+          sentBackToReviewer: status === TTA_REQUEST_REVIEW_STATUSES.NEEDS_ACTION,
         },
       });
     } catch (e) {
@@ -90,6 +94,26 @@ export default function TtaRequestApproval({
     } finally {
       setIsAppLoading(false);
     }
+  };
+
+  // a declined request can't be changed again, so the COR confirms it first
+  const onSubmit = async (values: ApprovalFormValues) => {
+    if (values.status === TTA_REQUEST_REVIEW_STATUSES.DECLINED) {
+      setConfirmingDecline(true);
+      return;
+    }
+    await submitApproval(values);
+  };
+
+  const onConfirmDecline = () => {
+    setConfirmingDecline(false);
+    submitApproval(getValues());
+  };
+
+  // the COR changed their mind, so they choose an approval status again
+  const onCancelDecline = () => {
+    setConfirmingDecline(false);
+    setValue('status', '');
   };
 
   return (
@@ -149,6 +173,11 @@ export default function TtaRequestApproval({
           Submit
         </Button>
       </form>
+      <DeclineTtaRequestModal
+        isOpen={confirmingDecline}
+        onDecline={onConfirmDecline}
+        onCancel={onCancelDecline}
+      />
     </FormProvider>
   );
 }

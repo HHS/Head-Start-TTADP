@@ -1,8 +1,8 @@
 import { Alert, Button, Dropdown, Textarea } from '@trussworks/react-uswds';
 import {
-  APPROVER_STATUSES,
   TTA_REQUEST_MAX_ASSIGNED_STAFF,
   TTA_REQUEST_NOTE_ACTIONS,
+  TTA_REQUEST_REVIEW_STATUSES,
   TTA_REQUEST_STEPS,
 } from '@ttahub/common';
 import moment from 'moment-timezone';
@@ -12,8 +12,12 @@ import { useHistory } from 'react-router-dom';
 import Select from 'react-select';
 import AppLoadingContext from '../../AppLoadingContext';
 import { DATE_DISPLAY_FORMAT } from '../../Constants';
+import ContentFromFeedByTag from '../../components/ContentFromFeedByTag';
+import DeclineTtaRequestModal from '../../components/DeclineTtaRequestModal';
+import Drawer from '../../components/Drawer';
 import FormErrorSummary from '../../components/FormErrorSummary';
 import FormItem from '../../components/FormItem';
+import FormItemWithDrawerTriggerLabel from '../../components/FormItemWithDrawerTriggerLabel';
 import IndicatesRequiredField from '../../components/IndicatesRequiredField';
 import MultiSelect from '../../components/MultiSelect';
 import selectOptionsReset from '../../components/selectOptionsReset';
@@ -50,9 +54,13 @@ export const ASSIGN_STAFF_REQUIRED = 'Select at least one staff member';
 export const ASSIGN_STAFF_MAX = `Select ${TTA_REQUEST_MAX_ASSIGNED_STAFF} or fewer staff members`;
 
 const REVIEW_STATUSES = [
-  { value: APPROVER_STATUSES.NEEDS_ACTION, label: 'Needs action' },
-  { value: APPROVER_STATUSES.APPROVED, label: 'Send to COR for approval' },
+  { value: TTA_REQUEST_REVIEW_STATUSES.NEEDS_ACTION, label: 'Needs action' },
+  { value: TTA_REQUEST_REVIEW_STATUSES.APPROVED, label: 'Send to COR for approval' },
+  { value: TTA_REQUEST_REVIEW_STATUSES.DECLINED, label: 'Declined' },
 ];
+
+/** the guidance on choosing a review status, published under this tag */
+export const REVIEW_STATUS_GUIDANCE_TAG = 'ttahub-ttar-status';
 
 const NO_STAFF: TtaRequestUser[] = [];
 const NO_APPROVERS: TtaRequestApprovingCor[] = [];
@@ -90,8 +98,8 @@ interface TtaRequestReviewProps {
  * The reviewer's form for a submitted request: its details, which they can edit in place, the
  * staff they assign to it, then their decision, with notes. Asking for changes sends the
  * request back to its creator, with or without staff assigned; sending it to the COR, which
- * needs at least one assigned, sends it on for approval. Either way the reviewer returns to
- * the list.
+ * needs at least one assigned, sends it on for approval; declining it, once the reviewer
+ * confirms, ends it. Either way the reviewer returns to the list.
  *
  * Edits to the details are saved along with the review, so it is one form: nothing the
  * reviewer has filled in is lost as they move between its parts. The recipient is the
@@ -106,6 +114,8 @@ export default function TtaRequestReview({
   const { user } = useContext(UserContext);
   const [error, setError] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [confirmingDecline, setConfirmingDecline] = useState(false);
+  const statusDrawerTriggerRef = useRef(null);
   const { setIsAppLoading, setAppLoadingText } = useContext(AppLoadingContext) as {
     setIsAppLoading: (isLoading: boolean) => void;
     setAppLoadingText: (text: string) => void;
@@ -173,7 +183,7 @@ export default function TtaRequestReview({
     trigger,
     clearErrors,
   } = hookForm;
-  const sendingToCor = watch('status') === APPROVER_STATUSES.APPROVED;
+  const sendingToCor = watch('status') === TTA_REQUEST_REVIEW_STATUSES.APPROVED;
 
   // once the CORs have loaded, the one already picked reads as they list it, e.g. as a backup
   useEffect(() => {
@@ -238,7 +248,7 @@ export default function TtaRequestReview({
     setValue(TTA_REQUEST_FIELDS.CITATIONS, []);
   }, [grantKey, setValue]);
 
-  const onSubmit = async ({ assignedStaff, status, approver, note }: ReviewFormValues) => {
+  const submitReview = async ({ assignedStaff, status, approver, note }: ReviewFormValues) => {
     setAppLoadingText('Submitting');
     setIsAppLoading(true);
 
@@ -258,7 +268,7 @@ export default function TtaRequestReview({
         status,
         note,
         assignedStaffIds: assignedStaff.map(({ value }) => value),
-        ...(status === APPROVER_STATUSES.APPROVED ? { approverId: approver?.value } : {}),
+        ...(status === TTA_REQUEST_REVIEW_STATUSES.APPROVED ? { approverId: approver?.value } : {}),
       });
 
       const time = moment().tz(moment.tz.guess()).format('MM/DD/YYYY [at] h:mm a z');
@@ -278,6 +288,26 @@ export default function TtaRequestReview({
     } finally {
       setIsAppLoading(false);
     }
+  };
+
+  // a declined request can't be changed again, so the reviewer confirms it first
+  const onSubmit = async (values: ReviewFormValues) => {
+    if (values.status === TTA_REQUEST_REVIEW_STATUSES.DECLINED) {
+      setConfirmingDecline(true);
+      return;
+    }
+    await submitReview(values);
+  };
+
+  const onConfirmDecline = () => {
+    setConfirmingDecline(false);
+    submitReview(getValues());
+  };
+
+  // the reviewer changed their mind, so they choose a review status again
+  const onCancelDecline = () => {
+    setConfirmingDecline(false);
+    setValue('status', '');
   };
 
   return (
@@ -331,7 +361,7 @@ export default function TtaRequestReview({
                 validate: (value: SelectOption[]) => {
                   // staff only have to be assigned when the request goes on to the COR; one
                   // sent back for changes can leave them for a later review
-                  const sending = getValues('status') === APPROVER_STATUSES.APPROVED;
+                  const sending = getValues('status') === TTA_REQUEST_REVIEW_STATUSES.APPROVED;
                   if (sending && (!value || !value.length)) {
                     return ASSIGN_STAFF_REQUIRED;
                   }
@@ -347,8 +377,22 @@ export default function TtaRequestReview({
           <dd className="margin-0">{formatDate(ttaRequest.submittedAt)}</dd>
         </dl>
         {children}
+        <Drawer
+          triggerRef={statusDrawerTriggerRef}
+          stickyHeader
+          stickyFooter
+          title="Review status guidance"
+        >
+          <ContentFromFeedByTag tagName={REVIEW_STATUS_GUIDANCE_TAG} />
+        </Drawer>
         <div className="margin-top-4">
-          <FormItem label="Choose review status" name="status" htmlFor="status">
+          <FormItemWithDrawerTriggerLabel
+            label="Choose review status"
+            name="status"
+            drawerTriggerRef={statusDrawerTriggerRef}
+            drawerTriggerLabel="Get help choosing review status"
+            required
+          >
             <Dropdown
               id="status"
               name="status"
@@ -364,7 +408,7 @@ export default function TtaRequestReview({
                 </option>
               ))}
             </Dropdown>
-          </FormItem>
+          </FormItemWithDrawerTriggerLabel>
         </div>
         {sendingToCor && (
           <Controller
@@ -409,6 +453,11 @@ export default function TtaRequestReview({
           Submit
         </Button>
       </form>
+      <DeclineTtaRequestModal
+        isOpen={confirmingDecline}
+        onDecline={onConfirmDecline}
+        onCancel={onCancelDecline}
+      />
     </FormProvider>
   );
 }

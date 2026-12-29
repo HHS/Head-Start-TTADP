@@ -326,7 +326,7 @@ test.describe('TTA request batch approval', () => {
       );
       await page.getByRole('dialog').getByRole('button', { name: 'Continue' }).click();
       expect((await approved).ok()).toBe(true);
-      await requestsTable(page, 'Approved TTA requests')
+      await requestsTable(page, 'Resolved TTA requests')
         .getByLabel('Select per page')
         .selectOption('all');
 
@@ -335,7 +335,7 @@ test.describe('TTA request batch approval', () => {
         // eslint-disable-next-line no-await-in-loop
         await expect(requestRow(page, ttaRequest.displayId)).toHaveCount(0);
         // eslint-disable-next-line no-await-in-loop
-        await expect(requestRow(page, ttaRequest.displayId, 'Approved TTA requests')).toBeVisible();
+        await expect(requestRow(page, ttaRequest.displayId, 'Resolved TTA requests')).toBeVisible();
       }
       await expect(
         requestsTable(page, 'Active TTA requests').getByRole('checkbox', { checked: true })

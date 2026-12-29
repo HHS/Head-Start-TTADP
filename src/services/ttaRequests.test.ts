@@ -2,6 +2,7 @@ import {
   APPROVER_STATUSES,
   REPORT_STATUSES,
   TTA_REQUEST_NOTE_ACTIONS,
+  TTA_REQUEST_REVIEW_STATUSES,
   TTA_REQUEST_STATUSES,
   TTA_REQUEST_STEPS,
 } from '@ttahub/common';
@@ -641,28 +642,29 @@ describe('ttaRequests service', () => {
       expect(ids).not.toContain(approvedLater.id);
     });
 
-    it('lists approved requests newest approval first, and none that are still active', async () => {
+    it('lists resolved requests most recently resolved first, and none that are still active', async () => {
       const { rows } = await getTtaRequests(
         await scopesFor({ 'region.in': [1] }),
         creator.id,
         null,
-        'approved'
+        'resolved'
       );
       const ids = rows.map((row) => row.id);
 
       expect(ids).not.toContain(ownDraft.id);
       expect(ids).not.toContain(someoneElsesSubmitted.id);
       expect(ids.indexOf(approvedLater.id)).toBeLessThan(ids.indexOf(approvedEarlier.id));
-      const approvedAt = rows.map((row) => new Date(row.approvedAt).getTime());
-      expect(approvedAt).toEqual([...approvedAt].sort((a, b) => b - a));
+      // a resolved request has one of the two dates
+      const resolvedAt = rows.map((row) => new Date(row.approvedAt ?? row.declinedAt).getTime());
+      expect(resolvedAt).toEqual([...resolvedAt].sort((a, b) => b - a));
     });
 
-    it("lists only one recipient's approved requests", async () => {
+    it("lists only one recipient's resolved requests", async () => {
       const { rows } = await getTtaRequests(
         await scopesFor({ 'region.in': [1] }),
         creator.id,
         recipient.id,
-        'approved'
+        'resolved'
       );
       const ids = rows.map((row) => row.id);
 
@@ -931,6 +933,30 @@ describe('ttaRequests service', () => {
           note: 'Add the agenda',
         },
       ]);
+    });
+
+    it('declines the request with the reviewer note, without staff or a COR', async () => {
+      const submitted = await submittedRequest();
+
+      const reviewed = await reviewTtaRequest(
+        submitted,
+        { assignedStaffIds: [], status: TTA_REQUEST_REVIEW_STATUSES.DECLINED, note: 'Duplicate' },
+        reviewer.id
+      );
+
+      expect(reviewed.status).toBe(TTA_REQUEST_STATUSES.DECLINED);
+      expect(reviewed.declinedAt).toBeTruthy();
+      expect(reviewed.approvedAt).toBeNull();
+      expect(reviewed.approvers).toEqual([]);
+      expect(reviewed.reviewers[0]).toMatchObject({
+        userId: reviewer.id,
+        status: TTA_REQUEST_REVIEW_STATUSES.DECLINED,
+      });
+      expect(reviewed.notes[1]).toMatchObject({
+        step: TTA_REQUEST_STEPS.REVIEWER,
+        action: TTA_REQUEST_NOTE_ACTIONS.DECLINED,
+        note: 'Duplicate',
+      });
     });
 
     it('sends the request back for changes without assigning staff', async () => {
@@ -1388,6 +1414,34 @@ describe('ttaRequests service', () => {
       expect(await templateGoals()).toEqual([]);
     });
 
+    it('declines the request with the COR note, without creating goals', async () => {
+      const awaiting = await awaitingApproval();
+
+      const result = await approveTtaRequest(
+        awaiting,
+        { status: TTA_REQUEST_REVIEW_STATUSES.DECLINED, note: 'Out of scope' },
+        backupCor.id
+      );
+
+      expect(result.status).toBe(TTA_REQUEST_STATUSES.DECLINED);
+      expect(result.declinedAt).toBeTruthy();
+      expect(result.approvedAt).toBeNull();
+      // the reviewer sent it on, and that stays on record
+      expect(result.reviewers.map(({ userId, status }) => ({ userId, status }))).toEqual([
+        { userId: reviewer.id, status: APPROVER_STATUSES.APPROVED },
+      ]);
+      expect(result.approvers.map(({ userId, status }) => ({ userId, status }))).toEqual([
+        { userId: backupCor.id, status: TTA_REQUEST_REVIEW_STATUSES.DECLINED },
+      ]);
+      expect(result.notes[2]).toMatchObject({
+        step: TTA_REQUEST_STEPS.APPROVER,
+        action: TTA_REQUEST_NOTE_ACTIONS.DECLINED,
+        note: 'Out of scope',
+      });
+      expect(result.goals).toEqual([]);
+      expect(await templateGoals()).toEqual([]);
+    });
+
     it('approves the request and creates a goal on each of its grants', async () => {
       const awaiting = await awaitingApproval([grantOne.id, grantTwo.id]);
 
@@ -1798,28 +1852,54 @@ describe('ttaRequests service', () => {
       ]);
     });
 
-    it('lists approved requests apart from the active ones, with their assigned staff', async () => {
-      const awaiting = await awaitingApproval();
-      await approveTtaRequest(awaiting, { status: APPROVER_STATUSES.APPROVED }, backupCor.id);
+    it('lists resolved requests apart from the active ones, with their assigned staff', async () => {
+      const [toApprove, toDecline, stillAwaiting] = [
+        await awaitingApproval(),
+        await awaitingApproval(),
+        await awaitingApproval(),
+      ];
+      await approveTtaRequest(toApprove, { status: APPROVER_STATUSES.APPROVED }, backupCor.id);
+      // declined after the other was approved, so it was resolved more recently
+      await approveTtaRequest(
+        toDecline,
+        { status: TTA_REQUEST_REVIEW_STATUSES.DECLINED },
+        backupCor.id
+      );
 
       const { ttaRequest: scopes } = await filtersToScopes(
         { 'region.in': ['1'] },
         { userId: reviewer.id }
       );
-      const [{ rows: active }, { rows: approved }, { rows: recipientApproved }] = await Promise.all(
+      const [{ rows: active }, { rows: resolved }, { rows: recipientResolved }] = await Promise.all(
         [
           getTtaRequests(scopes, reviewer.id),
-          getTtaRequests(scopes, reviewer.id, null, 'approved'),
-          getTtaRequests(scopes, reviewer.id, recipient.id, 'approved'),
+          getTtaRequests(scopes, reviewer.id, null, 'resolved'),
+          getTtaRequests(scopes, reviewer.id, recipient.id, 'resolved'),
         ]
       );
 
-      expect(active.find((row) => row.id === awaiting.id)).toBeUndefined();
-      const row = approved.find(({ id }) => id === awaiting.id);
-      expect(row.status).toBe(TTA_REQUEST_STATUSES.APPROVED);
-      expect(row.approvedAt).toBeTruthy();
-      expect(row.assignedStaff.map(({ id }) => id)).toEqual([staffMember.id]);
-      expect(recipientApproved.map(({ id }) => id)).toContain(awaiting.id);
+      const activeIds = active.map(({ id }) => id);
+      expect(activeIds).not.toContain(toApprove.id);
+      expect(activeIds).not.toContain(toDecline.id);
+      expect(activeIds).toContain(stillAwaiting.id);
+
+      const resolvedIds = resolved.map(({ id }) => id);
+      expect(resolvedIds).not.toContain(stillAwaiting.id);
+      // most recently resolved first
+      expect(resolvedIds.indexOf(toDecline.id)).toBeLessThan(resolvedIds.indexOf(toApprove.id));
+
+      const approvedRow = resolved.find(({ id }) => id === toApprove.id);
+      expect(approvedRow.status).toBe(TTA_REQUEST_STATUSES.APPROVED);
+      expect(approvedRow.approvedAt).toBeTruthy();
+      expect(approvedRow.assignedStaff.map(({ id }) => id)).toEqual([staffMember.id]);
+
+      const declinedRow = resolved.find(({ id }) => id === toDecline.id);
+      expect(declinedRow.status).toBe(TTA_REQUEST_STATUSES.DECLINED);
+      expect(declinedRow.declinedAt).toBeTruthy();
+
+      expect(recipientResolved.map(({ id }) => id)).toEqual(
+        expect.arrayContaining([toApprove.id, toDecline.id])
+      );
     });
 
     it('keeps the COR on the request when it is sent back to the reviewer and the creator', async () => {
