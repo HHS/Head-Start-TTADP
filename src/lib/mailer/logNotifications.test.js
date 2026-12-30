@@ -437,6 +437,30 @@ describe('Email Notifications', () => {
       expect(mailerLog).toBeNull();
     });
 
+    it('logs the full subject of a training report email', async () => {
+      await logEmailNotification(
+        {
+          id: '3',
+          name: EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED,
+          data: {
+            emailTo: ['mockUser@test.gov'],
+            displayId: 'R01-TR-1234',
+            sessionName: 'Day 1',
+            templatePath: 'tr_session_submitted',
+            report: { displayId: 'R01-TR-1234' },
+          },
+        },
+        success,
+        result
+      );
+
+      expect(createMailerLogMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          subject: 'Training Report R01-TR-1234: Day 1 submitted for approval.',
+        })
+      );
+    });
+
     it('creates a digest for a training report notification', async () => {
       const actions = [
         EMAIL_ACTIONS.TRAINING_REPORT_COLLABORATOR_ADDED,

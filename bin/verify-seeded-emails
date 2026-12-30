@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+
+# Marks the email addresses of two seeded users as verified,
+# so they receive email notifications locally (see userEmailIsVerified in
+# src/services/users.js). Runs psql inside the docker db container.
+#
+# Usage: ./bin/verify-seeded-emails [db-container-name]
+
+set -euo pipefail
+
+DB_CONTAINER=${1:-ttahub-db-1}
+
+if ! docker ps --format '{{.Names}}' | grep -qx "${DB_CONTAINER}"; then
+  echo "Database container '${DB_CONTAINER}' is not running. Start it with 'yarn docker:start'." >&2
+  exit 1
+fi
+
+echo "Verifying seeded user emails in ${DB_CONTAINER}..."
+
+# shellcheck disable=SC2016 # $POSTGRES_* expand inside the container
+docker exec -i "${DB_CONTAINER}" sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+BEGIN;
+
+UPDATE "UserValidationStatus" v
+SET "validatedAt" = NOW(), "updatedAt" = NOW()
+FROM "Users" u
+WHERE v."userId" = u.id
+  AND v.type = 'email'
+  AND u.email IN ('luz@hexside.com', 'rose@piranesi.com');
+
+INSERT INTO "UserValidationStatus" ("userId", type, token, "validatedAt", "createdAt", "updatedAt")
+SELECT u.id, 'email', 'seeded-verified', NOW(), NOW(), NOW()
+FROM "Users" u
+WHERE u.email IN ('luz@hexside.com', 'rose@piranesi.com')
+  AND NOT EXISTS (
+    SELECT 1 FROM "UserValidationStatus" v
+    WHERE v."userId" = u.id AND v.type = 'email'
+  );
+
+COMMIT;
+
+SELECT u.id, u.name, u.email, v."validatedAt"
+FROM "Users" u
+JOIN "UserValidationStatus" v ON v."userId" = u.id AND v.type = 'email'
+WHERE u.email IN ('luz@hexside.com', 'rose@piranesi.com')
+ORDER BY u.id;
+SQL
+
+echo "✓ Seeded user emails verified."

@@ -1,6 +1,10 @@
 import { faker } from '@faker-js/faker';
 import { REPORT_STATUSES, TRAINING_REPORT_STATUSES } from '@ttahub/common';
-import { trSessionSubmittedToCollaborators } from '../lib/mailer';
+import {
+  trSessionResubmitted,
+  trSessionSubmittedForApproval,
+  trSessionSubmittedToCollaborators,
+} from '../lib/mailer';
 import { auditLogger } from '../logger';
 import db, {
   Grant,
@@ -48,6 +52,8 @@ jest.mock('../lib/mailer', () => ({
   trEventComplete: jest.fn(),
   trOwnerAdded: jest.fn(),
   trPocAdded: jest.fn(),
+  trSessionResubmitted: jest.fn(),
+  trSessionSubmittedForApproval: jest.fn(),
   trSessionSubmittedToCollaborators: jest.fn(),
 }));
 jest.mock('./notifications/trainingReport', () => ({
@@ -480,6 +486,14 @@ describe('session reports service', () => {
         session,
         { isResubmission: true }
       );
+      // TR-5b, TR-5d and TR-6d, never TR-3b as well
+      expect(trSessionResubmitted).toHaveBeenCalledTimes(1);
+      expect(trSessionResubmitted).toHaveBeenCalledWith(
+        expect.objectContaining({ eventId: needsActionEventId }),
+        session,
+        actorId
+      );
+      expect(trSessionSubmittedForApproval).not.toHaveBeenCalled();
       expect(createSessionResubmittedNotifications).toHaveBeenCalledTimes(1);
       expect(createSessionResubmittedNotifications).toHaveBeenCalledWith(
         expect.objectContaining({ eventId: needsActionEventId }),
@@ -497,6 +511,7 @@ describe('session reports service', () => {
       await resubmit(created.id);
       expect(createSessionSubmittedNotification).toHaveBeenCalledTimes(2);
       expect(createSessionResubmittedNotifications).toHaveBeenCalledTimes(2);
+      expect(trSessionResubmitted).toHaveBeenCalledTimes(2);
 
       await destroySession(created.id);
     });
@@ -517,6 +532,9 @@ describe('session reports service', () => {
         expect.objectContaining({ approverId: newApprover.id }),
         { isResubmission: true }
       );
+      expect(trSessionResubmitted).toHaveBeenCalledTimes(1);
+      expect(trSessionResubmitted.mock.calls[0][1].approverId).toBe(newApprover.id);
+      expect(trSessionSubmittedForApproval).not.toHaveBeenCalled();
       // archiving the former approver's notification must not clear the new one
       expect(archiveSessionSubmittedNotifications.mock.invocationCallOrder[0]).toBeLessThan(
         createSessionSubmittedNotification.mock.invocationCallOrder[0]
@@ -538,6 +556,7 @@ describe('session reports service', () => {
 
       expect(createSessionSubmittedNotification).not.toHaveBeenCalled();
       expect(createSessionResubmittedNotifications).not.toHaveBeenCalled();
+      expect(trSessionResubmitted).not.toHaveBeenCalled();
 
       await destroySession(created.id);
     });
@@ -688,6 +707,13 @@ describe('session reports service', () => {
           data: expect.objectContaining({ sessionName: 'Opening session' }),
         })
       );
+      // TR-3b
+      expect(trSessionSubmittedForApproval).toHaveBeenCalledTimes(1);
+      expect(trSessionSubmittedForApproval).toHaveBeenCalledWith(
+        expect.objectContaining({ eventId: submitEventId }),
+        expect.objectContaining({ id: created.id, approverId: approver.id })
+      );
+      expect(trSessionResubmitted).not.toHaveBeenCalled();
       const saved = await SessionReportPilot.findByPk(created.id);
       expect(saved.submittedAt).toBeInstanceOf(Date);
 
@@ -702,6 +728,7 @@ describe('session reports service', () => {
         data: { sessionName: 'Renamed', collabComplete: true },
       });
 
+      expect(trSessionSubmittedForApproval).not.toHaveBeenCalled();
       expect(createSessionSubmittedNotification).not.toHaveBeenCalled();
       const saved = await SessionReportPilot.findByPk(created.id);
       expect(saved.submittedAt).toBeNull();
@@ -985,6 +1012,8 @@ describe('session reports service', () => {
         expect.anything(),
         expect.objectContaining({ id: created.id, approverId: newApprover.id })
       );
+      expect(trSessionSubmittedForApproval).toHaveBeenCalledTimes(1);
+      expect(trSessionSubmittedForApproval.mock.calls[0][1].approverId).toBe(newApprover.id);
       // the new approver's digest picks it up
       const saved = await SessionReportPilot.findByPk(created.id);
       expect(saved.submittedAt.getTime()).toBeGreaterThanOrEqual(before.getTime() - 1000);
@@ -1009,6 +1038,7 @@ describe('session reports service', () => {
         data: { approverId: newApprover.id },
       });
 
+      expect(trSessionSubmittedForApproval).not.toHaveBeenCalled();
       expect(createSessionSubmittedNotification).not.toHaveBeenCalled();
 
       await destroySession(created.id);

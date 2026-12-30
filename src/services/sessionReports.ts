@@ -4,7 +4,11 @@ import { cast, type Model, Op } from 'sequelize';
 import type { Cast } from 'sequelize/types/utils';
 import { getActivityReportParticipantCount } from '../lib/activityReportParticipantCount';
 import parseDate from '../lib/date';
-import { trSessionSubmittedToCollaborators } from '../lib/mailer';
+import {
+  trSessionResubmitted,
+  trSessionSubmittedForApproval,
+  trSessionSubmittedToCollaborators,
+} from '../lib/mailer';
 import runInSavepoint from '../lib/runInSavepoint';
 import { auditLogger } from '../logger';
 import db, { sequelize } from '../models';
@@ -546,6 +550,8 @@ export async function updateSession(
       () => createSessionResubmittedNotifications(event, resubmittedSession, actorId),
       `Error creating session resubmitted notifications for session ${id}:`
     );
+    // TR-5b, TR-5d and TR-6d: sent after the commit for the same reason as TR-3d
+    await runAfterCommit(() => trSessionResubmitted(event, resubmittedSession, actorId));
   } else if (isReassigned) {
     // TR-3a for the new approver, created after the former approver's alert is archived
     await runInSavepoint(
@@ -556,6 +562,13 @@ export async function updateSession(
           data: newData as { sessionName?: string },
         }),
       `Error creating session submitted approver notification for session ${id}:`
+    );
+  }
+
+  if (isFirstSubmission || (isReassigned && !isResubmission)) {
+    // TR-3b: sent after the commit for the same reason as TR-3d
+    await runAfterCommit(() =>
+      trSessionSubmittedForApproval(event, { id, approverId: newApproverId, data: newData })
     );
   }
 
