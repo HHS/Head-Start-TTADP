@@ -21,14 +21,19 @@ import LineGraph from './LineGraph';
 import withWidgetData from './withWidgetData';
 import './ApprovalRateByDeadlineWidget.css';
 
-function ApprovalRateSubtitle({ showFilterWarning }) {
+function ApprovalRateSubtitle({ showFilterWarning, missingRegionFilter }) {
   return (
     <div className="approval-rate-subtitle margin-bottom-3">
       <div className="display-flex flex-wrap flex-align-center">
         <WidgetContainerSubtitle marginY={0}>
           Percentage of activity reports approved by the expected deadline.
         </WidgetContainerSubtitle>
-        {showFilterWarning && <FiltersNotApplicable showLeadingDash={false} />}
+        {showFilterWarning && (
+          <FiltersNotApplicable
+            showLeadingDash={false}
+            tooltipText={missingRegionFilter ? 'Select a Region filter to view this data.' : undefined}
+          />
+        )}
       </div>
     </div>
   );
@@ -166,7 +171,23 @@ function ApprovalRateCarousel({
 
 ApprovalRateSubtitle.propTypes = {
   showFilterWarning: PropTypes.bool.isRequired,
+  missingRegionFilter: PropTypes.bool,
 };
+
+ApprovalRateSubtitle.defaultProps = {
+  missingRegionFilter: false,
+};
+
+export function ApprovalRateRegionFilterRequired() {
+  return (
+    <WidgetContainer
+      loading={false}
+      title="Approval rate by deadline"
+      subtitle={<ApprovalRateSubtitle showFilterWarning missingRegionFilter />}
+      titleMargin={{ bottom: 1 }}
+    />
+  );
+}
 
 ApprovalRateCarousel.propTypes = {
   activeRegionId: PropTypes.number,
