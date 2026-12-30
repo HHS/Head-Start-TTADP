@@ -4,6 +4,9 @@ if type === 'monitoringDetailsAddedDigest'
 else if type === 'trainingReportSessionSubmittedDigest'
     p Below are your report notifications for #{freq}.
     p Select the session name to view it in the Hub.
+else if type === 'trainingReportSessionSubmittedCollaboratorDigest'
+    p Below are your report notifications for #{freq}.
+    p Select the session name to view it in the Hub.
 else if type === 'trainingReportSessionNeedsActionDigest'
     p Below are your report notifications for #{freq}.
     p Select the session name to view it in the Hub.
@@ -33,6 +36,8 @@ case type
         p You were added as an Event Collaborator on these Training Reports:
     when 'trainingReportSessionSubmittedDigest'
         p The following sessions were submitted for review:
+    when 'trainingReportSessionSubmittedCollaboratorDigest'
+        p The following sessions were submitted for approval:
     when 'trainingReportSessionNeedsActionDigest'
         p Changes have been requested for the following sessions:
     when 'trainingReportEventImportedDigest'

@@ -20,6 +20,11 @@ export interface SessionDigestRow {
   displayId: string;
 }
 
+export interface MemberSessionDigestRow extends SessionDigestRow {
+  /** Whether the digest's recipient is also the session's approver */
+  isApprover: boolean;
+}
+
 // The event name is shown before each report number in the digest
 const TRAINING_REPORT_DIGEST_ATTRIBUTES = [
   'id',
@@ -46,6 +51,42 @@ const auditArray = (rowData: 'old_row_data' | 'new_row_data', column: string) =>
     WHEN 'string' THEN (${rowData}->>'${column}')::jsonb
     ELSE '[]'::jsonb
   END`;
+
+/**
+ * Matches Training Reports where the user is the Event Creator, an Event Collaborator or a
+ * Regional point of contact.
+ * @param userId A validated integer user id.
+ */
+const whereEventMember = (userId: number) => ({
+  [Op.or]: [
+    { ownerId: userId },
+    { collaboratorIds: { [Op.contains]: [userId] } },
+    // only Regional PD events with National Centers have POCs (TR-4e/f)
+    {
+      pocIds: { [Op.contains]: [userId] },
+      data: { eventOrganizer: REGIONAL_PD_WITH_NATIONAL_CENTERS },
+    },
+  ],
+});
+
+/**
+ * Matches sessions submitted within the interval that the approver hasn't since approved or
+ * requested changes on. Pair with `isSessionSubmitted` to drop sessions since reset.
+ * @param date A trusted interval expression from `frequencyToInterval`.
+ */
+const whereSubmittedSince = (date: string) => ({
+  submittedAt: { [Op.gt]: sequelize.literal(date) },
+  [Op.or]: [
+    { data: { status: null } },
+    {
+      data: {
+        status: {
+          [Op.notIn]: [TRAINING_REPORT_STATUSES.COMPLETE, REPORT_STATUSES.NEEDS_ACTION],
+        },
+      },
+    },
+  ],
+});
 
 /**
  * Event ids whose `column` (an integer array) gained `userId` within the interval, per the
@@ -180,20 +221,7 @@ export async function trainingReportsWhereSessionSubmittedByDate(
   const sessions = await SessionReportPilot.findAll({
     attributes: ['id', 'eventId', 'approverId', 'data'],
     include: [{ model: EventReportPilot, as: 'event', attributes: ['eventId', 'data'] }],
-    where: {
-      approverId: id,
-      submittedAt: { [Op.gt]: sequelize.literal(date) },
-      [Op.or]: [
-        { data: { status: null } },
-        {
-          data: {
-            status: {
-              [Op.notIn]: [TRAINING_REPORT_STATUSES.COMPLETE, REPORT_STATUSES.NEEDS_ACTION],
-            },
-          },
-        },
-      ],
-    },
+    where: { approverId: id, ...whereSubmittedSince(date) },
     order: [['id', 'ASC']],
   });
 
@@ -204,6 +232,48 @@ export async function trainingReportsWhereSessionSubmittedByDate(
       id: session.id,
       eventId: session.event.eventId,
       displayId: session.data?.sessionName || `Session ${session.id}`,
+    }));
+}
+
+/**
+ * Sessions submitted or resubmitted for approval within the interval, on Training Reports where
+ * the user is the Event Creator, an Event Collaborator or a Regional point of contact (TR-21b).
+ * As in TR-21, sessions since approved, sent back for changes or reset are skipped.
+ * @param userId The creator's, collaborator's or POC's user id.
+ * @param date A trusted interval expression from `frequencyToInterval`.
+ */
+export async function trainingReportsWhereMemberSessionSubmittedByDate(
+  userId: number | string,
+  date: string
+): Promise<MemberSessionDigestRow[]> {
+  const id = toUserId(userId);
+  if (id === null) {
+    return [];
+  }
+
+  const sessions = await SessionReportPilot.findAll({
+    attributes: ['id', 'eventId', 'approverId', 'data'],
+    include: [
+      {
+        model: EventReportPilot,
+        as: 'event',
+        attributes: ['eventId', 'data'],
+        required: true,
+        where: whereEventMember(id),
+      },
+    ],
+    where: whereSubmittedSince(date),
+    order: [['id', 'ASC']],
+  });
+
+  return sessions
+    .map((session) => session.get({ plain: true }))
+    .filter((session) => isSessionSubmitted(session.event as EventShape, session as SessionShape))
+    .map((session) => ({
+      id: session.id,
+      eventId: session.event.eventId,
+      displayId: session.data?.sessionName || `Session ${session.id}`,
+      isApprover: session.approverId === id,
     }));
 }
 
@@ -232,17 +302,7 @@ export async function trainingReportsWhereSessionNeedsActionByDate(
         as: 'event',
         attributes: ['eventId'],
         required: true,
-        where: {
-          [Op.or]: [
-            { ownerId: id },
-            { collaboratorIds: { [Op.contains]: [id] } },
-            // only Regional PD events with National Centers have POCs (TR-4e/f)
-            {
-              pocIds: { [Op.contains]: [id] },
-              data: { eventOrganizer: REGIONAL_PD_WITH_NATIONAL_CENTERS },
-            },
-          ],
-        },
+        where: whereEventMember(id),
       },
     ],
     where: {

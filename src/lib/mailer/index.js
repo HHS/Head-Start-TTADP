@@ -23,6 +23,7 @@ import { monitoringReportsDeliveredInRegionByDate } from '../../services/monitor
 import {
   trainingReportsImportedByDate,
   trainingReportsWhereCollaboratorByDate,
+  trainingReportsWhereMemberSessionSubmittedByDate,
   trainingReportsWherePocByDate,
   trainingReportsWhereSessionNeedsActionByDate,
   trainingReportsWhereSessionSubmittedByDate,
@@ -1183,6 +1184,9 @@ export const changesRequestedNotification = (
 const activityReportDigestLink = (report) => `/activity-reports/${report.id}`;
 const trainingReportDigestLink = (report) => `/training-report/view/${report.displayId}`;
 const sessionDigestLink = (session) => `/training-report/${session.eventId}/session/${session.id}`;
+// the session form sends everyone but the approver to the TR once a session is submitted
+const submittedSessionDigestLink = (session) =>
+  session.isApprover ? sessionDigestLink(session) : `/training-report/view/${session.eventId}`;
 const eventSummaryDigestLink = (report) => `/training-report/${report.displayId}/event-summary`;
 const monitoringDigestLink = (report) =>
   `/recipient-tta-records/${report.id}/region/${report.regionId}/monitoring`;
@@ -1245,6 +1249,15 @@ export const DIGEST_CONFIG = {
     actionType: EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED_DIGEST,
     logKey: 'TrainingReportSessionSubmittedDigest',
     reportLink: sessionDigestLink,
+  },
+  // TR-21b: sessions submitted for approval on TRs the user created, collaborates on or is a
+  // Regional point of contact for
+  [EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED_COLLABORATOR_DIGEST]: {
+    settingKey: EMAIL_ACTIONS.SESSION_SUBMITTED_COLLABORATOR_TRAINING_REPORT,
+    reportFetcher: trainingReportsWhereMemberSessionSubmittedByDate,
+    actionType: EMAIL_ACTIONS.TRAINING_REPORT_SESSION_SUBMITTED_COLLABORATOR_DIGEST,
+    logKey: 'TrainingReportSessionSubmittedCollaboratorDigest',
+    reportLink: submittedSessionDigestLink,
   },
   // TR-22: sessions with changes requested on TRs the user created, collaborates on or is a
   // Regional point of contact for, each linking to the session form

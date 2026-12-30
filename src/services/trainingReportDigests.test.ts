@@ -6,6 +6,7 @@ import { REGIONAL_PD_WITH_NATIONAL_CENTERS, REGIONAL_TTA_NO_NATIONAL_CENTERS } f
 import {
   trainingReportsImportedByDate,
   trainingReportsWhereCollaboratorByDate,
+  trainingReportsWhereMemberSessionSubmittedByDate,
   trainingReportsWherePocByDate,
   trainingReportsWhereSessionNeedsActionByDate,
   trainingReportsWhereSessionSubmittedByDate,
@@ -275,6 +276,112 @@ describe('training report digests', () => {
 
     it('returns nothing for a non-integer user id', async () => {
       expect(await trainingReportsWhereSessionSubmittedByDate('x', DAILY)).toEqual([]);
+    });
+  });
+
+  describe('trainingReportsWhereMemberSessionSubmittedByDate', () => {
+    const createSession = (
+      eventId: number,
+      submittedAt: Date | null,
+      data: Record<string, unknown> = {},
+      approverId = outsider.id
+    ) =>
+      SessionReportPilot.create({
+        eventId,
+        approverId,
+        submittedAt,
+        data: { collabComplete: true, pocComplete: true, status: 'In progress', ...data },
+      });
+    const fetchIds = async () =>
+      (await trainingReportsWhereMemberSessionSubmittedByDate(poc.id, DAILY)).map((r) => r.id);
+
+    it('returns sessions submitted on TRs the user owns, collaborates on or is a POC for', async () => {
+      const since = await windowStartingNow();
+      const [asOwner, asCollaborator, asPoc, notMine] = await Promise.all([
+        createEvent([], REGIONAL_TTA_NO_NATIONAL_CENTERS, poc.id),
+        createEvent([], REGIONAL_TTA_NO_NATIONAL_CENTERS, owner.id, [poc.id]),
+        createEvent([poc.id]),
+        createEvent([]),
+      ]);
+      const now = new Date(Date.now() + 1000);
+      const owned = await createSession(asOwner.id, now, { sessionName: 'Owned session' });
+      const collaborated = await createSession(asCollaborator.id, now);
+      const pocSession = await createSession(asPoc.id, now);
+      await createSession(notMine.id, now);
+
+      const reports = await trainingReportsWhereMemberSessionSubmittedByDate(poc.id, since);
+
+      expect(reports).toEqual([
+        { id: owned.id, eventId: asOwner.eventId, displayId: 'Owned session', isApprover: false },
+        {
+          id: collaborated.id,
+          eventId: asCollaborator.eventId,
+          displayId: `Session ${collaborated.id}`,
+          isApprover: false,
+        },
+        {
+          id: pocSession.id,
+          eventId: asPoc.eventId,
+          displayId: `Session ${pocSession.id}`,
+          isApprover: false,
+        },
+      ]);
+    });
+
+    it('returns a session once when the user holds several roles on the TR', async () => {
+      const event = await createEvent([poc.id], REGIONAL_PD_WITH_NATIONAL_CENTERS, poc.id, [
+        poc.id,
+      ]);
+      const session = await createSession(event.id, new Date());
+
+      expect((await fetchIds()).filter((id) => id === session.id)).toEqual([session.id]);
+    });
+
+    it('flags sessions the user is also the approver for', async () => {
+      const event = await createEvent([], REGIONAL_TTA_NO_NATIONAL_CENTERS, owner.id, [poc.id]);
+      const session = await createSession(event.id, new Date(), {}, poc.id);
+
+      const reports = await trainingReportsWhereMemberSessionSubmittedByDate(poc.id, DAILY);
+
+      expect(reports.find((r) => r.id === session.id)?.isApprover).toBe(true);
+    });
+
+    it('skips sessions since approved, sent back for changes or reset', async () => {
+      const event = await createEvent([poc.id]);
+      const approved = await createSession(event.id, new Date(), { status: 'Complete' });
+      const sentBack = await createSession(event.id, new Date(), { status: 'needs_action' });
+      const reset = await createSession(event.id, new Date(), { collabComplete: false });
+      const pending = await createSession(event.id, new Date());
+
+      const ids = await fetchIds();
+
+      expect(ids).toContain(pending.id);
+      expect(ids).not.toContain(approved.id);
+      expect(ids).not.toContain(sentBack.id);
+      expect(ids).not.toContain(reset.id);
+    });
+
+    it('skips sessions never submitted or submitted before the interval', async () => {
+      const event = await createEvent([poc.id]);
+      const lastWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const old = await createSession(event.id, lastWeek);
+      const unsubmitted = await createSession(event.id, null);
+
+      const ids = await fetchIds();
+
+      expect(ids).not.toContain(old.id);
+      expect(ids).not.toContain(unsubmitted.id);
+    });
+
+    it('skips events without National Centers where the user is only a POC', async () => {
+      const stalePoc = await createEvent([poc.id], REGIONAL_TTA_NO_NATIONAL_CENTERS);
+      const session = await createSession(stalePoc.id, new Date());
+
+      expect(await fetchIds()).not.toContain(session.id);
+    });
+
+    it('returns nothing for a non-integer user id', async () => {
+      expect(await trainingReportsWhereMemberSessionSubmittedByDate('1 OR 1=1', DAILY)).toEqual([]);
     });
   });
 
