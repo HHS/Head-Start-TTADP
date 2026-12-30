@@ -10,7 +10,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 
-checksum_file="${1:?Usage: install-deps.sh <checksum file>}"
+checksum_file="${1:?Pass the path of the checksum file}"
 marker="node_modules/.ci-deps-checksum"
 expected="$(sha256sum "${checksum_file}" | cut -d ' ' -f 1)"
 

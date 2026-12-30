@@ -849,6 +849,8 @@ jobs:
       - checkout
       - attach_workspace:
           at: .
+      # The scanned server installs its own packages in Docker, but run-owasp-scan runs a Node script here.
+      - restore_deps
       - set_env_vars:
           target_env: staging
       - run:
