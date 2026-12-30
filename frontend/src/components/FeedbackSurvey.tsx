@@ -16,7 +16,7 @@ import useFetch from '../hooks/useFetch';
 import isAdmin from '../permissions';
 import UserContext from '../UserContext';
 import VanillaModal from './VanillaModal';
-import './FeedbackSurvey.scss';
+import './FeedbackSurvey.css';
 
 export const MAX_COMMENT_LENGTH = 140;
 
