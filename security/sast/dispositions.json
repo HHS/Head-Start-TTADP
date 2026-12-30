@@ -30,10 +30,10 @@
         "offset": 1943
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -48,10 +48,10 @@
         "offset": 8681
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -66,10 +66,10 @@
         "offset": 2941
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -84,10 +84,10 @@
         "offset": 1432
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -336,10 +336,10 @@
         "offset": 2507
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -354,10 +354,10 @@
         "offset": 2586
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -372,10 +372,10 @@
         "offset": 2666
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -390,10 +390,10 @@
         "offset": 2746
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -408,10 +408,10 @@
         "offset": 2826
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -426,10 +426,10 @@
         "offset": 1494
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -570,10 +570,10 @@
         "offset": 1086
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -588,10 +588,10 @@
         "offset": 5276
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -606,10 +606,10 @@
         "offset": 5842
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -624,10 +624,10 @@
         "offset": 9203
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -642,10 +642,10 @@
         "offset": 13667
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -660,10 +660,10 @@
         "offset": 17853
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -678,10 +678,10 @@
         "offset": 23116
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -696,10 +696,10 @@
         "offset": 29526
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -714,10 +714,10 @@
         "offset": 38174
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -786,10 +786,10 @@
         "offset": 10703
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
@@ -804,10 +804,10 @@
         "offset": 7544
       },
       "severity": "WARNING",
-      "status": "deferred",
-      "rationale": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "status": "not_applicable",
+      "rationale": "Hardcoded HMAC key findings are limited to test files and test helpers (*.test.js, src/testUtils.js, src/models/hooks/testHelpers.js). The values are fixture data used for deterministic test behavior and are not production runtime secrets or deployed credentials. Accepted as not applicable to the production security posture, with periodic review to confirm the findings remain limited to non-production code.",
       "owner": "TTA Hub AppDev",
-      "reviewBy": "2026-09-02",
+      "reviewBy": "2027-06-30",
       "ticket": "TTAHUB-5494",
       "approvedBy": null,
       "approvedOn": null
