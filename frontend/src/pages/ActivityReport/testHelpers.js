@@ -18,7 +18,10 @@ const user = {
   id: 1,
   name: 'Walter Burns',
   roles: [{ fullName: 'Reporter' }],
-  permissions: [{ regionId: 1, scopeId: SCOPE_IDS.READ_WRITE_ACTIVITY_REPORTS }],
+  permissions: [
+    { regionId: 1, scopeId: SCOPE_IDS.READ_WRITE_ACTIVITY_REPORTS },
+    { regionId: 1, scopeId: SCOPE_IDS.APPROVE_ACTIVITY_REPORTS },
+  ],
 };
 
 export const formData = () => ({
@@ -77,6 +80,7 @@ export const ReportComponent = ({
   currentPage = 'activity-summary',
   showLastUpdatedTime = null,
   userId = 1,
+  permissions = user.permissions,
 }) => (
   <Router history={history}>
     <AppLoadingContext.Provider
@@ -85,7 +89,7 @@ export const ReportComponent = ({
         setAppLoadingText: jest.fn(),
       }}
     >
-      <UserContext.Provider value={{ user: { ...user, id: userId, flags: [] } }}>
+      <UserContext.Provider value={{ user: { ...user, id: userId, permissions, flags: [] } }}>
         <ActivityReport
           match={{ params: { currentPage, activityReportId: id }, path: '', url: '' }}
           location={{
