@@ -664,7 +664,7 @@ describe('Goals DB service', () => {
           name: 'template name',
           status: 'Not Started',
         }),
-        { individualHooks: true }
+        expect.objectContaining({ ignoreDuplicates: true })
       );
     });
 
@@ -920,7 +920,7 @@ describe('Goals DB service', () => {
           name: 'template name',
           status: 'Not Started',
         }),
-        { individualHooks: true }
+        expect.objectContaining({ ignoreDuplicates: true })
       );
     });
 
@@ -968,7 +968,7 @@ describe('Goals DB service', () => {
           status: 'Not Started',
           createdVia: 'activityReport',
         }),
-        { individualHooks: true }
+        expect.objectContaining({ ignoreDuplicates: true })
       );
     });
   });

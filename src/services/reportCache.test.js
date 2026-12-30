@@ -259,7 +259,10 @@ describe('cacheTopics', () => {
       expect.stringContaining('Some topics were missing IDs')
     );
     expect(mockFindAll).toHaveBeenCalledWith({ where: { name: ['Topic 1'] } });
-    expect(mockCreate).toHaveBeenCalledWith({ activityReportObjectiveId: 1, topicId: 101 });
+    expect(mockCreate).toHaveBeenCalledWith(
+      { activityReportObjectiveId: 1, topicId: 101 },
+      expect.objectContaining({ ignoreDuplicates: true })
+    );
   });
 
   it('logs an error if topic name cannot be resolved', async () => {
@@ -289,7 +292,10 @@ describe('cacheTopics', () => {
     const topics = [{ id: 101, name: 'Topic 1' }];
     await cacheTopics(1, 1, topics);
 
-    expect(mockCreate).toHaveBeenCalledWith({ activityReportObjectiveId: 1, topicId: 101 });
+    expect(mockCreate).toHaveBeenCalledWith(
+      { activityReportObjectiveId: 1, topicId: 101 },
+      expect.objectContaining({ ignoreDuplicates: true })
+    );
     expect(mockDestroy).toHaveBeenCalledWith({
       where: {
         activityReportObjectiveId: 1,

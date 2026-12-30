@@ -12,6 +12,7 @@ import {
 import { GoalStatusChangeBlockedError } from '../../goalServices/validateGoalStatusChange';
 import SCOPES from '../../middleware/scopeConstants';
 import db from '../../models';
+import { lockActivityReport } from '../../services/activityReports';
 import { currentUserId } from '../../services/currentUser';
 import { userById } from '../../services/users';
 import {
@@ -26,6 +27,10 @@ import {
 
 jest.mock('../../services/users', () => ({
   userById: jest.fn(),
+}));
+
+jest.mock('../../services/activityReports', () => ({
+  lockActivityReport: jest.fn(),
 }));
 
 jest.mock('../../services/currentUser', () => ({
@@ -1262,6 +1267,12 @@ describe('goal handlers', () => {
       createOrUpdateGoalsForActivityReport.mockResolvedValueOnce(1);
       req.inTransactionWrapper = true;
       await createGoalsForReport(req, mockResponse);
+
+      // the report is locked before anything is saved
+      expect(lockActivityReport).toHaveBeenCalledWith(1);
+      expect(lockActivityReport.mock.invocationCallOrder[0]).toBeLessThan(
+        createOrUpdateGoalsForActivityReport.mock.invocationCallOrder[0]
+      );
 
       // the response waits until the transaction commits
       expect(mockResponse.json).not.toHaveBeenCalled();

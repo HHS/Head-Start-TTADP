@@ -5,6 +5,7 @@ import httpCodes from 'http-codes';
 import { v4 as uuidv4 } from 'uuid';
 import { FILE_STATUSES } from '../../constants';
 import handleErrors from '../../lib/apiErrorHandler';
+import createOrFindExisting from '../../lib/createOrFindExisting';
 import { getSignedDownloadUrl, uploadFile } from '../../lib/s3';
 import { auditLogger, logger } from '../../logger';
 import { ActivityReport, ActivityReportObjective } from '../../models';
@@ -258,20 +259,19 @@ const getAuthorizationAndMetadataFn = async (user, fields) => {
     }
 
     for (let i = 0; i < parsedObjectiveIds.length; i += 1) {
+      const link = { objectiveId: parsedObjectiveIds[i], activityReportId: parsedReportId };
+      const findExistingLink = () => ActivityReportObjective.findOne({ where: link });
       // eslint-disable-next-line no-await-in-loop
-      let activityReportObjective = await ActivityReportObjective.findOne({
-        where: {
-          objectiveId: parsedObjectiveIds[i],
-          activityReportId: parsedReportId,
-        },
-      });
+      let activityReportObjective = await findExistingLink();
 
       if (!activityReportObjective) {
+        // An overlapping autosave may link the objective first; if so, use its row.
         // eslint-disable-next-line no-await-in-loop
-        activityReportObjective = await ActivityReportObjective.create({
-          activityReportId: parsedReportId,
-          objectiveId: parsedObjectiveIds[i],
-        });
+        ({ record: activityReportObjective } = await createOrFindExisting(
+          ActivityReportObjective,
+          link,
+          findExistingLink
+        ));
       }
 
       activityReportObjectives.push(activityReportObjective);

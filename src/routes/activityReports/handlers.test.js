@@ -3729,6 +3729,10 @@ describe('Activity Report handlers', () => {
         },
         mockResponse
       );
+      expect(lockActivityReport).toHaveBeenCalledWith(1);
+      expect(lockActivityReport.mock.invocationCallOrder[0]).toBeLessThan(
+        saveObjectivesForReport.mock.invocationCallOrder[0]
+      );
       expect(mockResponse.json).toHaveBeenCalledWith(updatedObjectivesRes);
     });
   });

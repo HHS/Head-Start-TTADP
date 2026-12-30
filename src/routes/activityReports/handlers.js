@@ -396,6 +396,8 @@ export async function saveOtherEntityObjectivesForReport(req, res) {
       return;
     }
 
+    // Lock before saving, so an overlapping save of this report waits here and then reads fresh data.
+    await lockActivityReport(activityReportId);
     await saveObjectivesForReport(objectivesWithoutGoals, report);
     const updatedObjectives = await getObjectivesByReportId(activityReportId);
     res.json(updatedObjectives);

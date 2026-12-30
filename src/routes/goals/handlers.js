@@ -15,6 +15,7 @@ import { GoalStatusChangeBlockedError } from '../../goalServices/validateGoalSta
 import handleErrors from '../../lib/apiErrorHandler';
 import { ActivityReport, sequelize } from '../../models';
 import Goal from '../../policies/goals';
+import { lockActivityReport } from '../../services/activityReports';
 import { currentUserId } from '../../services/currentUser';
 import { userById } from '../../services/users';
 import { onTransactionCommitted } from '../transactionWrapper';
@@ -45,6 +46,8 @@ export async function createGoalsForReport(req, res) {
       return;
     }
 
+    // Lock before saving, so an overlapping save of this report waits here and then reads fresh data.
+    await lockActivityReport(activityReportId);
     const newGoals = await createOrUpdateGoalsForActivityReport(goals, activityReportId, userId);
     // Respond only after COMMIT so a client that reads right after the save sees the new rows.
     onTransactionCommitted(req, () => res.json(newGoals));

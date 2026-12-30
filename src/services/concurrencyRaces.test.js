@@ -1,16 +1,34 @@
 import { REPORT_STATUSES } from '@ttahub/common';
 import crypto from 'crypto';
-import { GOAL_COLLABORATORS } from '../constants';
+import { GOAL_COLLABORATORS, SOURCE_FIELD } from '../constants';
 import db from '../models';
 import {
   findOrCreateCollaborator,
   removeCollaboratorsForType,
 } from '../models/helpers/genericCollaborator';
 import { syncLink } from '../models/hooks/genericLink';
-import { createGrant, createRecipient, createReport, createUser, getUniqueId } from '../testUtils';
+import {
+  createGoalTemplate,
+  createGrant,
+  createRecipient,
+  createReport,
+  createUser,
+  getUniqueId,
+} from '../testUtils';
 import { syncApprovers } from './activityReportApprovers';
 import { lockActivityReport, saveNotes } from './activityReports';
-import { findOrCreateResource, findOrCreateResources } from './resource';
+import {
+  cacheGoalMetadata,
+  cacheObjectiveMetadata,
+  cachePrompts,
+  cacheTopics,
+} from './reportCache';
+import {
+  findOrCreateResource,
+  findOrCreateResources,
+  syncResourcesForActivityReportObjective,
+} from './resource';
+import { saveStandardGoalsForReport } from './standardGoals';
 
 // Creating a Resource enqueues a metadata fetch; keep that off Redis and the network.
 jest.mock('./resourceQueue', () => ({
@@ -20,14 +38,25 @@ jest.mock('./resourceQueue', () => ({
 const {
   sequelize,
   ActivityReport,
+  ActivityReportGoal,
+  ActivityReportGoalFieldResponse,
+  ActivityReportObjective,
+  ActivityReportObjectiveResource,
+  ActivityReportObjectiveTopic,
   Goal,
   GoalCollaborator,
   GoalCollaboratorActivityReport,
+  GoalFieldResponse,
+  GoalStatusChange,
+  GoalTemplate,
+  GoalTemplateFieldPrompt,
   Grant,
   MonitoringReviewLink,
   NextStep,
+  Objective,
   Recipient,
   Resource,
+  Topic,
   User,
 } = db;
 
@@ -721,6 +750,198 @@ describe('concurrency races (real database)', () => {
 
       expect(await loser.done).toBe(1);
       expect(callback).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Report links', () => {
+    const { RESOURCE, TTAPROVIDED } = SOURCE_FIELD.REPORTOBJECTIVE;
+    let objectives;
+    let aro;
+    let topic;
+
+    beforeAll(async () => {
+      objectives = await Promise.all(
+        ['race objective 1', 'race objective 2'].map((title) =>
+          Objective.create({ goalId: goals[0].id, title, status: 'Not Started' })
+        )
+      );
+      aro = await ActivityReportObjective.create({
+        objectiveId: objectives[1].id,
+        activityReportId: report.id,
+      });
+      topic = await Topic.create({ name: `race topic ${getUniqueId()}` });
+    });
+
+    afterAll(async () => {
+      const aroIds = (
+        await ActivityReportObjective.findAll({ where: { activityReportId: report.id } })
+      ).map(({ id }) => id);
+      const argIds = (
+        await ActivityReportGoal.findAll({ where: { goalId: goals.map(({ id }) => id) } })
+      ).map(({ id }) => id);
+      const destroy = (model, where) =>
+        model.destroy({ where, individualHooks: false, force: true });
+
+      await destroy(ActivityReportObjectiveTopic, { activityReportObjectiveId: aroIds });
+      await destroy(ActivityReportObjectiveResource, { activityReportObjectiveId: aroIds });
+      await destroy(ActivityReportGoalFieldResponse, { activityReportGoalId: argIds });
+      await destroy(ActivityReportObjective, { id: aroIds });
+      await destroy(ActivityReportGoal, { id: argIds });
+      await destroy(Objective, { id: objectives.map(({ id }) => id) });
+      await destroy(Topic, { id: topic.id });
+    });
+
+    // The second save starts while the first is uncommitted, so it can't see the first's rows.
+    const overlappingSaves = async (firstSave, secondSave) => {
+      const first = holdOpenTransaction(() => firstSave());
+      await first.ready;
+      const second = trackedTransaction(() => secondSave());
+      await sleep(300);
+      const secondWaited = !second.state.settled;
+
+      first.release();
+      await first.done;
+      await second.done;
+      expect(secondWaited).toBe(true);
+    };
+
+    it('links a goal to a report once and keeps the later save', async () => {
+      const save = (name, isActivelyEdited) => () =>
+        cacheGoalMetadata({ ...goals[0].dataValues, name }, report.id, isActivelyEdited, []);
+
+      await overlappingSaves(save('first', false), save('second', true));
+
+      const args = await ActivityReportGoal.findAll({
+        where: { activityReportId: report.id, goalId: goals[0].id },
+      });
+      expect(args).toHaveLength(1);
+      expect(args[0]).toMatchObject({ name: 'second', isActivelyEdited: true });
+    });
+
+    it('saves a goal prompt once and keeps the later response', async () => {
+      const arg = await ActivityReportGoal.create({
+        activityReportId: report.id,
+        goalId: goals[1].id,
+      });
+      const prompt = await GoalTemplateFieldPrompt.findOne({ where: { title: 'FEI root cause' } });
+      const save = (response) => () =>
+        cachePrompts(goals[1].id, arg.id, [{ promptId: prompt.id, response: [response] }]);
+
+      await overlappingSaves(save('first'), save('second'));
+
+      const responses = await ActivityReportGoalFieldResponse.findAll({
+        where: { activityReportGoalId: arg.id },
+      });
+      expect(responses).toHaveLength(1);
+      expect(responses[0].response).toEqual(['second']);
+    });
+
+    it('links an objective to a report once and keeps the later save', async () => {
+      const save = (ttaProvided) => () =>
+        cacheObjectiveMetadata(objectives[0], report.id, { ttaProvided, order: 0 });
+
+      await overlappingSaves(save('first'), save('second'));
+
+      const aros = await ActivityReportObjective.findAll({
+        where: { activityReportId: report.id, objectiveId: objectives[0].id },
+      });
+      expect(aros).toHaveLength(1);
+      expect(aros[0].ttaProvided).toBe('second');
+    });
+
+    it('links a topic to a report objective once', async () => {
+      const save = () => cacheTopics(aro.objectiveId, aro.id, [{ id: topic.id }]);
+
+      await overlappingSaves(save, save);
+
+      expect(
+        await ActivityReportObjectiveTopic.count({ where: { activityReportObjectiveId: aro.id } })
+      ).toBe(1);
+    });
+
+    it('links a resource once and keeps the source fields of both saves', async () => {
+      const url = uniqueUrl('report-link');
+      urlsToCleanup.push(url);
+      const resource = await Resource.create({ url });
+      const save = (sourceField) => () =>
+        syncResourcesForActivityReportObjective({
+          create: [
+            {
+              activityReportObjectiveId: aro.id,
+              resourceId: resource.id,
+              sourceFields: [sourceField],
+            },
+          ],
+          update: [],
+          destroy: [],
+        });
+
+      await overlappingSaves(save(RESOURCE), save(TTAPROVIDED));
+
+      const links = await ActivityReportObjectiveResource.findAll({
+        where: { activityReportObjectiveId: aro.id, resourceId: resource.id },
+      });
+      expect(links).toHaveLength(1);
+      expect([...links[0].sourceFields].sort()).toEqual([RESOURCE, TTAPROVIDED].sort());
+    });
+
+    it('two reports adding the same standard goal for a grant share one goal', async () => {
+      const template = await createGoalTemplate();
+      const where = { grantId: grant.id, goalTemplateId: template.id };
+      const twoReportIds = reportIds.slice(0, 2);
+      const save = (id) => () =>
+        saveStandardGoalsForReport(
+          [{ goalTemplateId: template.id, grantIds: [grant.id], objectives: [] }],
+          { id }
+        );
+
+      try {
+        await overlappingSaves(...twoReportIds.map(save));
+
+        const created = await Goal.findAll({ where });
+        expect(created).toHaveLength(1);
+        const args = await ActivityReportGoal.findAll({ where: { goalId: created[0].id } });
+        expect(sortedNumbers(args.map((arg) => arg.activityReportId))).toEqual(
+          sortedNumbers(twoReportIds)
+        );
+        // Only the save that created the goal records its creation.
+        expect(await GoalStatusChange.count({ where: { goalId: created[0].id } })).toBe(1);
+      } finally {
+        const goalId = (await Goal.findAll({ where })).map(({ id }) => id);
+        const options = { where: { goalId }, individualHooks: false, force: true };
+        await ActivityReportGoal.destroy(options);
+        await GoalStatusChange.destroy(options);
+        await GoalCollaborator.destroy(options);
+        await Goal.destroy({ where, individualHooks: false, force: true });
+        await GoalTemplate.destroy({ where: { id: template.id }, force: true });
+      }
+    });
+
+    it("applies a goal's new prompt response to a report link created at the same time", async () => {
+      const goalId = goals[1].id;
+      const prompt = await GoalTemplateFieldPrompt.findOne({ where: { title: 'FEI root cause' } });
+      const arg = await ActivityReportGoal.create({ activityReportId: reportIds[0], goalId });
+      const values = { goalTemplateFieldPromptId: prompt.id };
+
+      try {
+        await overlappingSaves(
+          () =>
+            ActivityReportGoalFieldResponse.create(
+              { ...values, activityReportGoalId: arg.id, response: ['first'] },
+              { hooks: false }
+            ),
+          // The GoalFieldResponse hook copies the response to the goal's unapproved reports.
+          () => GoalFieldResponse.create({ ...values, goalId, response: ['second'] })
+        );
+
+        const responses = await ActivityReportGoalFieldResponse.findAll({
+          where: { activityReportGoalId: arg.id },
+        });
+        expect(responses).toHaveLength(1);
+        expect(responses[0].response).toEqual(['second']);
+      } finally {
+        await GoalFieldResponse.destroy({ where: { goalId }, individualHooks: false });
+      }
     });
   });
 

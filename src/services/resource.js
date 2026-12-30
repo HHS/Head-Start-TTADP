@@ -1,5 +1,5 @@
 import { VALID_URL_REGEX } from '@ttahub/common';
-import { Op } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import createOrFindExisting from '../lib/createOrFindExisting';
 import {
   ActivityReport,
@@ -703,6 +703,35 @@ const genericProcessEntityForResources = async (
   return getResourcesForModel(resourceTableModel, resourceTableForeignKey, entity.id, true);
 };
 
+// Links a resource to an entity. If a concurrent save has already linked it, the sourceFields of
+// both saves are kept.
+const createResourceLink = async (resourceTableModel, resourceTableForeignKey, resource) => {
+  const where = {
+    [resourceTableForeignKey]: resource[resourceTableForeignKey],
+    resourceId: resource.resourceId,
+  };
+  const { record, created } = await createOrFindExisting(
+    resourceTableModel,
+    {
+      ...where,
+      sourceFields: resource.sourceFields,
+      ...(Object.values(resourceTableModel?.rawAttributes)
+        ?.map(({ fieldName }) => fieldName)
+        .includes('onAR') && { onAR: false, onApprovedAR: false }),
+    },
+    // Lock the row so concurrent losing saves merge one at a time, each reading the others' fields.
+    () => resourceTableModel.findOne({ where, lock: Transaction.LOCK.NO_KEY_UPDATE })
+  );
+  if (created) return record;
+
+  const existingSourceFields = record.sourceFields || [];
+  const sourceFields = [...new Set([...existingSourceFields, ...(resource.sourceFields || [])])];
+  if (sourceFields.length > existingSourceFields.length) {
+    await resourceTableModel.update({ sourceFields }, { where, individualHooks: true });
+  }
+  return record;
+};
+
 // Generic sync for resources
 const genericSyncResourcesForEntity = async (
   resourceTableModel,
@@ -711,14 +740,7 @@ const genericSyncResourcesForEntity = async (
 ) =>
   Promise.all([
     ...resources.create.map(async (resource) =>
-      resourceTableModel.create({
-        [resourceTableForeignKey]: resource[resourceTableForeignKey],
-        resourceId: resource.resourceId,
-        sourceFields: resource.sourceFields,
-        ...(Object.values(resourceTableModel?.rawAttributes)
-          ?.map(({ fieldName }) => fieldName)
-          .includes('onAR') && { onAR: false, onApprovedAR: false }),
-      })
+      createResourceLink(resourceTableModel, resourceTableForeignKey, resource)
     ),
     ...resources.update.map(async (resource) =>
       resourceTableModel.update(
