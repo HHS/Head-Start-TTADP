@@ -727,5 +727,32 @@ describe('goalFieldResponseHooks', () => {
         'Activity Report Goal Response NOT TO UPDATE',
       ]);
     });
+
+    it('sets and recalculates onAR only on the linked goal response, not others for the prompt', async () => {
+      // Both goals share the prompt; start both responses off the report.
+      await GoalFieldResponse.update(
+        { onAR: false },
+        { where: { id: [missingGoalFieldResponse.id, goalFieldResponseDiffGoalNotToUpdate.id] } }
+      );
+
+      const created = await ActivityReportGoalFieldResponse.create({
+        activityReportGoalId: activityReportGoalMissingResponse.id,
+        goalTemplateFieldPromptId: goalTemplateFieldPrompt.id,
+        response: ['Initial Missing Activity Report Goal Response'],
+      });
+
+      const onAR = async (id) => (await GoalFieldResponse.findByPk(id)).onAR;
+      expect(await onAR(missingGoalFieldResponse.id)).toBe(true);
+      expect(await onAR(goalFieldResponseDiffGoalNotToUpdate.id)).toBe(false);
+
+      await ActivityReportGoalFieldResponse.destroy({
+        where: { id: created.id },
+        individualHooks: true,
+      });
+
+      // The goal is still linked through another report; the other goal's response is untouched.
+      expect(await onAR(missingGoalFieldResponse.id)).toBe(true);
+      expect(await onAR(goalFieldResponseDiffGoalNotToUpdate.id)).toBe(false);
+    });
   });
 });

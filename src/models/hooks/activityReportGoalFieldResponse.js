@@ -1,35 +1,30 @@
 const { Sequelize } = require('sequelize');
 
-const propagateOnAR = async (sequelize, instance, options) =>
-  sequelize.models.GoalFieldResponse.update(
+// Model.update ignores include, so the updates below filter on the report goal's goalId directly.
+const goalIdOfReportGoal = async (sequelize, activityReportGoalId, options) => {
+  const activityReportGoal = await sequelize.models.ActivityReportGoal.findByPk(
+    activityReportGoalId,
+    { attributes: ['goalId'], transaction: options?.transaction }
+  );
+  return activityReportGoal?.goalId;
+};
+
+const propagateOnAR = async (sequelize, instance, options) => {
+  const goalId = await goalIdOfReportGoal(sequelize, instance.activityReportGoalId, options);
+  if (!goalId) return null;
+  return sequelize.models.GoalFieldResponse.update(
     { onAR: true },
     {
-      where: {
-        goalTemplateFieldPromptId: instance.goalTemplateFieldPromptId,
-      },
-      include: [
-        {
-          model: sequelize.models.Goal,
-          as: 'goal',
-          attributes: [],
-          required: true,
-          include: [
-            {
-              model: sequelize.models.ActivityReportGoal,
-              as: 'activityReportGoal',
-              attributes: [],
-              required: true,
-              where: { id: instance.activityReportGoalId },
-            },
-          ],
-        },
-      ],
-      transaction: options.transaction,
+      where: { goalId, goalTemplateFieldPromptId: instance.goalTemplateFieldPromptId },
+      transaction: options?.transaction,
     }
   );
+};
 
-const recalculateOnAR = async (sequelize, instance) =>
-  sequelize.models.GoalFieldResponse.update(
+const recalculateOnAR = async (sequelize, instance, options) => {
+  const goalId = await goalIdOfReportGoal(sequelize, instance.activityReportGoalId, options);
+  if (!goalId) return null;
+  return sequelize.models.GoalFieldResponse.update(
     {
       onAR: Sequelize.literal(`COALESCE ((
       SELECT
@@ -46,26 +41,11 @@ const recalculateOnAR = async (sequelize, instance) =>
     ), FALSE)`),
     },
     {
-      where: { goalTemplateFieldPromptId: instance.goalTemplateFieldPromptId },
-      include: [
-        {
-          model: sequelize.models.Goal,
-          as: 'goal',
-          attributes: [],
-          required: true,
-          include: [
-            {
-              model: sequelize.models.ActivityReportGoal,
-              as: 'activityReportGoalResource',
-              attributes: [],
-              required: true,
-              where: { id: instance.activityReportGoalId },
-            },
-          ],
-        },
-      ],
+      where: { goalId, goalTemplateFieldPromptId: instance.goalTemplateFieldPromptId },
+      transaction: options?.transaction,
     }
   );
+};
 
 const afterCreate = async (sequelize, instance, options) =>
   Promise.all([propagateOnAR(sequelize, instance, options)]);
