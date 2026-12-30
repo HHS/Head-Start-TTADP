@@ -2715,13 +2715,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@grpc/grpc-js@npm:1.14.5":
-  version: 1.14.5
-  resolution: "@grpc/grpc-js@npm:1.14.5"
+"@grpc/grpc-js@npm:1.14.7":
+  version: 1.14.7
+  resolution: "@grpc/grpc-js@npm:1.14.7"
   dependencies:
     "@grpc/proto-loader": "npm:^0.8.0"
     "@js-sdsl/ordered-map": "npm:^4.4.2"
-  checksum: 10c0/25a44d80127ed166181fc3db25d9815a62081e33331938bdae31830296ec94a1c8ed3ade79fae26642ec3158e97a79936145c680f95c19528ffff334cca491e0
+  checksum: 10c0/9f6dd28237edbd868f4aeb775f2c9f51a57b1b5ed35cc8dad36cd7b1c7d40010abe3bcba525035fea99dbbffa800a2ead88f57f08af2f623c0962861b68a059a
   languageName: node
   linkType: hard
 
@@ -2813,10 +2813,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@isaacs/nonrecursive-glob-match@npm:^1.1.0":
-  version: 1.1.0
-  resolution: "@isaacs/nonrecursive-glob-match@npm:1.1.0"
-  checksum: 10c0/89f8535f3d8147649360de992f58fba2b0e97b687e18cdc16c5b34a6c52afff4f474d05c5a0b6411708614f368cf19c41b037d3a1c6c6821e02aee967d888e98
+"@isaacs/nonrecursive-glob-match@npm:^1.1.13":
+  version: 1.1.13
+  resolution: "@isaacs/nonrecursive-glob-match@npm:1.1.13"
+  checksum: 10c0/624c1af528535551a41afb877e677a2068e492fb65ed1209479d03bca11141ab7dc7a19fd567d9dc25332cdc142a8ef80dca9dec61c5c6bf8565667c2e758227
   languageName: node
   linkType: hard
 
@@ -5162,15 +5162,6 @@ __metadata:
     balanced-match: "npm:^1.0.0"
     concat-map: "npm:0.0.1"
   checksum: 10c0/8f0a68a720f9cb28c2ecaea5cdaf15fafd686d6b6e4e722a81c9d4bd2f68c1fd0619731cac05875d842221eaf4d97d564d329a12eb3c4c22137502fb3c65be8b
-  languageName: node
-  linkType: hard
-
-"brace-expansion@npm:^5.0.12":
-  version: 5.0.12
-  resolution: "brace-expansion@npm:5.0.12"
-  dependencies:
-    balanced-match: "npm:^4.0.2"
-  checksum: 10c0/a40ac64d3bdb5bb222456514d3633c1f627f03b844f509c69e70f98b78be0ce85e21b44bbfecdd0ddd4cc0855ca4242b41ea96ddccf88c7c3c7a84405474bb3a
   languageName: node
   linkType: hard
 
@@ -10319,23 +10310,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"minimatch@npm:^11.0.10":
-  version: 11.0.10
-  resolution: "minimatch@npm:11.0.10"
+"minimatch@npm:^11.0.25, minimatch@npm:^11.0.5":
+  version: 11.0.28
+  resolution: "minimatch@npm:11.0.28"
   dependencies:
-    "@isaacs/nonrecursive-glob-match": "npm:^1.1.0"
-    brace-expansion: "npm:^5.0.12"
-  checksum: 10c0/076259fbe3668047a9ca9ac46aac1eccf3cf2e2ffa6df3ff1fab0f0d628cd197b5d30576639b7e3c7e99a1966a5a5eb6eb5260108f76877c1a73339eabf7c70c
-  languageName: node
-  linkType: hard
-
-"minimatch@npm:^11.0.5":
-  version: 11.0.11
-  resolution: "minimatch@npm:11.0.11"
-  dependencies:
-    "@isaacs/nonrecursive-glob-match": "npm:^1.1.0"
-    brace-expansion: "npm:^5.0.12"
-  checksum: 10c0/84efdfafe202130b5be9bdb7ab972e25309706a9a1a58f333c6bf316479e774e8243dd67a4c488330249ae19a0d42b73d42a264682e273926c26ded4e8ec55d5
+    "@isaacs/nonrecursive-glob-match": "npm:^1.1.13"
+    brace-expansion: "npm:^5.1.6"
+  checksum: 10c0/5b1e8c8c5452ad1f437a9140a45a91d57ad7252947aff1799ee99b9e998ff0da32c4547a9f1649233c0bc37333472f440f397a5dcb15bf14c3e0f46b01732f6b
   languageName: node
   linkType: hard
 
@@ -13508,10 +13489,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tar@npm:^8.0.5":
-  version: 8.0.5
-  resolution: "tar@npm:8.0.5"
-  checksum: 10c0/7cd9daf67c4e0892122205185dc76bed338f0c7fde888d87fbb4be3a77dc7ef063eefbf7600da92d12373f0da5d570296ededf201573e09721d83cb225067fc3
+"tar@npm:^8.2.3":
+  version: 8.2.3
+  resolution: "tar@npm:8.2.3"
+  checksum: 10c0/a77d440c82e2bca987b5213d13d93cf631f8b907fc96acdc304d8ff0edb195ab37f042c891bd45f7fe9ce82c692c8ee04f2c7bdb9f370d47e70fbe827a3cc2aa
   languageName: node
   linkType: hard
 
