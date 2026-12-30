@@ -381,6 +381,10 @@ test.describe('Activity Report', () => {
     await expect(page.getByTestId('accordionButton_activity-summary')).toHaveText(
       'Activity summary'
     );
+    await expect(page.getByTestId('accordionButton_activity-summary')).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
     await expect(
       page.getByTestId('accordionItem_activity-summary').getByText('Recipient').nth(1)
     ).toBeVisible();
@@ -393,6 +397,10 @@ test.describe('Activity Report', () => {
     await expect(page.getByText('Target populations', { exact: true })).toBeVisible();
     await expect(page.getByText('Why activity requested', { exact: true })).toBeVisible();
 
+    await expect(page.getByTestId('accordionButton_goals-objectives')).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
     await expect(page.getByText('Goal summary').first()).toBeVisible();
     await expect(page.getByText('Goal summary').nth(1)).toBeVisible();
     await expect(page.getByText('Child Safety')).toBeVisible();

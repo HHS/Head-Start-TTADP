@@ -1,9 +1,12 @@
 import PropTypes from 'prop-types';
-import React from 'react';
+import React, { createContext, useContext } from 'react';
 import { HashLink } from 'react-router-hash-link';
 import './ReviewSection.scss';
 
+export const InlineReviewEditContext = createContext(true);
+
 const Section = ({ title, children, basePath, anchor, hidePrint, canEdit, isLastSection }) => {
+  const showInlineEdit = useContext(InlineReviewEditContext);
   const classes = [
     'smart-hub-review-section',
     'margin-top-2 desktop:margin-top-0',
@@ -16,7 +19,7 @@ const Section = ({ title, children, basePath, anchor, hidePrint, canEdit, isLast
   return (
     <div className={classes}>
       <div className="smart-hub-review-section--edit-link">
-        {canEdit && (
+        {canEdit && showInlineEdit && (
           <HashLink
             aria-label={`Edit form section "${title}"`}
             to={`${basePath}#${anchor}`}
