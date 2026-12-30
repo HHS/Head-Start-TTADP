@@ -1,6 +1,7 @@
 /* eslint-disable react/jsx-props-no-spreading */
 
 import { REPORT_STATUSES } from '@ttahub/common';
+import { pick } from 'lodash';
 import moment from 'moment';
 import PropTypes from 'prop-types';
 import React, { useContext, useMemo, useState } from 'react';
@@ -133,6 +134,12 @@ const ActivityReportNavigator = ({
 
   const { isDirty } = formState;
 
+  const resetWithReviewFields = (values, ...options) => {
+    // Report saves must not overwrite an approver's unsent review choices.
+    const reviewFields = isApprover ? pick(getValues(), ['note', 'status']) : {};
+    reset({ ...values, ...reviewFields }, ...options);
+  };
+
   const { newNavigatorState, updateGoalsObjectivesPageState } = useNavigatorState({
     page,
     goalsAndObjectivesPage,
@@ -142,7 +149,7 @@ const ActivityReportNavigator = ({
   const onSaveForm = async (isAutoSave = false, forceUpdate = false) => {
     setSavingLoadScreen(isAutoSave);
 
-    const { status, ...values } = getValues();
+    const { status, note, ...values } = getValues();
     const data = { ...values, pageState: newNavigatorState() };
 
     try {
@@ -157,7 +164,7 @@ const ActivityReportNavigator = ({
         const allowUpdateForm = shouldUpdateFormData(isAutoSave);
 
         if (allowUpdateForm) {
-          reset(savedData, { errors: true });
+          resetWithReviewFields(savedData, { errors: true });
         }
 
         // ALWAYS update page state regardless of autosave - this doesn't cause focus issues
@@ -229,7 +236,7 @@ const ActivityReportNavigator = ({
       const goalOrder = extractGoalIdsInOrder(allGoals);
 
       // Get all current values AFTER setting goalOrder
-      const { status, ...values } = getValues();
+      const { status, note, ...values } = getValues();
 
       // Explicitly include goalOrder in the data to be saved
       const data = {
@@ -241,7 +248,7 @@ const ActivityReportNavigator = ({
 
       // Update RHF with saved data
       if (savedData) {
-        reset({
+        resetWithReviewFields({
           ...savedData,
         });
       }
@@ -470,7 +477,7 @@ const ActivityReportNavigator = ({
       );
       // save report to API
       // Note: onSave will calculate goalOrder from the goals returned by the API
-      const { status, ...values } = getValues();
+      const { status, note, ...values } = getValues();
       const data = {
         ...values,
         goals: packagedGoals,
@@ -530,7 +537,7 @@ const ActivityReportNavigator = ({
           goalPrompts: [],
         };
 
-        reset(normalizedSavedData);
+        resetWithReviewFields(normalizedSavedData);
 
         // reset() alone does NOT reliably update the `goals` field that the goals
         // page renders from — that field is bound with useController() in the
