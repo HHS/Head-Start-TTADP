@@ -535,7 +535,7 @@
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
       "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "justification": "The RegExp is built from hardcoded Redis INFO field names in internal queue tooling that is not exposed to users. Remediation is deferred so each case can be reviewed individually and addressed with targeted code changes and regression testing.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5498",
       "source": {
@@ -573,7 +573,7 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "closureTarget": "2027-03-31",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -866,7 +866,7 @@
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
       "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "justification": "The RegExp is built from the goal number in generated report export column keys (goal-N), not from user input. Remediation is deferred so each case can be reviewed individually and addressed with targeted code changes and regression testing.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5498",
       "source": {
@@ -904,7 +904,7 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "closureTarget": "2027-03-31",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -1150,7 +1150,7 @@
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
       "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "justification": "child_process use is limited to the bin/watch-task.js development script, which is not part of the deployed application. Remediation is deferred so each case can be reviewed individually and addressed with targeted code changes and regression testing.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5498",
       "source": {
@@ -1186,7 +1186,7 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "closureTarget": "2027-03-31",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -2458,7 +2458,7 @@
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
       "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "justification": "The RegExp is built from a Sequelize model name, not from user input. Remediation is deferred so each case can be reviewed individually and addressed with targeted code changes and regression testing.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5498",
       "source": {
@@ -2496,7 +2496,7 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "closureTarget": "2027-03-31",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
@@ -2515,7 +2515,7 @@
       "firstDetected": "2026-06-02",
       "lastObserved": "2026-06-02",
       "disposition": "deferred",
-      "justification": "Initial Semgrep rollout baseline finding pending remediation prioritization.",
+      "justification": "The RegExp is built from the SFTP import fileMask, which comes from import configuration rather than user requests. Remediation is deferred so each case can be reviewed individually and addressed with targeted code changes and regression testing.",
       "owner": "TTA Hub AppDev",
       "ticket": "TTAHUB-5498",
       "source": {
@@ -2553,7 +2553,7 @@
         "approvedBy": null,
         "approvedOn": null
       },
-      "closureTarget": "2026-09-02",
+      "closureTarget": "2027-03-31",
       "migration": {
         "seededFrom": "security/sast/baseline.json + security/sast/dispositions.json",
         "complete": false,
