@@ -129,7 +129,9 @@ const maintainMonitoringData = async () => {
     
 
     -- clean up useless audit log entries
-    SELECT "ZAFSetTriggerState"(null, null, null, 'DISABLE');
+    -- Only disable triggers on the audit tables being cleaned. Disabling a trigger
+    -- locks its table against writes until this transaction ends, so disabling
+    -- them all would stall saves and logins across the application.
     DO
     $$
     DECLARE
@@ -138,12 +140,13 @@ const maintainMonitoringData = async () => {
     BEGIN
       FOREACH tname IN ARRAY tlist
       LOOP
+        PERFORM "ZAFSetTriggerState"('ZAL' || tname, null, null, 'DISABLE');
         CALL clean_monitoring_audit_log(tname);
+        PERFORM "ZAFSetTriggerState"('ZAL' || tname, null, null, 'ENABLE');
       END LOOP;
     END
     $$;
-    SELECT "ZAFSetTriggerState"(null, null, null, 'ENABLE');
-    
+
     -- This lists the change in the number of findings on reviews
     -- due to deletion or undeletion activity. Thus negative numbers
     -- are findings being deleted and positive numbers are findings
