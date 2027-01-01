@@ -122,4 +122,80 @@ describe('PR Jira issue link validation', () => {
     expect(result.valid).toBe(true);
     expect(result.jiraKeys).toEqual(['TTAHUB-5247']);
   });
+
+  describe('PR title', () => {
+    const body = `## Jira Issue(s)
+
+* https://jira.acf.gov/browse/TTAHUB-6237
+`;
+
+    it('passes when the Jira key in the title is linked in the Jira Issue(s) section', () => {
+      const result = validatePullRequestBody(body, '[TTAHUB-6237] Resolve audit findings');
+
+      expect(result).toEqual({
+        valid: true,
+        jiraKeys: ['TTAHUB-6237'],
+        message: 'Validated Jira issue link(s): TTAHUB-6237',
+      });
+    });
+
+    it('fails when the Jira key in the title is not linked in the Jira Issue(s) section', () => {
+      const result = validatePullRequestBody(body, '[TTAHUB-4915] Resolve audit findings');
+
+      expect(result.valid).toBe(false);
+      expect(result.message).toBe(
+        'PR validation failed: the PR title mentions TTAHUB-4915, which is not linked in the `Jira Issue(s)` section. Link it there or fix the title.'
+      );
+    });
+
+    it('requires every Jira key in the title to be linked', () => {
+      const result = validatePullRequestBody(body, 'TTAHUB-6237 and TTAHUB-6238 and TTAHUB-6239');
+
+      expect(result.valid).toBe(false);
+      expect(result.message).toContain('mentions TTAHUB-6238, TTAHUB-6239, which are not linked');
+      expect(result.message).toContain('Link them there');
+    });
+
+    it('passes when the Jira Issue(s) section links more issues than the title names', () => {
+      const result = validatePullRequestBody(
+        `## Jira Issue(s)
+
+* https://jira.acf.gov/browse/TTAHUB-6029
+* https://jira.acf.gov/browse/TTAHUB-6032
+`,
+        'TTAHUB-6029: TTA hours provided over time'
+      );
+
+      expect(result.valid).toBe(true);
+      expect(result.jiraKeys).toEqual(['TTAHUB-6029', 'TTAHUB-6032']);
+    });
+
+    it('passes when the title has no Jira key', () => {
+      const result = validatePullRequestBody(
+        body,
+        'build(deps): bump cross-spawn from 7.0.6 to 7.1.2'
+      );
+
+      expect(result.valid).toBe(true);
+    });
+
+    it('matches title keys case insensitively', () => {
+      const result = validatePullRequestBody(body, 'ttahub-6237 resolve audit findings');
+
+      expect(result.valid).toBe(true);
+    });
+
+    it('reports body problems before title mismatches', () => {
+      const result = validatePullRequestBody(
+        `## Jira Issue(s)
+
+* https://jira.acf.gov/browse/TTAHUB-0
+`,
+        '[TTAHUB-4915] Resolve audit findings'
+      );
+
+      expect(result.valid).toBe(false);
+      expect(result.message).toContain('remove the TTAHUB-0 placeholder');
+    });
+  });
 });

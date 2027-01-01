@@ -23,7 +23,8 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - name: Validate Jira issue link in PR body
+      - name: Validate Jira issue link in PR body and title
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
         run: node ./tools/validate-pr-jira-issue-link.js
