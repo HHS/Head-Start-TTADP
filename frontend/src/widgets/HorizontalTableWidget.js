@@ -379,6 +379,13 @@ export default function HorizontalTableWidget({
                       menuWidthOffset={menuWidthOffset}
                     />
                   </td>
+                ) : hasActionsColumn ? (
+                  // a row without actions still fills the column, so the row lines up with it
+                  <td
+                    aria-hidden="true"
+                    key={`horizontal_table_row_actions_${index}`}
+                    className={stickyLastColumn ? 'smarthub-horizontal-table-last-column' : ''}
+                  />
                 ) : null}
                 {showSpacerColumn && (
                   <td aria-hidden="true" className="smarthub-horizontal-table-spacer-column" />

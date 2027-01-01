@@ -3,6 +3,7 @@ import {
   approveTtaRequest,
   batchApproveTtaRequests,
   createTtaRequest,
+  deleteTtaRequest,
   getApprovedTtaRequests,
   getApprovedTtaRequestsByRecipient,
   getTtaRequest,
@@ -69,6 +70,12 @@ describe('TTA requests fetcher', () => {
   it("fetches a recipient's requests in a region", async () => {
     fetchMock.get('/api/tta-requests/region/14/recipient/3', { count: 0, rows: [] });
     expect(await getTtaRequestsByRecipient(14, 3)).toEqual({ count: 0, rows: [] });
+  });
+
+  it('deletes a request', async () => {
+    fetchMock.delete('/api/tta-requests/42', 204);
+    await deleteTtaRequest(42);
+    expect(fetchMock.called('/api/tta-requests/42', { method: 'DELETE' })).toBe(true);
   });
 
   it('saves a request', async () => {

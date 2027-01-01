@@ -10,6 +10,7 @@ import { currentUserId } from '../../services/currentUser';
 import {
   approveTtaRequest as approveTtaRequestService,
   createTtaRequest as createTtaRequestService,
+  deleteTtaRequest as deleteTtaRequestService,
   getTtaRequests as getTtaRequestsService,
   lockTtaRequest,
   lockTtaRequestGrants,
@@ -388,6 +389,34 @@ export async function batchApproveTtaRequests(req: Request, res: Response) {
       res.status(error.statusCode).json(responseBody);
       return;
     }
+    await handleErrors(req, res, error, logContext);
+  }
+}
+
+export async function deleteTtaRequest(req: Request, res: Response) {
+  try {
+    const { ttaRequestId } = req.params;
+    // so a delete that overlaps the COR's approval sees the request approved
+    await lockTtaRequest(Number(ttaRequestId));
+    const existing = await ttaRequestById(Number(ttaRequestId));
+
+    if (!existing) {
+      res.sendStatus(httpCodes.NOT_FOUND);
+      return;
+    }
+
+    const userId = await currentUserId(req, res);
+    const user = await userById(userId);
+    const authorization = new TtaRequestPolicy(user, existing.regionId, existing);
+
+    if (!authorization.canDelete()) {
+      res.sendStatus(httpCodes.FORBIDDEN);
+      return;
+    }
+
+    await deleteTtaRequestService(existing.id);
+    respondOnceCommitted(req, () => res.sendStatus(httpCodes.NO_CONTENT));
+  } catch (error) {
     await handleErrors(req, res, error, logContext);
   }
 }

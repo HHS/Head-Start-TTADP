@@ -4,22 +4,33 @@ import { TTA_REQUEST_STATUSES } from '@ttahub/common';
 
 import moment from 'moment';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useHistory } from 'react-router-dom';
 import AppLoadingContext from '../../AppLoadingContext';
 import { DATE_DISPLAY_FORMAT } from '../../Constants';
 import {
   batchApproveTtaRequests,
+  deleteTtaRequest,
   getTtaRequests,
   getTtaRequestsByRecipient,
 } from '../../fetchers/ttaRequests';
 import useFetch from '../../hooks/useFetch';
 import type { WidgetSortConfig } from '../../hooks/useWidgetSorting';
 import { ttaRequestViewPath } from '../../pages/TtaRequestForm/constants';
-import isAdmin, { canApproveTtaRequest, hasTtaRequestApprove } from '../../permissions';
+import isAdmin, {
+  canApproveTtaRequest,
+  canDeleteTtaRequest,
+  hasTtaRequestApprove,
+} from '../../permissions';
 import UserContext from '../../UserContext';
 import AddTtaRequestButton from '../AddTtaRequestButton';
+import Modal from '../Modal';
 import VanillaModal from '../VanillaModal';
 import { RECIPIENT_COLUMN, recipientCell, stateCodes } from './cells';
-import TtaRequestsTable, { type TtaRequestsTableCheckboxes, type TtaRequestsTableRow } from './index';
+import TtaRequestsTable, {
+  type TtaRequestsTableCheckboxes,
+  type TtaRequestsTableMenuItem,
+  type TtaRequestsTableRow,
+} from './index';
 import ttaRequestStatusLabel from './statusLabel';
 import type { TtaRequestListItem, TtaRequestListResponse } from './types';
 
@@ -34,6 +45,7 @@ export const APPROVE_SELECTED_LABEL = 'Approve selected requests';
 export const NOT_APPROVER_MESSAGE =
   'If you would like to approve multiple requests, select only those you are the approver on and use the actions menu to approve.';
 export const BATCH_APPROVE_ERROR = 'Unable to approve the selected TTA requests.';
+export const DELETE_ERROR = 'Unable to delete the TTA request.';
 
 // the widget title is an h2, so the empty state picks up at h3. Only those who can create
 // a request are offered one, as the activity report alerts do.
@@ -134,7 +146,9 @@ const toTableRow = (
   viewUrl: (requestId: number) => string,
   showRecipientColumns: boolean,
   userId: number | null,
-  userIsAdmin: boolean
+  userIsAdmin: boolean,
+  /** the row's own actions, given where its request id links to */
+  rowActions: (request: TtaRequestListItem, link: string) => TtaRequestsTableMenuItem[] | undefined
 ): TtaRequestsTableRow => {
   const { label: status, needsAction } = ttaRequestStatusLabel(request, userId);
   const isEditable =
@@ -142,13 +156,16 @@ const toTableRow = (
     (request.status === TTA_REQUEST_STATUSES.NEEDS_ACTION &&
       (request.creator.id === userId || userIsAdmin));
 
+  const link = isEditable ? requestUrl(request.id) : viewUrl(request.id);
+
   return {
     id: request.id,
     heading: request.displayId,
     sortKey: request.displayId,
     isUrl: true,
     isInternalLink: true,
-    link: isEditable ? requestUrl(request.id) : viewUrl(request.id),
+    link,
+    actions: rowActions(request, link),
     data: [
       ...(showRecipientColumns
         ? [recipientCell(request), { title: COLUMNS.REGION, value: String(request.regionId) }]
@@ -177,7 +194,7 @@ const toTableRow = (
             value: status,
             isUrl: true,
             isInternalLink: true,
-            link: isEditable ? requestUrl(request.id) : viewUrl(request.id),
+            link,
           }
         : { title: COLUMNS.STATUS, value: status },
     ],
@@ -217,6 +234,7 @@ export default function ActiveTtaRequestsTable({
   };
   const userId: number | null = user?.id ?? null;
   const userIsAdmin = !!isAdmin(user);
+  const history = useHistory();
   const { setIsAppLoading } = (useContext(AppLoadingContext) || {}) as {
     setIsAppLoading?: (isLoading: boolean) => void;
   };
@@ -242,20 +260,75 @@ export default function ActiveTtaRequestsTable({
     [filters, recipientId, regionId, showRecipientColumns]
   );
 
+  // bumped once a request is deleted, so the table drops it
+  const [deletedCount, setDeletedCount] = useState(0);
+
   const { data, loading, error } = useFetch(
     NO_REQUESTS,
     fetcher,
-    [filters, recipientId, regionId, showRecipientColumns, refreshKey],
+    [filters, recipientId, regionId, showRecipientColumns, refreshKey, deletedCount],
     'Unable to load TTA requests.'
+  );
+
+  /*
+    Only a request's creator has its actions menu, and only until it is sent to a COR: they can
+    view it, where its request id links to, or delete it once they confirm they mean to
+  */
+  const [requestToDelete, setRequestToDelete] = useState<TtaRequestListItem | null>(null);
+  const [deleteError, setDeleteError] = useState('');
+  const deleteModalRef = useRef<ModalRef>(null);
+
+  const rowActions = useCallback(
+    (request: TtaRequestListItem, link: string) =>
+      canDeleteTtaRequest(user, request)
+        ? [
+            { label: 'View', onClick: () => history.push(link) },
+            {
+              label: 'Delete',
+              onClick: () => {
+                setRequestToDelete(request);
+                deleteModalRef.current?.toggleModal(undefined, true);
+              },
+            },
+          ]
+        : undefined,
+    [history, user]
   );
 
   const rows = useMemo(
     () =>
       (data || NO_REQUESTS).rows.map((request) =>
-        toTableRow(request, requestUrl, viewUrl, showRecipientColumns, userId, userIsAdmin)
+        toTableRow(
+          request,
+          requestUrl,
+          viewUrl,
+          showRecipientColumns,
+          userId,
+          userIsAdmin,
+          rowActions
+        )
       ),
-    [data, requestUrl, viewUrl, showRecipientColumns, userId, userIsAdmin]
+    [data, requestUrl, viewUrl, showRecipientColumns, userId, userIsAdmin, rowActions]
   );
+
+  const deleteRequest = async () => {
+    if (!requestToDelete) {
+      return;
+    }
+
+    setDeleteError('');
+    setIsAppLoading?.(true);
+    try {
+      await deleteTtaRequest(requestToDelete.id);
+      setDeletedCount((count) => count + 1);
+    } catch {
+      setDeleteError(DELETE_ERROR);
+    } finally {
+      deleteModalRef.current?.toggleModal(undefined, false);
+      setRequestToDelete(null);
+      setIsAppLoading?.(false);
+    }
+  };
 
   /*
     Rows can be selected across recipients on the all regions page, to export them or, for a
@@ -321,7 +394,7 @@ export default function ActiveTtaRequestsTable({
   };
 
   const alerts =
-    showNotApproverAlert || approveError ? (
+    showNotApproverAlert || approveError || deleteError ? (
       <div className="padding-x-3 padding-bottom-2">
         {showNotApproverAlert && (
           <Alert type="error" headingLevel="h3" slim>
@@ -331,6 +404,11 @@ export default function ActiveTtaRequestsTable({
         {approveError && (
           <Alert type="error" headingLevel="h3" slim>
             {approveError}
+          </Alert>
+        )}
+        {deleteError && (
+          <Alert type="error" headingLevel="h3" slim>
+            {deleteError}
           </Alert>
         )}
       </div>
@@ -389,6 +467,17 @@ export default function ActiveTtaRequestsTable({
           </div>
         </VanillaModal>
       )}
+      <Modal
+        modalRef={deleteModalRef}
+        modalId="DeleteTtaRequestModal"
+        title="Are you sure you want to delete the request?"
+        onOk={deleteRequest}
+        okButtonText="Delete"
+        okButtonAriaLabel="Confirm delete"
+        showCloseX
+      >
+        <p>This action cannot be undone.</p>
+      </Modal>
     </>
   );
 }

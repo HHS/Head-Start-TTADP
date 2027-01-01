@@ -42,6 +42,8 @@ export interface TtaRequestsTableRow {
   isInternalLink: boolean;
   link: string;
   data: TtaRequestsTableCell[];
+  /** the row's own actions menu, if the user can act on the request */
+  actions?: TtaRequestsTableMenuItem[];
 }
 
 interface TtaRequestsTableProps {
@@ -104,6 +106,8 @@ export default function TtaRequestsTable({
   const [sortNeeded, setSortNeeded] = useState(true);
 
   const isEmpty = tableData.length === 0;
+  // an actions column takes the place of a frozen last data column at the table's right edge
+  const hasRowActions = rows.some((row) => row.actions?.length);
   // "all" shows everything on a single page, so the page is as long as the table
   const perPage = pageSize === 'all' ? Math.max(tableData.length, 1) : pageSize;
 
@@ -259,7 +263,7 @@ export default function TtaRequestsTable({
             sortConfig={sortConfig}
             requestSort={requestSort}
             showTotalColumn={false}
-            stickyLastColumn={false}
+            stickyLastColumn={hasRowActions}
             stickyLastDataColumn={stickyLastDataColumn}
             showDashForNullValue
             enableCheckboxes={enableCheckboxes}

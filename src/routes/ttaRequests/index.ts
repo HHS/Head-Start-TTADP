@@ -10,6 +10,7 @@ import {
   approveTtaRequest,
   batchApproveTtaRequests,
   createTtaRequest,
+  deleteTtaRequest,
   getApprovedTtaRequests,
   getApprovedTtaRequestsByRecipient,
   getTtaRequest,
@@ -131,5 +132,8 @@ router.put(
   checkUpdateTtaRequestBody,
   transactionWrapper(saveTtaRequest)
 );
+
+// deleteTtaRequest
+router.delete('/:ttaRequestId', checkTtaRequestIdParam, transactionWrapper(deleteTtaRequest));
 
 export default router;

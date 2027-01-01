@@ -397,6 +397,29 @@ const canEditTtaRequest = (user, ttaRequest) => {
   );
 };
 
+/**
+ * Check if user can delete a TTA request, as the API's TTA request policy allows: only its
+ * creator, before it is sent to a COR
+ * @param {object} user - user object
+ * @param {object} ttaRequest - the saved request, with its creator and status
+ * @returns {boolean} - True if the user can delete the request
+ */
+const canDeleteTtaRequest = (user, ttaRequest) => {
+  if (!user || !ttaRequest) {
+    return false;
+  }
+
+  return (
+    ttaRequest.creator?.id === user.id &&
+    [
+      TTA_REQUEST_STATUSES.DRAFT,
+      TTA_REQUEST_STATUSES.SUBMITTED,
+      TTA_REQUEST_STATUSES.NEEDS_ACTION,
+    ].includes(ttaRequest.status) &&
+    !ttaRequest.approvers?.length
+  );
+};
+
 const canSeeBehindFeatureFlag = (user, flag) => {
   if (!user) return false;
   if (isAdmin(user)) return true;
@@ -413,6 +436,7 @@ export {
   canEditOrCreateGoals,
   canEditOrCreateSessionReports,
   canEditTtaRequest,
+  canDeleteTtaRequest,
   canReviewerEditTtaRequest,
   canSeeBehindFeatureFlag,
   getRegionWithReadWrite,
