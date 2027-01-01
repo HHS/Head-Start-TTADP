@@ -6,6 +6,7 @@ import { archiveNotificationsByEntityAndType, createNotification } from './index
 import {
   archiveEventImportedNotifications,
   archiveSessionNeedsActionNotifications,
+  archiveSessionResubmittedNotifications,
   archiveSessionSubmittedNotifications,
   createEventImportedNotification,
   createNotificationForNewCollaborators,
@@ -14,6 +15,7 @@ import {
   createSessionNeedsActionNotification,
   createSessionNeedsActionNotificationForCollaborators,
   createSessionNeedsActionNotificationForPocs,
+  createSessionResubmittedNotifications,
   createSessionSubmittedNotification,
 } from './trainingReport';
 
@@ -465,6 +467,17 @@ describe('createSessionSubmittedNotification', () => {
     );
   });
 
+  it('uses the resubmitted type for a resubmission (TR-5a)', async () => {
+    await createSessionSubmittedNotification(event, session, { isResubmission: true });
+
+    expect(mockCreateNotification).toHaveBeenCalledWith(
+      6,
+      9,
+      NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED,
+      expect.objectContaining({ skipExisting: 'archived' })
+    );
+  });
+
   it('does nothing without an approver', async () => {
     await createSessionSubmittedNotification(event, { ...session, approverId: null });
 
@@ -488,13 +501,14 @@ describe('archiveSessionSubmittedNotifications', () => {
     jest.clearAllMocks();
   });
 
-  it('archives the TR-3a type for the session', async () => {
+  it('archives the TR-3a and TR-5a types for the session', async () => {
     const updateSpy = jest.spyOn(db.Notification, 'update').mockResolvedValue([0]);
 
     await archiveSessionSubmittedNotifications(55);
 
     expect(archiveNotificationsByEntityAndType).toHaveBeenCalledWith(55, [
       NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED,
+      NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED,
     ]);
     expect(updateSpy).not.toHaveBeenCalled();
     updateSpy.mockRestore();
@@ -510,7 +524,10 @@ describe('archiveSessionSubmittedNotifications', () => {
       {
         where: {
           entityId: 55,
-          type: [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED],
+          type: [
+            NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_SUBMITTED,
+            NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED,
+          ],
         },
       }
     );
@@ -722,6 +739,99 @@ describe('createSessionNeedsActionNotificationForPocs', () => {
     flagSpy.mockReturnValue(false);
 
     await createSessionNeedsActionNotificationForPocs(event, session);
+
+    expect(mockCreateNotification).not.toHaveBeenCalled();
+  });
+});
+
+describe('createSessionResubmittedNotifications', () => {
+  let flagSpy: jest.SpyInstance;
+
+  // 1 owns the event, 2 and 3 are collaborators, and 4 is a POC
+  const event = {
+    eventId: 'R01-TR-1234',
+    ownerId: 1,
+    collaboratorIds: [2, 3],
+    pocIds: [1, 3, 4],
+    data: { eventOrganizer: REGIONAL_PD },
+  };
+  const session = { id: 55, data: { sessionName: 'Opening session' } };
+  const created = () => mockCreateNotification.mock.calls.map(([userId, , type]) => [userId, type]);
+  const {
+    TRAINING_REPORT_SESSION_RESUBMITTED_COLLABORATOR: TR_5C,
+    TRAINING_REPORT_SESSION_RESUBMITTED_CREATOR_POC: TR_6C,
+  } = NOTIFICATION_TYPES;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest
+      .spyOn(db.User, 'findAll')
+      .mockImplementation(({ where }) =>
+        Promise.resolve((where.id as number[]).map((id) => ({ id, flags: [], permissions: [] })))
+      );
+    flagSpy = jest.spyOn(Users.prototype, 'canSeeBehindFeatureFlag').mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('notifies only collaborators when the creator resubmits', async () => {
+    await createSessionResubmittedNotifications(event, session, 1);
+
+    expect(created()).toEqual([
+      [2, TR_5C],
+      [3, TR_5C],
+    ]);
+    expect(mockCreateNotification).toHaveBeenCalledWith(2, 55, TR_5C, {
+      metadata: { sessionName: 'Opening session', displayId: 'R01-TR-1234', id: 55 },
+      skipExisting: 'archived',
+    });
+  });
+
+  it('notifies the other collaborators, the creator and POCs when a collaborator resubmits', async () => {
+    await createSessionResubmittedNotifications(event, session, 2);
+
+    expect(created()).toEqual([
+      [3, TR_5C],
+      [1, TR_6C],
+      [4, TR_6C],
+    ]);
+  });
+
+  it('skips the approver, who gets TR-5a', async () => {
+    await createSessionResubmittedNotifications(event, { ...session, approverId: 3 }, 1);
+
+    expect(created()).toEqual([[2, TR_5C]]);
+  });
+
+  it('archives the previous resubmission first, so a repeat shows as new', async () => {
+    await createSessionResubmittedNotifications(event, session, 1);
+
+    expect(archiveNotificationsByEntityAndType).toHaveBeenCalledWith(55, [TR_5C, TR_6C]);
+    expect(
+      (archiveNotificationsByEntityAndType as jest.Mock).mock.invocationCallOrder[0]
+    ).toBeLessThan(mockCreateNotification.mock.invocationCallOrder[0]);
+  });
+
+  it('clears the link of every notification, archived ones included, when removeLink is set', async () => {
+    const updateSpy = jest.spyOn(db.Notification, 'update').mockResolvedValue([1]);
+
+    await archiveSessionResubmittedNotifications(55, { removeLink: true });
+
+    expect(archiveNotificationsByEntityAndType).toHaveBeenCalledWith(55, [TR_5C, TR_6C]);
+    expect(updateSpy).toHaveBeenCalledWith(
+      { link: null },
+      { where: { entityId: 55, type: [TR_5C, TR_6C] } }
+    );
+  });
+
+  it('skips users without the feature flag, and events with nobody to notify', async () => {
+    flagSpy.mockReturnValue(false);
+    await createSessionResubmittedNotifications(event, session, 1);
+
+    flagSpy.mockReturnValue(true);
+    await createSessionResubmittedNotifications({ ...event, collaboratorIds: null }, session, 1);
 
     expect(mockCreateNotification).not.toHaveBeenCalled();
   });

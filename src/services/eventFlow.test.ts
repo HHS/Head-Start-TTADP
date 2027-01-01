@@ -3,6 +3,7 @@ import {
   getAddedUserIds,
   getNewPocIds,
   getSessionNeedsActionPocIds,
+  getSessionResubmittedRecipientIds,
   isNationalCenterFacilitator,
   isNationalCenterUser,
   isSessionSubmitted,
@@ -100,6 +101,67 @@ describe('eventFlow', () => {
         })
       ).toEqual([]);
       expect(getSessionNeedsActionPocIds({ ...event, data: null })).toEqual([]);
+    });
+  });
+
+  describe('getSessionResubmittedRecipientIds', () => {
+    // 1 owns the event, 2 and 3 are collaborators, and 3, 4 and 5 are POCs
+    const event = {
+      ownerId: 1,
+      collaboratorIds: [1, 2, 3, 3],
+      pocIds: [1, 3, 4, 5],
+      data: { eventOrganizer: REGIONAL_PD_WITH_NATIONAL_CENTERS },
+    };
+
+    it('tells only collaborators when the creator, a POC or an admin resubmits', () => {
+      [1, 4, 99, undefined].forEach((actorId) => {
+        expect(getSessionResubmittedRecipientIds(event, actorId)).toEqual({
+          collaboratorIds: [2, 3],
+          creatorAndPocIds: [],
+        });
+      });
+    });
+
+    it('also tells the creator and POCs, once each, when a collaborator resubmits', () => {
+      expect(getSessionResubmittedRecipientIds(event, 2)).toEqual({
+        collaboratorIds: [3],
+        creatorAndPocIds: [1, 4, 5],
+      });
+      // a collaborator who is also a POC is not told about their own action
+      expect(getSessionResubmittedRecipientIds(event, 3)).toEqual({
+        collaboratorIds: [2],
+        creatorAndPocIds: [1, 4, 5],
+      });
+    });
+
+    it('skips an approver who is also a collaborator or POC', () => {
+      expect(getSessionResubmittedRecipientIds(event, 2, 3)).toEqual({
+        collaboratorIds: [],
+        creatorAndPocIds: [1, 4, 5],
+      });
+      expect(getSessionResubmittedRecipientIds(event, 2, 4)).toEqual({
+        collaboratorIds: [3],
+        creatorAndPocIds: [1, 5],
+      });
+      // still a collaborator's action when that collaborator is the approver
+      expect(getSessionResubmittedRecipientIds(event, 2, 2)).toEqual({
+        collaboratorIds: [3],
+        creatorAndPocIds: [1, 4, 5],
+      });
+    });
+
+    it('skips stale POCs on events without National Centers', () => {
+      expect(getSessionResubmittedRecipientIds({ ...event, data: null }, 2)).toEqual({
+        collaboratorIds: [3],
+        creatorAndPocIds: [1],
+      });
+    });
+
+    it('handles missing lists', () => {
+      expect(getSessionResubmittedRecipientIds({ ownerId: 1 }, 1)).toEqual({
+        collaboratorIds: [],
+        creatorAndPocIds: [],
+      });
     });
   });
 

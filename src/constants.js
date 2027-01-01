@@ -332,6 +332,38 @@ const NOTIFICATION_CONFIGURATION = {
     displayId: ({ displayId }) => displayId,
     settingsKey: 'inAppWhenSessionSubmittedCollaboratorTrainingReport',
   },
+  // TR-5a: the approver reviews the session again after requesting changes
+  [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED]: {
+    textFn: ({ sessionName }) =>
+      `A revised Training Report session: ${sessionName}, has been submitted for approval.`,
+    actionable: true,
+    linkFn: ({ displayId, id }) => `/training-report/${displayId}/session/${id}/review`,
+    linkText: () => 'Take action',
+    archiveLabel: () => 'View TR',
+    // the session it pointed at may have been deleted
+    archiveLinkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenSessionReviewRequestedTrainingReport',
+  },
+  // TR-5c and TR-6c link to the Training Report, since the session form sends everyone but the
+  // approver there once a session is submitted
+  [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED_COLLABORATOR]: {
+    textFn: ({ sessionName }) =>
+      `A revised Training Report session: ${sessionName}, has been submitted for approval.`,
+    actionable: false,
+    linkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    linkText: () => 'View TR',
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenSessionSubmittedCollaboratorTrainingReport',
+  },
+  [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED_CREATOR_POC]: {
+    textFn: () => 'A revised Training Report has been submitted for approval.',
+    actionable: false,
+    linkFn: ({ displayId }) => `/training-report/view/${displayId}`,
+    linkText: () => 'View TR',
+    displayId: ({ displayId }) => displayId,
+    settingsKey: 'inAppWhenSessionSubmittedCollaboratorTrainingReport',
+  },
   [NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION]: {
     textFn: ({ approver, sessionName }) =>
       `${approver} has requested changes to session ${sessionName}.`,

@@ -428,6 +428,52 @@ describe('NOTIFICATION_CONFIGURATION', () => {
     });
   });
 
+  describe('Training Report session resubmitted (TR-5a, TR-5c, TR-6c)', () => {
+    const metadata = { displayId: 'R01-TR-1234', id: 55, sessionName: 'Opening session' };
+    const revised =
+      'A revised Training Report session: Opening session, has been submitted for approval.';
+    const review = '/training-report/R01-TR-1234/session/55/review';
+    const view = '/training-report/view/R01-TR-1234';
+
+    it.each([
+      ['TRAINING_REPORT_SESSION_RESUBMITTED', revised, true, 'Take action', review],
+      ['TRAINING_REPORT_SESSION_RESUBMITTED_COLLABORATOR', revised, false, 'View TR', view],
+      [
+        'TRAINING_REPORT_SESSION_RESUBMITTED_CREATOR_POC',
+        'A revised Training Report has been submitted for approval.',
+        false,
+        'View TR',
+        view,
+      ],
+    ])('%s uses the ticket copy, button and link', (type, text, actionable, label, link) => {
+      const config = NOTIFICATION_CONFIGURATION[NOTIFICATION_TYPES[type]];
+      expect(config.textFn(metadata)).toBe(text);
+      expect(config.actionable).toBe(actionable);
+      expect(config.linkText()).toBe(label);
+      expect(config.linkFn(metadata)).toBe(link);
+      expect(config.displayId(metadata)).toBe('R01-TR-1234');
+    });
+
+    it('shares the first-submission settings', () => {
+      const keyFor = (type) => NOTIFICATION_CONFIGURATION[NOTIFICATION_TYPES[type]].settingsKey;
+      expect(keyFor('TRAINING_REPORT_SESSION_RESUBMITTED')).toBe(
+        keyFor('TRAINING_REPORT_SESSION_SUBMITTED')
+      );
+      ['COLLABORATOR', 'CREATOR_POC'].forEach((role) => {
+        expect(keyFor(`TRAINING_REPORT_SESSION_RESUBMITTED_${role}`)).toBe(
+          keyFor('TRAINING_REPORT_SESSION_SUBMITTED_COLLABORATOR')
+        );
+      });
+    });
+
+    it('turns the archived approver notification into a "View TR" link', () => {
+      const config =
+        NOTIFICATION_CONFIGURATION[NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_RESUBMITTED];
+      expect(config.archiveLabel()).toBe('View TR');
+      expect(config.archiveLinkFn({ displayId: 'R01-TR-1234' })).toBe(view);
+    });
+  });
+
   describe(NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION, () => {
     const config =
       NOTIFICATION_CONFIGURATION[NOTIFICATION_TYPES.TRAINING_REPORT_SESSION_NEEDS_ACTION];

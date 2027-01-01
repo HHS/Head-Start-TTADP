@@ -23,6 +23,7 @@ import { getAddedUserIds, getNewPocIds } from './eventFlow';
 import {
   archiveEventImportedNotifications,
   archiveSessionNeedsActionNotifications,
+  archiveSessionResubmittedNotifications,
   archiveSessionSubmittedNotifications,
   createEventImportedNotification,
   createNotificationForNewCollaborators,
@@ -242,6 +243,7 @@ export async function destroyEvent(id: number): Promise<void> {
       ...sessions.flatMap((session) => [
         archiveSessionNeedsActionNotifications(session.id, { removeLink: true }),
         archiveSessionSubmittedNotifications(session.id, { removeLink: true }),
+        archiveSessionResubmittedNotifications(session.id, { removeLink: true }),
       ]),
     ]);
   }, `Error archiving notifications for event ${id}:`);

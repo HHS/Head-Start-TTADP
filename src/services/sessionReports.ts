@@ -19,6 +19,7 @@ import {
   createSessionNeedsActionNotification,
   createSessionNeedsActionNotificationForCollaborators,
   createSessionNeedsActionNotificationForPocs,
+  createSessionResubmittedNotifications,
   createSessionSubmittedNotification,
 } from './notifications/trainingReport';
 import type { EventShape, SessionShape } from './types/event';
@@ -351,11 +352,13 @@ export async function createSession(request) {
  * @param runAfterCommit Defers best-effort side effects (emails) until the request's
  * transaction commits, so their queries can't abort it. Route handlers pass
  * onTransactionCommitted; the default runs the work immediately.
+ * @param actorId The user saving the session, who isn't notified about their own resubmission.
  */
 export async function updateSession(
   id: number,
   request,
-  runAfterCommit: (work: () => Promise<void>) => void | Promise<void> = (work) => work()
+  runAfterCommit: (work: () => Promise<void>) => void | Promise<void> = (work) => work(),
+  actorId?: number
 ) {
   validateFields(request, ['eventId', 'data']);
 
@@ -431,8 +434,7 @@ export async function updateSession(
     update.submitterId = Number(submitterId);
   }
 
-  // Only a first submission notifies collaborators (TR-3c); resubmissions after
-  // changes were requested are covered by TR-5c. `hasBeenSubmitted` is sticky:
+  // A first submission sends TR-3a and TR-3c; later ones send TR-5a, TR-5c and TR-6c. `hasBeenSubmitted` is sticky:
   // facilitation changes clear completion flags and the approver, and participant
   // submits overwrite status, so neither tells us whether the session was ever submitted.
   const wasSubmitted = isSessionSubmitted(event, {
@@ -462,6 +464,7 @@ export async function updateSession(
   // submitted, or resubmitted after changes were requested. A session reset by a facilitation
   // change can leave needs action before it is complete, so being submitted again counts too.
   const isSubmission = isSubmitted && !isNeedsAction && (wasNeedsAction || !wasSubmitted);
+  const isResubmission = isSubmission && !isFirstSubmission && !isComplete;
 
   const newApproverId = update.approverId !== undefined ? update.approverId : session.approverId;
   const approverChanged = newApproverId !== session.approverId;
@@ -526,7 +529,24 @@ export async function updateSession(
     );
   }
 
-  if (isReassigned) {
+  if (isResubmission) {
+    // created after the archiving above, which would clear it when the approver also changed
+    const resubmittedSession = {
+      id,
+      approverId: newApproverId,
+      data: newData as { sessionName?: string },
+    };
+    // TR-5a: the approver needs to review the session again
+    await runInSavepoint(
+      () => createSessionSubmittedNotification(event, resubmittedSession, { isResubmission: true }),
+      `Error creating session resubmitted approver notification for session ${id}:`
+    );
+    // TR-5c for collaborators, TR-6c for the Event Creator and Regional points of contact
+    await runInSavepoint(
+      () => createSessionResubmittedNotifications(event, resubmittedSession, actorId),
+      `Error creating session resubmitted notifications for session ${id}:`
+    );
+  } else if (isReassigned) {
     // TR-3a for the new approver, created after the former approver's alert is archived
     await runInSavepoint(
       () =>

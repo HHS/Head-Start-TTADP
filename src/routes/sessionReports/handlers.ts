@@ -290,8 +290,11 @@ export const updateHandler = async (req: Request, res: Response) => {
       return res.status(httpCodes.BAD_REQUEST).send({ message: FACILITATION_REQUIRED_MESSAGE });
     }
 
-    const updatedSession = await updateSession(Number(id), req.body, (work) =>
-      onTransactionCommitted(req, work)
+    const updatedSession = await updateSession(
+      Number(id),
+      req.body,
+      (work) => onTransactionCommitted(req, work),
+      await currentUserId(req, res)
     );
 
     const previousStatus = (session?.data as { status?: string } | undefined)?.status;

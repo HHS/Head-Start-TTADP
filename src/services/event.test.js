@@ -30,6 +30,7 @@ import {
 import {
   archiveEventImportedNotifications,
   archiveSessionNeedsActionNotifications,
+  archiveSessionResubmittedNotifications,
   archiveSessionSubmittedNotifications,
   createEventImportedNotification,
   createNotificationForNewCollaborators,
@@ -39,6 +40,7 @@ import {
 jest.mock('./notifications/trainingReport', () => ({
   archiveEventImportedNotifications: jest.fn(),
   archiveSessionNeedsActionNotifications: jest.fn(),
+  archiveSessionResubmittedNotifications: jest.fn(),
   archiveSessionSubmittedNotifications: jest.fn(),
   createEventImportedNotification: jest.fn(),
   createNotificationForNewCollaborators: jest.fn(),
@@ -284,6 +286,7 @@ describe('event service', () => {
       ]);
       archiveSessionNeedsActionNotifications.mockClear();
       archiveSessionSubmittedNotifications.mockClear();
+      archiveSessionResubmittedNotifications.mockClear();
 
       await destroyEvent(created.id);
 
@@ -294,6 +297,9 @@ describe('event service', () => {
           removeLink: true,
         });
         expect(archiveSessionSubmittedNotifications).toHaveBeenCalledWith(session.id, {
+          removeLink: true,
+        });
+        expect(archiveSessionResubmittedNotifications).toHaveBeenCalledWith(session.id, {
           removeLink: true,
         });
       });
