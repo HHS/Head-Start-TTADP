@@ -81,6 +81,58 @@ describe('ApprovedARAndTRByGoalCategory', () => {
     expect(trCheckbox).not.toBeChecked();
   });
 
+  it('centers the checkboxes above the graph', () => {
+    render(<ApprovedARAndTRByGoalCategory data={mockData} loading={false} />);
+    expect(screen.getByTestId('graph-checkboxes')).toHaveClass('flex-justify-center');
+  });
+
+  it('puts the graph in a keyboard-focusable sideways scroll region', () => {
+    render(<ApprovedARAndTRByGoalCategory data={mockData} loading={false} />);
+    const region = screen.getByRole('region', { name: 'Approved reports by goal category' });
+    expect(region).toHaveClass('approved-ar-tr-goal-category-scroll');
+    expect(region).toHaveClass('ttahub-scrollbar');
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(region).toHaveTextContent('Use the arrow keys to scroll the graph');
+  });
+
+  it('keeps the left axis outside the scroll region so it stays in place', () => {
+    render(<ApprovedARAndTRByGoalCategory data={mockData} loading={false} />);
+    const region = screen.getByTestId('goal-category-scroll');
+    const leftAxis = screen.getByTestId('goal-category-left-axis');
+    expect(region).not.toContainElement(leftAxis);
+    expect(leftAxis.parentElement).toBe(region.parentElement);
+  });
+
+  it('labels the bottom axis "Goal Category" outside the scroll region', () => {
+    render(<ApprovedARAndTRByGoalCategory data={mockData} loading={false} />);
+    const label = screen.getByText('Goal Category');
+    expect(screen.getByTestId('goal-category-scroll')).not.toContainElement(label);
+  });
+
+  it('returns the graph to the far left when the sort changes', () => {
+    render(<ApprovedARAndTRByGoalCategory data={mockData} loading={false} />);
+    const region = screen.getByTestId('goal-category-scroll');
+    region.scrollLeft = 300;
+    userEvent.selectOptions(screen.getByRole('combobox', { name: /sort by/i }), 'category-asc');
+    expect(region.scrollLeft).toBe(0);
+  });
+
+  it('shows the graph when some categories have no reports', () => {
+    const withEmpty = [
+      ...mockData,
+      { category: 'Governance', activityReportCount: 0, sessionReportCount: 0, total: 0 },
+    ];
+    render(<ApprovedARAndTRByGoalCategory data={withEmpty} loading={false} />);
+    expect(screen.queryByText(/no results found/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId('goal-category-scroll')).toBeInTheDocument();
+  });
+
+  it('offers Save screenshot in the graph view', async () => {
+    render(<ApprovedARAndTRByGoalCategory data={mockData} loading={false} />);
+    userEvent.click(await screen.findByRole('button', { name: /open actions/i }));
+    expect(await screen.findByRole('button', { name: /save screenshot/i })).toBeInTheDocument();
+  });
+
   it('switches to table view when "Display table" is clicked in Actions menu', async () => {
     render(<ApprovedARAndTRByGoalCategory data={mockData} loading={false} />);
 

@@ -1,3 +1,14 @@
 .approved-ar-tr-goal-category-table .smarthub-horizontal-table-first-column-border::after {
   border: none;
 }
+
+/* The graph scrolls sideways inside the widget. The ttahub-scrollbar class
+   keeps the scrollbar visible so users can see there is more to the right. */
+.approved-ar-tr-goal-category-scroll {
+  /* Positioned so its focus outline paints over the left axis chart, which
+     Plotly positions, instead of being hidden behind it on the left side. */
+  position: relative;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
